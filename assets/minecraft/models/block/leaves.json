@@ -1,0 +1,30 @@
+{   "parent": "block/block",
+    "textures": {
+        "particle": "#all",
+        "snow_top": "jurumarble:block/snow_cap",
+        "snow_side": "jurumarble:block/snow_side"
+    },
+    "elements": [
+        {   "from": [ 0, 0, 0 ],
+            "to": [ 16, 16, 16 ],
+            "faces": {
+                "down":  { "uv": [ 0, 0, 16, 16 ], "texture": "#all", "tintindex": 0, "cullface": "down" },
+                "up":    { "uv": [ 0, 0, 16, 16 ], "texture": "#all", "tintindex": 0, "cullface": "up" },
+                "north": { "uv": [ 0, 0, 16, 16 ], "texture": "#all", "tintindex": 0, "cullface": "north" },
+                "south": { "uv": [ 0, 0, 16, 16 ], "texture": "#all", "tintindex": 0, "cullface": "south" },
+                "west":  { "uv": [ 0, 0, 16, 16 ], "texture": "#all", "tintindex": 0, "cullface": "west" },
+                "east":  { "uv": [ 0, 0, 16, 16 ], "texture": "#all", "tintindex": 0, "cullface": "east" }
+            }
+        },
+        {   "from": [ -0.02, -0.02, -0.02 ],
+            "to": [ 16.02, 16.02, 16.02 ],
+            "faces": {
+                "up":    { "uv": [ 0, 0, 16, 16 ], "texture": "#snow_top",  "cullface": "up" },
+                "north": { "uv": [ 0, 0, 16, 16 ], "texture": "#snow_side", "cullface": "north" },
+                "south": { "uv": [ 0, 0, 16, 16 ], "texture": "#snow_side", "cullface": "south" },
+                "west":  { "uv": [ 0, 0, 16, 16 ], "texture": "#snow_side", "cullface": "west" },
+                "east":  { "uv": [ 0, 0, 16, 16 ], "texture": "#snow_side", "cullface": "east" }
+            }
+        }
+    ]
+}
