@@ -1,0 +1,25 @@
+name: release
+
+# main 에 push 하면 pack.zip 을 만들어 "latest" 릴리스에 올린다.
+# 서버는 https://github.com/<owner>/<repo>/releases/download/latest/pack.zip 에서 받아간다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pack.zip 만들기
+        run: zip -r -X pack.zip pack.mcmeta assets
+      - name: latest 릴리스에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "pack" --notes "자동 생성"
+          gh release upload latest pack.zip --clobber
