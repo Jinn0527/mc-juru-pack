@@ -3,7 +3,6 @@
 
 // X-TEN: 화면 정중앙에 화살이 박혀 유리처럼 금이 퍼지고 → 조각들이 떨어져 나감
 uniform sampler2D InSampler;
-uniform sampler2D ClockSampler;
 
 layout(location = 0) in vec2 texCoord;
 
@@ -12,15 +11,15 @@ layout(std140) uniform SamplerInfo {
     vec2 InSize;
 };
 
+// 서버가 틱마다 Time 값이 다른 post_effect(jurumarble:xten/tNN)로 바꿔 끼움 (후처리 셰이더는 게임 시간 uniform 을 못 받음)
+layout(std140) uniform XtenConfig {
+    float Time;
+};
+
 layout(location = 0) out vec4 fragColor;
 
 const float CELL = 0.11;
 const float FALL_AT = 1.5;
-
-float decodeT(vec4 c) {
-    vec3 b = floor(c.rgb * 255.0 + 0.5);
-    return (b.r * 65536.0 + b.g * 256.0 + b.b) / 16.0;
-}
 
 vec2 hash2(vec2 p) {
     p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
@@ -62,9 +61,7 @@ vec2 shardOffset(vec2 id, float ft) {
 }
 
 void main() {
-    float start = decodeT(texelFetch(ClockSampler, ivec2(0, 0), 0));
-    float now = decodeT(texelFetch(ClockSampler, ivec2(1, 0), 0));
-    float t = mod(now - start + 24000.0, 24000.0) / 20.0;
+    float t = Time;
 
     float aspect = OutSize.x / OutSize.y;
     vec2 uv = texCoord;
