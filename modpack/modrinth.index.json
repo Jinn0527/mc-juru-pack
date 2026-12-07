@@ -1,9 +1,9 @@
 {
     "formatVersion":  1,
     "game":  "minecraft",
-    "versionId":  "1.0.2",
+    "versionId":  "1.1.0",
     "name":  "주루마블",
-    "summary":  "주루마블 서버 접속용 (음성 채팅 포함)",
+    "summary":  "주루마블 서버 접속용 (음성 채팅 + Fresh Animations)",
     "files":  [
                   {
                       "path":  "mods/fabric-api-0.169.0+26.3.jar",
@@ -49,6 +49,66 @@
                                         "https://cdn.modrinth.com/data/HwkBvmkg/versions/9W3937rl/autoconnect-fabric-26.9.1-26.3.jar"
                                     ],
                       "fileSize":  70951
+                  },
+                  {
+                      "path":  "mods/entity_model_features-3.3.15-26.3-fabric.jar",
+                      "hashes":  {
+                                     "sha1":  "119998973307a177bfcd78a1c64ec523e372bd07",
+                                     "sha512":  "55866b8c2513d48b1cbb0fcbf116aea0c287abd8177da5a182c3aef65299490178ef077355df28e837bb1ea0b1aafcdcf5fcf49a90931e41a2a8528bfc0b5ee2"
+                                 },
+                      "env":  {
+                                  "client":  "required",
+                                  "server":  "unsupported"
+                              },
+                      "downloads":  [
+                                        "https://cdn.modrinth.com/data/4I1XuqiY/versions/nFpkhGzf/entity_model_features-3.3.15-26.3-fabric.jar"
+                                    ],
+                      "fileSize":  677760
+                  },
+                  {
+                      "path":  "mods/entity_texture_features-7.2.8-26.3-fabric.jar",
+                      "hashes":  {
+                                     "sha1":  "6768605286eb7f6719702dacf3390a838d20f141",
+                                     "sha512":  "ee824e8c748a3900b121945374aa90d1d19a08615e1b670fee8c12a26541984cecd969549db552385fb71671e6c62ceb403ff09623efdbc5c4c4409ceaa11249"
+                                 },
+                      "env":  {
+                                  "client":  "required",
+                                  "server":  "unsupported"
+                              },
+                      "downloads":  [
+                                        "https://cdn.modrinth.com/data/BVzZfTc1/versions/tQx5oshc/entity_texture_features-7.2.8-26.3-fabric.jar"
+                                    ],
+                      "fileSize":  806738
+                  },
+                  {
+                      "path":  "resourcepacks/FreshAnimations_v1.11.2_26.1+.zip",
+                      "hashes":  {
+                                     "sha1":  "8176a3c13963aac2adc1f12214ceabfc45127ab2",
+                                     "sha512":  "c0a529479b9e43465d8b5c5f939711fded92d92fd26053b75fcbe0560046e23655f2d429d108b286cbfceb0470960b5a519ac2311ab108899b7529b76a9e9e30"
+                                 },
+                      "env":  {
+                                  "client":  "required",
+                                  "server":  "unsupported"
+                              },
+                      "downloads":  [
+                                        "https://cdn.modrinth.com/data/50dA9Sha/versions/xfE3qfr5/FreshAnimations_v1.11.2_26.1%2B.zip"
+                                    ],
+                      "fileSize":  778725
+                  },
+                  {
+                      "path":  "resourcepacks/FA+Player-v1.1.zip",
+                      "hashes":  {
+                                     "sha1":  "122e397af111e3dc5fb6b60004aad9464980f13a",
+                                     "sha512":  "d2a5c46ae53e4bb6355604a1ade253ab49f1deb205f5ee69085014965241d3c9623204951ab174a5dbdaf24d9b25ecae9a1638cc6a13d780b398a6d70d157a4e"
+                                 },
+                      "env":  {
+                                  "client":  "required",
+                                  "server":  "unsupported"
+                              },
+                      "downloads":  [
+                                        "https://cdn.modrinth.com/data/TAIMVZCL/versions/Wj7NeGjP/FA%2BPlayer-v1.1.zip"
+                                    ],
+                      "fileSize":  110203
                   }
               ],
     "dependencies":  {
