@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "serverAddress": "mc.jiyn.org",
+  "lastServerAddress": "mc.jiyn.org",
+  "retryOnFailure": true,
+  "retryCount": 2,
+  "retryDelaySeconds": 3
+}

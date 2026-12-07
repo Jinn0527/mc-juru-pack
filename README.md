@@ -13,3 +13,7 @@ assets/jurumarble/textures/item/dice.png   텍스처
 (플러그인이 결과 숫자가 위로 오게 회전시킨다).
 
 팩을 바꾼 뒤 서버에서 `/board pack reload` 하면 접속자에게 새 팩을 다시 보낸다.
+## 모드팩 (modpack/)
+
+`modpack/` 은 친구들 클라이언트용 Prism/Modrinth 모드팩. push 하면 `juru.mrpack` 으로 묶여 같은 latest 릴리스에 올라간다.
+모드를 바꿀 땐 `modrinth.index.json` 의 `versionId` 를 올려야 주루마블 런처에 [업데이트] 버튼이 뜬다.

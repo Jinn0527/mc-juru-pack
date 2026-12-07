@@ -1,0 +1,58 @@
+{
+    "formatVersion":  1,
+    "game":  "minecraft",
+    "versionId":  "1.0.2",
+    "name":  "주루마블",
+    "summary":  "주루마블 서버 접속용 (음성 채팅 포함)",
+    "files":  [
+                  {
+                      "path":  "mods/fabric-api-0.169.0+26.3.jar",
+                      "hashes":  {
+                                     "sha1":  "c44058a55280aea963774abe2861bdb21a22620f",
+                                     "sha512":  "de3cf06d71059aeaf57f8e24ef32ca32316ef0d97b499998797807c30d87509868dad221d752658d50f0a4940342cd4dbe11ded3aa7a04b8c9c3c2c2c86b6772"
+                                 },
+                      "env":  {
+                                  "client":  "required",
+                                  "server":  "unsupported"
+                              },
+                      "downloads":  [
+                                        "https://cdn.modrinth.com/data/P7dR8mSH/versions/nhe4QKNC/fabric-api-0.169.0%2B26.3.jar"
+                                    ],
+                      "fileSize":  1830910
+                  },
+                  {
+                      "path":  "mods/voicechat-fabric-2.6.27+26.3.jar",
+                      "hashes":  {
+                                     "sha1":  "23442735927fe3839650196c0656eb82b0322d87",
+                                     "sha512":  "f2de66761c0f249bb0f9a4b348f98b97ab4e89d3ed3fd37638420364b7431b757933aa08c0cc3e7ba3dd85a602d6c2de313c2309fc587e93cabf31fc5f6df27e"
+                                 },
+                      "env":  {
+                                  "client":  "required",
+                                  "server":  "unsupported"
+                              },
+                      "downloads":  [
+                                        "https://cdn.modrinth.com/data/9eGKb6K1/versions/x9jLR94Q/voicechat-fabric-2.6.27%2B26.3.jar"
+                                    ],
+                      "fileSize":  5611159
+                  },
+                  {
+                      "path":  "mods/autoconnect-fabric-26.9.1-26.3.jar",
+                      "hashes":  {
+                                     "sha1":  "6664a241a63075f5031b163638098d2503c774e3",
+                                     "sha512":  "b25c91723d1325cb641c4524f8a8e2557f292767e9a5b7274af943d56416c28dea49d951a3e8f961f822f559aef1a5d069e0f822c1a2059b6c2358c27fd3fcb3"
+                                 },
+                      "env":  {
+                                  "client":  "required",
+                                  "server":  "unsupported"
+                              },
+                      "downloads":  [
+                                        "https://cdn.modrinth.com/data/HwkBvmkg/versions/9W3937rl/autoconnect-fabric-26.9.1-26.3.jar"
+                                    ],
+                      "fileSize":  70951
+                  }
+              ],
+    "dependencies":  {
+                         "minecraft":  "26.3",
+                         "fabric-loader":  "0.20.1"
+                     }
+}

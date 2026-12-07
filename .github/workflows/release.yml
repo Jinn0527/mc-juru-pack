@@ -2,6 +2,7 @@ name: release
 
 # main 에 push 하면 pack.zip 을 만들어 "latest" 릴리스에 올린다.
 # 서버는 https://github.com/<owner>/<repo>/releases/download/latest/pack.zip 에서 받아간다.
+# 주루마블 런처는 같은 릴리스의 juru.mrpack 을 받아 versionId 가 바뀌면 [업데이트] 버튼을 띄운다.
 on:
   push:
     branches: [main]
@@ -17,9 +18,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: pack.zip 만들기
         run: zip -r -X pack.zip pack.mcmeta assets
+      - name: 모드팩(juru.mrpack) 만들기
+        run: cd modpack && zip -r -X ../juru.mrpack modrinth.index.json overrides
       - name: latest 릴리스에 올리기
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "pack" --notes "자동 생성"
-          gh release upload latest pack.zip --clobber
+          gh release upload latest pack.zip juru.mrpack --clobber
