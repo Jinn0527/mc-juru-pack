@@ -17,7 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: pack.zip 만들기
-        run: zip -r -X pack.zip pack.mcmeta assets
+        # 내용이 같으면 sha1 도 같게 (파일 시각·순서 고정). 모드팩만 고쳐도 sha1 이 바뀌면
+        # 서버가 들고 있는 sha1 과 어긋나서 새로 받는 사람은 "리소스팩 불러오기 실패"가 뜸
+        run: |
+          find pack.mcmeta assets -type f -exec touch -d '2000-01-01 00:00:00 UTC' {} +
+          find pack.mcmeta assets -type f | LC_ALL=C sort | zip -X -q pack.zip -@
       - name: 모드팩(juru.mrpack) 만들기
         run: cd modpack && zip -r -X ../juru.mrpack modrinth.index.json overrides
       - name: latest 릴리스에 올리기
