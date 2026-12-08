@@ -29,7 +29,7 @@ void main() {
     float row = floor(ry);
     float fy = fract(ry);
     float h = hash(row);
-    float on = step(1.0 - 0.1 * Strength, h);
+    float on = step(1.0 - 0.07 * Strength, h);
     float thick = 1.0 - smoothstep(0.08, 0.3, abs(fy - 0.5));
     float len = 0.12 + 0.16 * hash(row + 5.0);
     float spd = (1.0 + floor(hash(row + 9.0) * 2.0)) * (Strength >= 3.0 ? 2.0 : 1.0);   // 정수 → 끊김 없이 반복
@@ -42,7 +42,7 @@ void main() {
     float seg = smoothstep(0.0, len, x) * (1.0 - smoothstep(len, len + 0.02, x));
     // 조준점(가운데)은 덜 가리게
     float mask = 0.35 + 0.65 * smoothstep(0.04, 0.22, abs(texCoord.y - 0.5));
-    float k = on * thick * seg * mask * (0.12 + 0.07 * Strength);
+    float k = on * thick * seg * mask * (0.045 + 0.03 * Strength);
     col = mix(col, vec3(0.92, 0.97, 1.0), k);
     fragColor = vec4(col, 1.0);
 }
