@@ -206,7 +206,18 @@ public class UiScreen extends Screen {
 		g.pose().popMatrix();
 	}
 
+	/** "jurumarble:x" = 아이템 모델 id / "@minecraft:paper[...]" = 부품 붙은 아이템 (명령어 문법) */
 	private static ItemStack stack(String model) {
+		if (model.startsWith("@")) {
+			try {
+				var mc = net.minecraft.client.Minecraft.getInstance();
+				return new net.minecraft.commands.arguments.item.ItemParser(mc.level.registryAccess())
+						.parse(new com.mojang.brigadier.StringReader(model.substring(1))).createItemStack(1);
+			} catch (Exception ex) {
+				org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("아이템 읽기 실패: " + model, ex);
+				return ItemStack.EMPTY;
+			}
+		}
 		ItemStack st = new ItemStack(Items.PAPER);
 		st.set(DataComponents.ITEM_MODEL, Identifier.parse(model));
 		return st;
@@ -225,6 +236,9 @@ public class UiScreen extends Screen {
 				case "head" -> EquipmentSlot.HEAD;
 				case "offhand" -> EquipmentSlot.OFFHAND;
 				case "mainhand" -> EquipmentSlot.MAINHAND;
+				case "chest" -> EquipmentSlot.CHEST;
+				case "legs" -> EquipmentSlot.LEGS;
+				case "feet" -> EquipmentSlot.FEET;
 				default -> null;
 			};
 			if (slot == null) continue;

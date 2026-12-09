@@ -1,0 +1,135 @@
+{
+ "model": {
+  "type": "minecraft:composite",
+  "models": [
+   {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "cases": [
+     {
+      "when": "santa_hat",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/santa_hat"
+      }
+     },
+     {
+      "when": "cos_beanie",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_beanie"
+      }
+     },
+     {
+      "when": "cos_cat_ears",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_cat_ears"
+      }
+     },
+     {
+      "when": "cos_party_hat",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_party_hat"
+      }
+     },
+     {
+      "when": "drunk_bottle",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/drunk_bottle"
+      }
+     },
+     {
+      "when": "drunk_tie",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/drunk_tie"
+      }
+     },
+     {
+      "when": "drunk_bottle_tie",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/drunk_bottle_tie"
+      }
+     },
+     {
+      "when": "cos_devil_horns",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_devil_horns"
+      }
+     },
+     {
+      "when": "cos_crown",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_crown"
+      }
+     }
+    ],
+    "fallback": {
+     "type": "minecraft:empty"
+    }
+   },
+   {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 1,
+    "cases": [
+     {
+      "when": "cos_sunglasses",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_sunglasses"
+      }
+     },
+     {
+      "when": "drunk_blush",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/drunk_blush"
+      }
+     },
+     {
+      "when": "drunk_nose",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/drunk_nose"
+      }
+     }
+    ],
+    "fallback": {
+     "type": "minecraft:empty"
+    }
+   },
+   {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 2,
+    "cases": [
+     {
+      "when": "cos_halo",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_halo"
+      }
+     },
+     {
+      "when": "drunk_dizzy",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/drunk_dizzy"
+      }
+     }
+    ],
+    "fallback": {
+     "type": "minecraft:empty"
+    }
+   }
+  ]
+ }
+}

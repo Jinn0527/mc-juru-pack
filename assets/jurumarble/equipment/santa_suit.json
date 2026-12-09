@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "jurumarble:santa_suit"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "jurumarble:santa_suit"
+   }
+  ]
+ }
+}
