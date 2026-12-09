@@ -131,6 +131,15 @@ def build_tie():
     return {"tie": ["tie_band", "tie_knot", "tie_blade", "tie_blade2"]}, ["tie"]
 
 
+# ---------------------------------------------------------------- 빨간 코 (얼굴 앞 = 블렌더 -Y)
+def build_nose():
+    reset()
+    red = mat("nose", (0.85, 0.05, 0.05, 1), 0.3)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.7, location=(8, 0.5, 6.9), segments=32, ring_count=16)
+    n = bpy.context.object; n.name = "nose"; n.scale = (1.05, 1.0, 0.95); n.data.materials.append(red)
+    return {"nose": ["nose"]}, ["nose"]
+
+
 # ---------------------------------------------------------------- 렌더 (원본 메쉬 미리보기)
 def render(path, target, dist, elev=20, az=35):
     scn = bpy.context.scene
@@ -255,6 +264,7 @@ def run(name, build, res, lo, hi, cam_target, cam_dist, elev, az):
     print(f"[{name}] 보이는 칸 {nvis}, 상자 {len(els)}")
 
 
+run("nose", build_nose, 0.4, (5.6, -1.6, 4.4), (10.4, 1.6, 9.2), (8, 0, 7), 20, 10, 80)
 run("mug", build_mug, 0.55, (2, 2, 0), (16, 14, 13.5), (9, 8, 6), 34, 18, 35)
 run("tie", build_tie, 0.4, (0, 0, 2), (17.6, 16, 14), (11, 8, 9), 44, 15, 55)
 print("done")

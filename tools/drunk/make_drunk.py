@@ -40,20 +40,15 @@ for x in range(16):
         for y in range(16): im.putpixel((x, y), (200, 225, 240, 80))
 for x in range(16): im.putpixel((x, 0), (255, 255, 255, 200))
 save(im, "glass")
-# 홍조 (가운데 진하고 가장자리 투명한 분홍 타원 + 사선 세 줄)
-im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+# 빨간 코 (진한 빨강 + 위쪽 하이라이트)
+im = Image.new("RGBA", (16, 16), (200, 20, 25, 255))
 for y in range(16):
     for x in range(16):
-        dx, dy = (x - 7.5) / 7.5, (y - 7.5) / 6
-        r = math.hypot(dx, dy)
-        if r < 1:
-            a = int(190 * (1 - r) ** 0.7)
-            im.putpixel((x, y), (255, 92, 120, a))
-d = ImageDraw.Draw(im)
-for i in range(3):
-    x0 = 4 + i * 3
-    d.line([(x0 + 2, 5), (x0, 10)], fill=(225, 40, 80, 230))
-save(im, "blush")
+        k = y / 15
+        im.putpixel((x, y), (int(235 - 70 * k), int(40 - 25 * k), int(40 - 20 * k), 255))
+for (x, y) in [(5, 3), (6, 3), (5, 4), (10, 6)]:
+    im.putpixel((x, y), (255, 200, 200, 255))
+save(im, "nose")
 # 넥타이 (빨강 + 금색 사선 줄무늬)
 im = Image.new("RGBA", (16, 16), (178, 22, 34, 255))
 d = ImageDraw.Draw(im)
@@ -61,35 +56,30 @@ for k in range(-16, 32, 8):
     d.line([(k, 0), (k + 16, 16)], fill=(232, 178, 40, 255), width=1)
     d.line([(k + 2, 0), (k + 18, 16)], fill=(130, 12, 24, 255), width=1)
 save(im, "tie")
-# 빙글빙글 별 오라: 32x32 프레임 16장 (세로로 쌓음) + 애니메이션
-F, S = 16, 32
-sheet = Image.new("RGBA", (S, S * F), (0, 0, 0, 0))
-
-
-def star(dr, cx, cy, r, col):
+# 별 / 거품 스프라이트 (ItemDisplay 로 머리 주위에 띄움)
+def star_pts(cx, cy, r, ri):
     pts = []
     for i in range(10):
         ang = -math.pi / 2 + i * math.pi / 5
-        rr = r if i % 2 == 0 else r * 0.45
+        rr = r if i % 2 == 0 else ri
         pts.append((cx + rr * math.cos(ang), cy + rr * math.sin(ang)))
-    dr.polygon(pts, fill=col)
+    return pts
 
 
-for f in range(F):
-    fr = Image.new("RGBA", (S * 4, S * 4), (0, 0, 0, 0))   # 4배로 그리고 줄임 (부드럽게)
-    dr = ImageDraw.Draw(fr)
-    c = S * 2
-    rot = 2 * math.pi * f / F
-    # 희미한 고리
-    dr.ellipse([c - 46, c - 46, c + 46, c + 46], outline=(255, 230, 120, 70), width=5)
-    for i in range(5):
-        a = rot + i * 2 * math.pi / 5
-        x, y = c + 46 * math.cos(a), c + 46 * math.sin(a)
-        col = [(255, 221, 64, 255), (255, 255, 255, 255), (255, 140, 200, 255), (255, 221, 64, 255), (140, 220, 255, 255)][i]
-        star(dr, x, y, 13, col)
-    sheet.paste(fr.resize((S, S), Image.LANCZOS), (0, f * S))
-sheet.save(os.path.join(TEX, "dizzy.png"))
-json.dump({"animation": {"frametime": 2, "interpolate": False}}, open(os.path.join(TEX, "dizzy.png.mcmeta"), "w"))
+big = Image.new("RGBA", (128, 128), (0, 0, 0, 0)); d = ImageDraw.Draw(big)
+d.polygon(star_pts(64, 68, 62, 26), fill=(150, 90, 0, 255))
+d.polygon(star_pts(64, 66, 54, 22), fill=(255, 205, 40, 255))
+d.polygon(star_pts(56, 56, 22, 9), fill=(255, 246, 170, 255))
+big.resize((16, 16), Image.LANCZOS).point(lambda v: v).save(os.path.join(TEX, "star.png"))
+big = Image.new("RGBA", (128, 128), (0, 0, 0, 0)); d = ImageDraw.Draw(big)
+d.ellipse([8, 8, 120, 120], fill=(235, 245, 255, 70), outline=(255, 255, 255, 230), width=10)
+d.ellipse([32, 28, 58, 50], fill=(255, 255, 255, 240))
+big.resize((16, 16), Image.LANCZOS).save(os.path.join(TEX, "bubble.png"))
+for n in ("star", "bubble"):
+    json.dump({"parent": "minecraft:item/generated", "textures": {"layer0": "jurumarble:item/drunk/" + n}},
+              open(os.path.join(MOD, "drunk_" + n + ".json"), "w"), indent=1)
+    json.dump({"model": {"type": "minecraft:model", "model": "jurumarble:item/drunk_" + n}},
+              open(os.path.join(ITM, "drunk_" + n + ".json"), "w"), indent=2)
 
 
 # ---------- 모델 ----------
@@ -115,10 +105,6 @@ HEAD_DISPLAY = {
 # 머리 = 모델 좌표 1.6 ~ 14.4 (머리 한 칸 1.6), 얼굴은 +z(남쪽)
 P = 1.6
 FRONT = 1.6 - 0.95  # 얼굴은 -z(북쪽), 스킨 겉옷층(0.8) 바깥
-blush = [
-    box([1.6 + P * 0.6, 14.4 - P * 6.2, FRONT], [1.6 + P * 2.9, 14.4 - P * 4.9, FRONT], "blush", "n"),
-    box([1.6 + P * 5.1, 14.4 - P * 6.2, FRONT], [1.6 + P * 7.4, 14.4 - P * 4.9, FRONT], "blush", "n"),
-]
 tie = [
     # 이마에 두른 띠
     box([0.55, 14.4 - P * 2.2, 0.55], [15.45, 14.4 - P * 1.2, 15.45], "tie", "nesw"),
@@ -128,18 +114,15 @@ tie = [
     box([15.7, 4.2, 7.1], [16.3, 12.0, 8.5], "tie", rot={"angle": 22.5, "axis": "x", "origin": [16, 12, 7.8]}),
     box([15.7, 5.2, 7.5], [16.3, 12.0, 8.9], "tie", rot={"angle": -22.5, "axis": "x", "origin": [16, 12, 8.2]}),
 ]
-aura = [
-    box([-4, 19.2, -4], [20, 19.2, 20], "dizzy", "ud"),
-]
 TEXTURES = {
-    "blush": "jurumarble:item/drunk/blush",
     "tie": "jurumarble:item/drunk/tie",
-    "dizzy": "jurumarble:item/drunk/dizzy",
+    "nose": "jurumarble:item/drunk/nose",
     "particle": "jurumarble:item/drunk/tie",
 }
 BL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bl")
 tie = json.load(open(os.path.join(BL, "tie_elements.json")))  # 블렌더 모델 → 상자
-for name, elems in [("drunk_blush", blush), ("drunk_tie", blush + tie), ("drunk_dizzy", blush + tie + aura)]:
+nose = json.load(open(os.path.join(BL, "nose_elements.json")))
+for name, elems in [("drunk_nose", nose), ("drunk_tie", nose + tie)]:  # 홍조는 사람마다 얼굴 위치가 달라서 뺌
     json.dump({"textures": TEXTURES, "elements": elems, "display": HEAD_DISPLAY},
               open(os.path.join(MOD, name + ".json"), "w"), indent=1)
     json.dump({"model": {"type": "minecraft:model", "model": "jurumarble:item/" + name}},
