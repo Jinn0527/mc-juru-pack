@@ -52,7 +52,9 @@ def sticker(name, w, h, rad, fill, line=BROWN, lw=1.0, sw=1.6, border=None, shad
         img.alpha_composite(sh)
     if hi:
         ImageDraw.Draw(img).rounded_rectangle([U(a + rad * 0.5), U(a + 1.0), U(w - a - rad * 0.5), U(a + 2.2)], radius=U(0.6), fill=hi)
-    finish(img, name, border if border is not None else rad + 2)
+    b = border if border is not None else rad + 2
+    # 늘어나는 가운데 줄이 0이 되면 안 됨 (알약 모양은 위아래 가운데 1칸씩 남김)
+    finish(img, name, (min(b, w / 2 - 1), min(b, w / 2 - 1), min(b, h / 2 - 1), min(b, h / 2 - 1)))
 
 
 # 큰 판 (상점)
@@ -64,20 +66,20 @@ for k in range(5):     # 안쪽 가는 점선 무늬 테두리
     pass
 finish(img, "panel", 16)
 
-# 구름 판 (미리보기): 둥근 네모 + 테두리에 동글동글 혹 (12칸마다 → 늘려도 이어짐)
+# 구름 판 (미리보기): 안쪽 채움 모양(둥근 네모 + 테두리 위 동글 혹 12칸마다)을 정하고, 갈색 선/흰 테두리는 바깥으로 키움
 def cloud_shape(img, grow, col):
     d = ImageDraw.Draw(img)
-    S, P = 68, 12
-    rrect(img, 6 - grow, 6 - grow, S - 6 + grow, S - 6 + grow, 12 + grow, col)
-    r = 6.0 + grow
+    S, P, E = 68, 12, 10.5
+    rrect(img, E - grow, E - grow, S - E + grow, S - E + grow, 8 + grow, col)
+    r = 4.6 + grow
     for c in range(4, S + 1, P):
-        for (cx, cy) in ((c, 6.2), (c, S - 6.2), (6.2, c), (S - 6.2, c)):
-            if 8 <= c <= S - 8 or True:
+        for (cx, cy) in ((c, E), (c, S - E), (E, c), (S - E, c)):
+            if E - 1 <= c <= S - E + 1:
                 d.ellipse([U(cx - r), U(cy - r), U(cx + r), U(cy + r)], fill=col)
 img = canvas(68, 68)
-cloud_shape(img, 0, WHITE)
-inner = canvas(68, 68); cloud_shape(inner, -2.2, BROWN); img.alpha_composite(inner)
-inner = canvas(68, 68); cloud_shape(inner, -3.4, hx("FFF8EA")); img.alpha_composite(inner)
+cloud_shape(img, 3.6, WHITE)
+cloud_shape(img, 1.3, BROWN)
+cloud_shape(img, 0, hx("FFF8EA"))
 finish(img, "cloud", 22)
 
 # 탭 (알약)
