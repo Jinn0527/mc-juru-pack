@@ -1,0 +1,69 @@
+package kr.jurumarble.ui;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import java.nio.charset.StandardCharsets;
+
+/**
+ * 서버(주루마블 플러그인)가 jurumarble:ui 채널로 창 모양(JSON)을 보내면 그 창을 그린다.
+ * 클릭은 단추 id 만 같은 채널로 돌려보낸다. 판정은 늘 서버가 한다.
+ */
+public class JuruUi implements ClientModInitializer {
+
+	/** 채널 하나에 JSON 글자 그대로 (서버 플러그인 메시지와 바이트 그대로 맞음) */
+	public record Msg(String json) implements CustomPacketPayload {
+		public static final Type<Msg> TYPE = CustomPacketPayload.createType("jurumarble:ui");
+		public static final StreamCodec<RegistryFriendlyByteBuf, Msg> CODEC = StreamCodec.of(
+				(buf, m) -> buf.writeBytes(m.json.getBytes(StandardCharsets.UTF_8)),
+				buf -> {
+					byte[] b = new byte[buf.readableBytes()];
+					buf.readBytes(b);
+					return new Msg(new String(b, StandardCharsets.UTF_8));
+				});
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() { return TYPE; }
+	}
+
+	@Override
+	public void onInitializeClient() {
+		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
+		ClientPlayNetworking.registerGlobalReceiver(Msg.TYPE, (msg, ctx) -> ctx.client().execute(() -> handle(msg.json())));
+	}
+
+	private static void handle(String json) {
+		try {
+			handle0(json);
+		} catch (Throwable t) {
+			org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("창 메시지 처리 실패: " + json, t);
+		}
+	}
+
+	private static void handle0(String json) {
+		JsonObject o = JsonParser.parseString(json).getAsJsonObject();
+		Minecraft mc = Minecraft.getInstance();
+		String op = o.has("op") ? o.get("op").getAsString() : "open";
+		switch (op) {
+			case "open" -> {
+				if (mc.gui.screen() instanceof UiScreen s && s.windowId().equals(o.get("id").getAsString())) s.update(o);
+				else mc.gui.setScreen(new UiScreen(o));
+			}
+			case "close" -> { if (mc.gui.screen() instanceof UiScreen) mc.gui.setScreen(null); }
+			default -> { }
+		}
+	}
+
+	/** 서버로 보냄 */
+	public static void send(JsonObject o) {
+		if (ClientPlayNetworking.canSend(Msg.TYPE)) ClientPlayNetworking.send(new Msg(o.toString()));
+	}
+}

@@ -126,7 +126,7 @@ tie = json.load(open(os.path.join(BL, "tie_elements.json")))  # 블렌더 모델
 bottle = json.load(open(os.path.join(BL, "bottle_elements.json")))
 for e in bottle:  # 똑바로 만든 병을 마크 회전으로 비스듬히 (머리 위에 꽂힌 느낌)
     e["rotation"] = {"angle": -22.5, "axis": "z", "origin": [8, 14.4, 8]}
-for name, elems in [("drunk_bottle", bottle), ("drunk_tie", bottle + tie)]:  # 홍조는 사람마다 얼굴 위치가 달라서 뺌
+for name, elems in [("drunk_bottle", bottle), ("drunk_tie", tie)]:  # 홍조는 사람마다 얼굴 위치가 달라서 뺌
     json.dump({"textures": TEXTURES, "elements": elems, "display": HEAD_DISPLAY},
               open(os.path.join(MOD, name + ".json"), "w"), indent=1)
     json.dump({"model": {"type": "minecraft:model", "model": "jurumarble:item/" + name}},

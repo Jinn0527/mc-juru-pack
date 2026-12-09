@@ -1,0 +1,361 @@
+package kr.jurumarble.ui;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import java.util.*;
+
+/**
+ * 서버가 보낸 위젯 트리를 그리는 화면. 좌표는 "판" 기준 픽셀 (판 크기 w×h), 화면에 맞춰 통째로 확대/축소.
+ * 위젯: rect, frame, text, item, btn, scroll(자식 + 스크롤바), player(내 캐릭터 미리보기).
+ */
+public class UiScreen extends Screen {
+
+	private JsonObject win;
+	private String id;
+	private int W, H;
+	private float s = 1;
+	private float ox, oy;
+	private final Map<String, Float> scroll = new HashMap<>();
+	private String dragging;      // 스크롤바 끄는 중인 scroll id
+	private float dragGrab;
+	private final Map<String, ItemStack> stacks = new HashMap<>();
+
+	public UiScreen(JsonObject o) {
+		super(Component.literal(o.has("title") ? o.get("title").getAsString() : ""));
+		update(o);
+	}
+
+	public String windowId() { return id; }
+
+	public void update(JsonObject o) {
+		win = o;
+		id = o.get("id").getAsString();
+		W = o.get("w").getAsInt();
+		H = o.get("h").getAsInt();
+	}
+
+	@Override
+	public boolean isPauseScreen() { return false; }
+
+	@Override
+	public void onClose() {
+		JsonObject o = new JsonObject();
+		o.addProperty("op", "closed");
+		o.addProperty("id", id);
+		JuruUi.send(o);
+		super.onClose();
+	}
+
+	private void layout() {
+		s = Math.min((width - 12) / (float) W, (height - 12) / (float) H);
+		s = Math.min(s, 2.0f);
+		ox = (width - W * s) / 2f;
+		oy = (height - H * s) / 2f;
+	}
+
+	// ------------------------------------------------------------------ 그리기
+
+	private record PlayerSlot(int x, int y, int w, int h, JsonObject e) {}
+	private final List<PlayerSlot> players = new ArrayList<>();
+	private List<Component> tip;
+
+	@Override
+	public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
+		g.fill(0, 0, width, height, 0x99000000);
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+		try {
+			draw(g, mx, my, pt);
+		} catch (Throwable t) {   // 서버가 이상한 창을 보내도 게임이 꺼지지 않게
+			org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("창 그리기 실패", t);
+			minecraft.gui.setScreen(null);
+		}
+	}
+
+	private void draw(GuiGraphicsExtractor g, int mx, int my, float pt) {
+		super.extractRenderState(g, mx, my, pt);
+		layout();
+		players.clear();
+		tip = null;
+		float cx = (mx - ox) / s, cy = (my - oy) / s;
+		g.pose().pushMatrix();
+		g.pose().translate(ox, oy);
+		g.pose().scale(s, s);
+		drawList(g, win.getAsJsonArray("els"), 0, 0, cx, cy, true);
+		g.pose().popMatrix();
+		for (PlayerSlot p : players) drawPlayer(g, p, mx, my);
+		if (tip != null) g.setTooltipForNextFrame(font, tip, Optional.empty(), mx, my);
+	}
+
+	private void drawList(GuiGraphicsExtractor g, JsonArray els, float dx, float dy, float cx, float cy, boolean mouseIn) {
+		if (els == null) return;
+		for (JsonElement je : els) draw(g, je.getAsJsonObject(), dx, dy, cx, cy, mouseIn);
+	}
+
+	private void draw(GuiGraphicsExtractor g, JsonObject e, float dx, float dy, float cx, float cy, boolean mouseIn) {
+		String t = str(e, "t", "rect");
+		int x = Math.round(num(e, "x", 0) + dx), y = Math.round(num(e, "y", 0) + dy);
+		int w = (int) num(e, "w", 0), h = (int) num(e, "h", 0);
+		boolean hov = mouseIn && cx >= x && cx < x + w && cy >= y && cy < y + h;
+		switch (t) {
+			case "rect" -> g.fill(x, y, x + w, y + h, col(e, "c", 0x80000000));
+			case "frame" -> {
+				g.fill(x, y, x + w, y + h, col(e, "c", 0xC0101020));
+				g.outline(x, y, w, h, col(e, "oc", 0xFFFFFFFF));
+			}
+			case "text" -> text(g, e, x, y);
+			case "item" -> item(g, e, x, y);
+			case "btn" -> {
+				boolean off = e.has("off") && e.get("off").getAsBoolean();
+				int c = hov && !off ? col(e, "hc", col(e, "c", 0xC0303040)) : col(e, "c", 0xC0303040);
+				g.fill(x, y, x + w, y + h, c);
+				if (e.has("oc") || (hov && !off)) g.outline(x, y, w, h, hov && !off ? col(e, "hoc", 0xFFFFFFFF) : col(e, "oc", 0xFFFFFFFF));
+				if (e.has("label")) {
+					String label = e.get("label").getAsString();
+					float sc = num(e, "ls", 1);
+					g.pose().pushMatrix();
+					g.pose().translate(x + w / 2f, y + (h - 8 * sc) / 2f + 0.5f);
+					g.pose().scale(sc, sc);
+					g.centeredText(font, label, 0, 0, col(e, "lc", 0xFFFFFFFF));
+					g.pose().popMatrix();
+				}
+				drawList(g, e.getAsJsonArray("els"), x, y, cx, cy, mouseIn);
+				if (hov && e.has("tip")) {
+					List<Component> l = new ArrayList<>();
+					for (JsonElement s1 : e.getAsJsonArray("tip")) l.add(Component.literal(s1.getAsString()));
+					tip = l;
+				}
+			}
+			case "scroll" -> {
+				String sid = e.get("id").getAsString();
+				int ch = (int) num(e, "ch", h);
+				float off = clampScroll(sid, ch, h);
+				g.enableScissor(x, y, x + w, y + h);
+				drawList(g, e.getAsJsonArray("els"), x, y - off, cx, cy, mouseIn && hov);
+				g.disableScissor();
+				// 스크롤바 (오른쪽)
+				int bw = (int) num(e, "bw", 6), bx = x + w + (int) num(e, "bgap", 4);
+				g.fill(bx, y, bx + bw, y + h, col(e, "bc", 0x60000000));
+				if (ch > h) {
+					int th = Math.max(16, h * h / ch);
+					int ty = y + Math.round((h - th) * off / (ch - h));
+					boolean bh = mouseIn && cx >= bx && cx < bx + bw && cy >= y && cy < y + h;
+					g.fill(bx, ty, bx + bw, ty + th, bh || sid.equals(dragging) ? col(e, "thc", 0xFFE04848) : col(e, "tc", 0xFFB02828));
+				}
+			}
+			case "player" -> players.add(new PlayerSlot(x, y, w, h, e));
+			default -> { }
+		}
+	}
+
+	private void text(GuiGraphicsExtractor g, JsonObject e, int x, int y) {
+		String s1 = e.get("s").getAsString();
+		float sc = num(e, "sc", 1);
+		int c = col(e, "c", 0xFFFFFFFF);
+		boolean shadow = !e.has("shadow") || e.get("shadow").getAsBoolean();
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(sc, sc);
+		String align = str(e, "a", "l");
+		int tw = font.width(s1);
+		int tx = align.equals("c") ? -tw / 2 : align.equals("r") ? -tw : 0;
+		g.text(font, s1, tx, 0, c, shadow);
+		g.pose().popMatrix();
+	}
+
+	private void item(GuiGraphicsExtractor g, JsonObject e, int x, int y) {
+		String m = e.get("model").getAsString();
+		ItemStack st = stacks.computeIfAbsent(m, UiScreen::stack);
+		float size = num(e, "size", 16);
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(size / 16f, size / 16f);
+		g.fakeItem(st, 0, 0);
+		g.pose().popMatrix();
+	}
+
+	private static ItemStack stack(String model) {
+		ItemStack st = new ItemStack(Items.PAPER);
+		st.set(DataComponents.ITEM_MODEL, Identifier.parse(model));
+		return st;
+	}
+
+	/** 내 캐릭터 미리보기: head/offhand 를 잠깐 바꿔 끼우고 그림 (판 → 화면 좌표) */
+	private void drawPlayer(GuiGraphicsExtractor g, PlayerSlot p, int mx, int my) {
+		Player pl = minecraft.player;
+		if (pl == null) return;
+		int x1 = Math.round(ox + p.x * s), y1 = Math.round(oy + p.y * s);
+		int x2 = Math.round(ox + (p.x + p.w) * s), y2 = Math.round(oy + (p.y + p.h) * s);
+		Map<EquipmentSlot, ItemStack> saved = new EnumMap<>(EquipmentSlot.class);
+		JsonObject eq = p.e.has("eq") ? p.e.getAsJsonObject("eq") : new JsonObject();
+		for (Map.Entry<String, JsonElement> en : eq.entrySet()) {
+			EquipmentSlot slot = switch (en.getKey()) {
+				case "head" -> EquipmentSlot.HEAD;
+				case "offhand" -> EquipmentSlot.OFFHAND;
+				case "mainhand" -> EquipmentSlot.MAINHAND;
+				default -> null;
+			};
+			if (slot == null) continue;
+			saved.put(slot, pl.getItemBySlot(slot));
+			String m = en.getValue().isJsonNull() ? "" : en.getValue().getAsString();
+			pl.setItemSlot(slot, m.isEmpty() ? ItemStack.EMPTY : stacks.computeIfAbsent(m, UiScreen::stack));
+		}
+		int scale = Math.round(num(p.e, "scale", 40) * s);
+		try {
+			InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, scale, 0.0625f, mx, my, pl);
+		} finally {
+			for (Map.Entry<EquipmentSlot, ItemStack> en : saved.entrySet()) pl.setItemSlot(en.getKey(), en.getValue());
+		}
+	}
+
+	// ------------------------------------------------------------------ 입력
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
+		layout();
+		float cx = (float) ((ev.x() - ox) / s), cy = (float) ((ev.y() - oy) / s);
+		if (hitBar(win.getAsJsonArray("els"), 0, 0, cx, cy)) return true;
+		String hit = hitBtn(win.getAsJsonArray("els"), 0, 0, cx, cy, true);
+		if (hit != null) {
+			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
+			JsonObject o = new JsonObject();
+			o.addProperty("op", "click");
+			o.addProperty("id", id);
+			o.addProperty("btn", hit);
+			o.addProperty("mouse", ev.button());
+			o.addProperty("shift", (ev.modifiers() & 1) != 0);
+			JuruUi.send(o);
+			return true;
+		}
+		return super.mouseClicked(ev, dbl);
+	}
+
+	private String hitBtn(JsonArray els, float dx, float dy, float cx, float cy, boolean in) {
+		if (els == null || !in) return null;
+		for (int i = els.size() - 1; i >= 0; i--) {
+			JsonObject e = els.get(i).getAsJsonObject();
+			String t = str(e, "t", "rect");
+			float x = num(e, "x", 0) + dx, y = num(e, "y", 0) + dy, w = num(e, "w", 0), h = num(e, "h", 0);
+			boolean inside = cx >= x && cx < x + w && cy >= y && cy < y + h;
+			if (t.equals("scroll") && inside) {
+				String sid = e.get("id").getAsString();
+				String r = hitBtn(e.getAsJsonArray("els"), x, y - scroll.getOrDefault(sid, 0f), cx, cy, true);
+				if (r != null) return r;
+			}
+			if (t.equals("btn") && inside && !(e.has("off") && e.get("off").getAsBoolean())) return e.get("id").getAsString();
+		}
+		return null;
+	}
+
+	/** 스크롤바 눌렀으면 끌기 시작 */
+	private boolean hitBar(JsonArray els, float dx, float dy, float cx, float cy) {
+		if (els == null) return false;
+		for (JsonElement je : els) {
+			JsonObject e = je.getAsJsonObject();
+			if (!str(e, "t", "").equals("scroll")) continue;
+			float x = num(e, "x", 0) + dx, y = num(e, "y", 0) + dy, w = num(e, "w", 0), h = num(e, "h", 0);
+			float bx = x + w + num(e, "bgap", 4), bw = num(e, "bw", 6);
+			if (cx >= bx && cx < bx + bw && cy >= y && cy < y + h) {
+				String sid = e.get("id").getAsString();
+				int ch = (int) num(e, "ch", h);
+				if (ch <= h) return true;
+				float th = Math.max(16, h * h / ch);
+				float ty = y + (h - th) * scroll.getOrDefault(sid, 0f) / (ch - h);
+				dragging = sid;
+				dragGrab = (cy >= ty && cy < ty + th) ? cy - ty : th / 2;
+				dragTo(e, y, cy);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void dragTo(JsonObject e, float y, float cy) {
+		float h = num(e, "h", 0), ch = num(e, "ch", h);
+		float th = Math.max(16, h * h / ch);
+		float f = (cy - dragGrab - y) / Math.max(1, h - th);
+		scroll.put(e.get("id").getAsString(), Math.max(0, Math.min(1, f)) * (ch - h));
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent ev, double ddx, double ddy) {
+		if (dragging != null) {
+			layout();
+			JsonObject e = findScroll(win.getAsJsonArray("els"), dragging);
+			if (e != null) dragTo(e, num(e, "y", 0), (float) ((ev.y() - oy) / s));
+			return true;
+		}
+		return super.mouseDragged(ev, ddx, ddy);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent ev) {
+		dragging = null;
+		return super.mouseReleased(ev);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+		layout();
+		float cx = (float) ((mx - ox) / s), cy = (float) ((my - oy) / s);
+		for (JsonElement je : win.getAsJsonArray("els")) {
+			JsonObject e = je.getAsJsonObject();
+			if (!str(e, "t", "").equals("scroll")) continue;
+			float x = num(e, "x", 0), y = num(e, "y", 0), w = num(e, "w", 0) + num(e, "bgap", 4) + num(e, "bw", 6), h = num(e, "h", 0);
+			if (cx >= x && cx < x + w && cy >= y && cy < y + h) {
+				String sid = e.get("id").getAsString();
+				scroll.put(sid, scroll.getOrDefault(sid, 0f) - (float) sy * num(e, "step", 20));
+				clampScroll(sid, (int) num(e, "ch", h), (int) h);
+				return true;
+			}
+		}
+		return super.mouseScrolled(mx, my, sx, sy);
+	}
+
+	private JsonObject findScroll(JsonArray els, String sid) {
+		for (JsonElement je : els) {
+			JsonObject e = je.getAsJsonObject();
+			if (str(e, "t", "").equals("scroll") && e.get("id").getAsString().equals(sid)) return e;
+		}
+		return null;
+	}
+
+	private float clampScroll(String sid, int ch, int h) {
+		float v = Math.max(0, Math.min(Math.max(0, ch - h), scroll.getOrDefault(sid, 0f)));
+		scroll.put(sid, v);
+		return v;
+	}
+
+	// ------------------------------------------------------------------ JSON 도우미
+
+	private static float num(JsonObject e, String k, float d) { return e.has(k) ? e.get(k).getAsFloat() : d; }
+
+	private static String str(JsonObject e, String k, String d) { return e.has(k) ? e.get(k).getAsString() : d; }
+
+	/** "#RRGGBB" / "#AARRGGBB" / 숫자 */
+	private static int col(JsonObject e, String k, int d) {
+		if (!e.has(k)) return d;
+		JsonElement v = e.get(k);
+		if (v.getAsJsonPrimitive().isNumber()) return (int) v.getAsLong();
+		String s1 = v.getAsString().replace("#", "");
+		long n = Long.parseLong(s1, 16);
+		return s1.length() <= 6 ? (int) (0xFF000000L | n) : (int) n;
+	}
+}

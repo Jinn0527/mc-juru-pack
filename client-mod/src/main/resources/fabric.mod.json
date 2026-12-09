@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "jurumarble_ui",
+	"version": "${version}",
+	"name": "주루마블 UI",
+	"description": "주루마블 서버가 보내는 창(치장템 등)을 그리는 클라이언트 모드",
+	"authors": ["주루마블"],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["kr.jurumarble.ui.JuruUi"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
