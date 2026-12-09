@@ -36,47 +36,11 @@
     },
     {
       "type": "bitmap",
-      "file": "jurumarble:font/hud/h1.png",
-      "height": 1,
-      "ascent": 12,
-      "chars": [
-        "\ue030"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h1.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue038"
-      ]
-    },
-    {
-      "type": "bitmap",
       "file": "jurumarble:font/hud/bg2.png",
       "height": 19,
       "ascent": 12,
       "chars": [
         "\ue021"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h2.png",
-      "height": 1,
-      "ascent": 12,
-      "chars": [
-        "\ue031"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h2.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue039"
       ]
     },
     {
@@ -90,47 +54,11 @@
     },
     {
       "type": "bitmap",
-      "file": "jurumarble:font/hud/h4.png",
-      "height": 1,
-      "ascent": 12,
-      "chars": [
-        "\ue032"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h4.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue03a"
-      ]
-    },
-    {
-      "type": "bitmap",
       "file": "jurumarble:font/hud/bg8.png",
       "height": 19,
       "ascent": 12,
       "chars": [
         "\ue023"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h8.png",
-      "height": 1,
-      "ascent": 12,
-      "chars": [
-        "\ue033"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h8.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue03b"
       ]
     },
     {
@@ -144,47 +72,11 @@
     },
     {
       "type": "bitmap",
-      "file": "jurumarble:font/hud/h16.png",
-      "height": 1,
-      "ascent": 12,
-      "chars": [
-        "\ue034"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h16.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue03c"
-      ]
-    },
-    {
-      "type": "bitmap",
       "file": "jurumarble:font/hud/bg32.png",
       "height": 19,
       "ascent": 12,
       "chars": [
         "\ue025"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h32.png",
-      "height": 1,
-      "ascent": 12,
-      "chars": [
-        "\ue035"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h32.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue03d"
       ]
     },
     {
@@ -198,24 +90,6 @@
     },
     {
       "type": "bitmap",
-      "file": "jurumarble:font/hud/h64.png",
-      "height": 1,
-      "ascent": 12,
-      "chars": [
-        "\ue036"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/h64.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue03e"
-      ]
-    },
-    {
-      "type": "bitmap",
       "file": "jurumarble:font/hud/bg128.png",
       "height": 19,
       "ascent": 12,
@@ -225,8 +99,143 @@
     },
     {
       "type": "bitmap",
-      "file": "jurumarble:font/hud/h128.png",
-      "height": 1,
+      "file": "jurumarble:font/hud/v.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue028"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht1.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue030"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/hb1.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue038"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht2.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue031"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/hb2.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue039"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht4.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue032"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/hb4.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue03a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht8.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue033"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/hb8.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue03b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht16.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue034"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/hb16.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue03c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht32.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue035"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/hb32.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue03d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht64.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue036"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/hb64.png",
+      "height": 19,
+      "ascent": 12,
+      "chars": [
+        "\ue03e"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "jurumarble:font/hud/ht128.png",
+      "height": 19,
       "ascent": 12,
       "chars": [
         "\ue037"
@@ -234,20 +243,11 @@
     },
     {
       "type": "bitmap",
-      "file": "jurumarble:font/hud/h128.png",
-      "height": 1,
-      "ascent": -7,
-      "chars": [
-        "\ue03f"
-      ]
-    },
-    {
-      "type": "bitmap",
-      "file": "jurumarble:font/hud/v.png",
+      "file": "jurumarble:font/hud/hb128.png",
       "height": 19,
       "ascent": 12,
       "chars": [
-        "\ue028"
+        "\ue03f"
       ]
     }
   ]
