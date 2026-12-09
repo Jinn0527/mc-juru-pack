@@ -116,6 +116,7 @@ public class UiScreen extends Screen {
 		boolean hov = mouseIn && cx >= x && cx < x + w && cy >= y && cy < y + h;
 		switch (t) {
 			case "rect" -> g.fill(x, y, x + w, y + h, col(e, "c", 0x80000000));
+			case "spr" -> spr(g, str(e, "id", ""), x, y, w, h, col(e, "c", 0xFFFFFFFF));
 			case "frame" -> {
 				g.fill(x, y, x + w, y + h, col(e, "c", 0xC0101020));
 				g.outline(x, y, w, h, col(e, "oc", 0xFFFFFFFF));
@@ -176,8 +177,22 @@ public class UiScreen extends Screen {
 		String align = str(e, "a", "l");
 		int tw = font.width(s1);
 		int tx = align.equals("c") ? -tw / 2 : align.equals("r") ? -tw : 0;
-		g.text(font, s1, tx, 0, c, shadow);
+		if (e.has("o")) outline(g, s1, tx, 0, col(e, "o", 0xFF000000));
+		g.text(font, s1, tx, 0, c, shadow && !e.has("o"));
 		g.pose().popMatrix();
+	}
+
+	/** 글자 테두리 (8방향) */
+	private void outline(GuiGraphicsExtractor g, String s1, int x, int y, int c) {
+		for (int ddx = -1; ddx <= 1; ddx++)
+			for (int ddy = -1; ddy <= 1; ddy++)
+				if (ddx != 0 || ddy != 0) g.text(font, s1, x + ddx, y + ddy, c, false);
+	}
+
+	/** 리소스팩 GUI 스프라이트 (textures/gui/sprites/..., .mcmeta 의 nine_slice 지원) */
+	private static void spr(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, int color) {
+		if (id.isEmpty() || w <= 0 || h <= 0) return;
+		g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, Identifier.parse(id), x, y, w, h, color);
 	}
 
 	private void item(GuiGraphicsExtractor g, JsonObject e, int x, int y) {
