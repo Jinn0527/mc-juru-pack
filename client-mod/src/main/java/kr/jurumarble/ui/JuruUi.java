@@ -20,7 +20,7 @@ public class JuruUi implements ClientModInitializer {
 
 	/** 채널 하나에 JSON 글자 그대로 (서버 플러그인 메시지와 바이트 그대로 맞음) */
 	public record Msg(String json) implements CustomPacketPayload {
-		public static final Type<Msg> TYPE = CustomPacketPayload.createType("jurumarble:ui");
+		public static final Type<Msg> TYPE = new Type<>(net.minecraft.resources.Identifier.fromNamespaceAndPath("jurumarble", "ui"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Msg> CODEC = StreamCodec.of(
 				(buf, m) -> buf.writeBytes(m.json.getBytes(StandardCharsets.UTF_8)),
 				buf -> {
