@@ -140,6 +140,71 @@ def build_nose():
     return {"nose": ["nose"]}, ["nose"]
 
 
+# ---------------------------------------------------------------- 머리 위 소주병 (비스듬히 꽂힘)
+def build_bottle():
+    reset()
+    green = mat("bottle", (0.1, 0.6, 0.25, 1), 0.05, 0.8)
+    label = mat("label", (0.95, 0.95, 0.9, 1), 0.6)
+    cap = mat("cap", (0.1, 0.45, 0.15, 1), 0.3)
+    parts = []
+    def cyl(name, r, z0, z1, m, r_top=None):
+        o = cylinder(name, r, z0, z1, m, seg=32, r_top=r_top); parts.append(o); return o
+    base = 13.6
+    cyl("bottle_body", 2.2, base, base + 6.5, green)
+    cyl("label", 2.3, base + 1.6, base + 4.6, label)
+    cyl("bottle_shoulder", 2.2, base + 6.5, base + 8.3, green, r_top=0.85)
+    cyl("bottle_neck", 0.85, base + 8.3, base + 10.6, green)
+    cyl("cap", 0.98, base + 10.6, base + 11.6, cap)
+    return {"label": ["label"], "cap": ["cap"], "bottle": ["bottle_"]}, ["cap", "label", "bottle"]
+
+
+# ---------------------------------------------------------------- 3D 별 (가운데 8,8,8)
+def build_star():
+    reset()
+    gold = mat("star", (1.0, 0.75, 0.1, 1), 0.25)
+    bm = bmesh.new()
+    pts = []
+    for i in range(10):
+        a = math.pi / 2 + i * math.pi / 5
+        r = 7.2 if i % 2 == 0 else 3.0
+        pts.append((8 + r * math.cos(a), 8 + r * math.sin(a)))
+    # 가운데가 볼록한 별: 테두리는 얇고(±1) 가운데는 두껍게(±2.6)
+    c_f = bm.verts.new((8, 8 + 0.0, 8 + 2.6))
+    c_b = bm.verts.new((8, 8, 8 - 2.6))
+    ring_f = [bm.verts.new((x, y, 8 + 1.0)) for x, y in pts]
+    ring_b = [bm.verts.new((x, y, 8 - 1.0)) for x, y in pts]
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([c_f, ring_f[i], ring_f[j]])
+        bm.faces.new([c_b, ring_b[j], ring_b[i]])
+        bm.faces.new([ring_f[j], ring_f[i], ring_b[i], ring_b[j]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = obj_from_bm("star", bm, gold)
+    # 별 면이 마크 앞(북쪽)을 보게: 블렌더 Z(두께) → 블렌더 Y(마크 Z)
+    import mathutils
+    piv = Vector((8, 8, 8))
+    o.data.transform(mathutils.Matrix.Translation(piv) @ mathutils.Matrix.Rotation(math.radians(90), 4, "X") @ mathutils.Matrix.Translation(-piv))
+    return {"star": ["star"]}, ["star"]
+
+
+# ---------------------------------------------------------------- 3D 거품 방울 (속 빈 구)
+def build_bubble():
+    reset()
+    m = mat("bubble", (0.9, 0.95, 1.0, 1), 0.05, 0.9)
+    outer = cylinder("tmp", 1, 0, 1, m); bpy.data.objects.remove(outer)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=6.5, location=(8, 8, 8), segments=32, ring_count=16)
+    o = bpy.context.object; o.name = "bubble"; o.data.materials.append(m)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=5.6, location=(8, 8, 8), segments=32, ring_count=16)
+    c = bpy.context.object
+    bo = o.modifiers.new("b", "BOOLEAN"); bo.object = c; bo.operation = "DIFFERENCE"
+    apply_all(o); bpy.data.objects.remove(c)
+    # 반짝이 (왼쪽 위 앞)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.4, location=(5.6, 3.0, 11.0), segments=16, ring_count=8)
+    h = bpy.context.object; h.name = "shine"; h.data.materials.append(mat("shine", (1, 1, 1, 1), 0.1))
+    return {"shine": ["shine"], "bubble": ["bubble"]}, ["shine", "bubble"]
+
+
 # ---------------------------------------------------------------- 렌더 (원본 메쉬 미리보기)
 def render(path, target, dist, elev=20, az=35):
     scn = bpy.context.scene
@@ -264,7 +329,12 @@ def run(name, build, res, lo, hi, cam_target, cam_dist, elev, az):
     print(f"[{name}] 보이는 칸 {nvis}, 상자 {len(els)}")
 
 
-run("nose", build_nose, 0.4, (5.6, -1.6, 4.4), (10.4, 1.6, 9.2), (8, 0, 7), 20, 10, 80)
-run("mug", build_mug, 0.55, (2, 2, 0), (16, 14, 13.5), (9, 8, 6), 34, 18, 35)
-run("tie", build_tie, 0.4, (0, 0, 2), (17.6, 16, 14), (11, 8, 9), 44, 15, 55)
+import sys as _s
+ONLY = _s.argv[_s.argv.index("--") + 2:] if len(_s.argv) > _s.argv.index("--") + 2 else None
+def want(n): return ONLY is None or n in ONLY
+if want("bottle"): run("bottle", build_bottle, 0.4, (5.2, 5.2, 13.6), (10.8, 10.8, 25.6), (8, 8, 19), 40, 12, 60)
+if want("star"): run("star", build_star, 0.5, (0, 0, 0), (16, 16, 16), (8, 8, 8), 34, 15, 70)
+if want("bubble"): run("bubble", build_bubble, 1.0, (0, 0, 0), (16, 16, 16), (8, 8, 8), 34, 15, 70)
+if want("mug"): run("mug", build_mug, 0.55, (2, 2, 0), (16, 14, 13.5), (9, 8, 6), 34, 18, 35)
+if want("tie"): run("tie", build_tie, 0.4, (0, 0, 2), (17.6, 16, 14), (11, 8, 9), 44, 15, 55)
 print("done")

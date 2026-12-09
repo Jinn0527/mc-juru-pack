@@ -34,7 +34,14 @@ for e in d["elements"]:
     f, t = e["from"], e["to"]
     # 마크(x, y위, z) → 블렌더(x, z, y위)
     X = (f[0], t[0]); Y = (f[2], t[2]); Z = (f[1], t[1])
-    V = lambda x, y, z: bm.verts.new((X[x], Y[y], Z[z]))
+    rot = e.get("rotation")
+    if rot:
+        from mathutils import Matrix
+        o_ = rot["origin"]; O = Vector((o_[0], o_[2], o_[1]))
+        R = Matrix.Rotation(-math.radians(rot["angle"]), 3, {"x": "X", "y": "Z", "z": "Y"}[rot["axis"]])
+        V = lambda x, y, z: bm.verts.new(O + R @ (Vector((X[x], Y[y], Z[z])) - O))
+    else:
+        V = lambda x, y, z: bm.verts.new((X[x], Y[y], Z[z]))
     faces = {
         "north": [(1, 0, 0), (0, 0, 0), (0, 0, 1), (1, 0, 1)],
         "south": [(0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)],
@@ -71,8 +78,8 @@ scn.render.resolution_x = scn.render.resolution_y = 640
 w = bpy.data.worlds.new("w"); scn.world = w; w.use_nodes = True
 w.node_tree.nodes["Background"].inputs[0].default_value = (0.4, 0.42, 0.5, 1)
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); bpy.context.collection.objects.link(cam)
-t = Vector((9, 8, 7)) if HEAD else Vector((9, 8, 6))
-az, el, dist = (math.radians(-60), math.radians(15), 46) if HEAD else (math.radians(-55), math.radians(18), 36)
+t = Vector((9, 8, 12)) if HEAD else Vector((8, 8, 8))
+az, el, dist = (math.radians(-60), math.radians(15), 62) if HEAD else (math.radians(-55), math.radians(18), 36)
 cam.location = t + Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el))) * dist
 cam.rotation_euler = (t - cam.location).to_track_quat("-Z", "Y").to_euler()
 scn.camera = cam

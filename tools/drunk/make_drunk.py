@@ -40,15 +40,34 @@ for x in range(16):
         for y in range(16): im.putpixel((x, y), (200, 225, 240, 80))
 for x in range(16): im.putpixel((x, 0), (255, 255, 255, 200))
 save(im, "glass")
-# 빨간 코 (진한 빨강 + 위쪽 하이라이트)
-im = Image.new("RGBA", (16, 16), (200, 20, 25, 255))
+# 소주병 초록 유리 (세로 반사줄)
+im = Image.new("RGBA", (16, 16), (40, 150, 70, 175))
+for y in range(16):
+    im.putpixel((3, y), (170, 240, 190, 210)); im.putpixel((4, y), (120, 210, 150, 195))
+save(im, "bottle")
+# 라벨: 흰 바탕 + 초록 세로 무늬 (UV 가 월드 좌표라 세로 방향 무늬만 씀)
+im = Image.new("RGBA", (16, 16), (248, 248, 240, 255))
+for x in range(16):
+    if x % 6 in (0, 1):
+        for y in range(16): im.putpixel((x, y), (40, 140, 70, 255))
+save(im, "label")
+im = Image.new("RGBA", (16, 16), (25, 110, 45, 255))
+for x in range(0, 16, 2):
+    for y in range(16): im.putpixel((x, y), (60, 160, 80, 255))
+save(im, "cap")
+# 3D 별 금색 (위 밝게, 아래 진하게)
+im = Image.new("RGBA", (16, 16))
 for y in range(16):
     for x in range(16):
         k = y / 15
-        im.putpixel((x, y), (int(235 - 70 * k), int(40 - 25 * k), int(40 - 20 * k), 255))
-for (x, y) in [(5, 3), (6, 3), (5, 4), (10, 6)]:
-    im.putpixel((x, y), (255, 200, 200, 255))
-save(im, "nose")
+        im.putpixel((x, y), (255, int(232 - 70 * k), int(110 - 100 * k), 255))
+save(im, "star3d")
+# 거품: 거의 투명한 하늘색 + 테두리 밝게
+im = Image.new("RGBA", (16, 16), (220, 240, 255, 70))
+for i in range(16):
+    im.putpixel((i, 0), (255, 255, 255, 150)); im.putpixel((0, i), (255, 255, 255, 150))
+save(im, "bubble3d")
+save(Image.new("RGBA", (16, 16), (255, 255, 255, 235)), "shine")
 # 넥타이 (빨강 + 금색 사선 줄무늬)
 im = Image.new("RGBA", (16, 16), (178, 22, 34, 255))
 d = ImageDraw.Draw(im)
@@ -56,30 +75,11 @@ for k in range(-16, 32, 8):
     d.line([(k, 0), (k + 16, 16)], fill=(232, 178, 40, 255), width=1)
     d.line([(k + 2, 0), (k + 18, 16)], fill=(130, 12, 24, 255), width=1)
 save(im, "tie")
-# 별 / 거품 스프라이트 (ItemDisplay 로 머리 주위에 띄움)
-def star_pts(cx, cy, r, ri):
-    pts = []
-    for i in range(10):
-        ang = -math.pi / 2 + i * math.pi / 5
-        rr = r if i % 2 == 0 else ri
-        pts.append((cx + rr * math.cos(ang), cy + rr * math.sin(ang)))
-    return pts
-
-
-big = Image.new("RGBA", (128, 128), (0, 0, 0, 0)); d = ImageDraw.Draw(big)
-d.polygon(star_pts(64, 68, 62, 26), fill=(150, 90, 0, 255))
-d.polygon(star_pts(64, 66, 54, 22), fill=(255, 205, 40, 255))
-d.polygon(star_pts(56, 56, 22, 9), fill=(255, 246, 170, 255))
-big.resize((16, 16), Image.LANCZOS).point(lambda v: v).save(os.path.join(TEX, "star.png"))
-big = Image.new("RGBA", (128, 128), (0, 0, 0, 0)); d = ImageDraw.Draw(big)
-d.ellipse([8, 8, 120, 120], fill=(235, 245, 255, 70), outline=(255, 255, 255, 230), width=10)
-d.ellipse([32, 28, 58, 50], fill=(255, 255, 255, 240))
-big.resize((16, 16), Image.LANCZOS).save(os.path.join(TEX, "bubble.png"))
-for n in ("star", "bubble"):
-    json.dump({"parent": "minecraft:item/generated", "textures": {"layer0": "jurumarble:item/drunk/" + n}},
-              open(os.path.join(MOD, "drunk_" + n + ".json"), "w"), indent=1)
-    json.dump({"model": {"type": "minecraft:model", "model": "jurumarble:item/drunk_" + n}},
-              open(os.path.join(ITM, "drunk_" + n + ".json"), "w"), indent=2)
+# 3D 별 / 거품 (블렌더 모델 → 상자, ItemDisplay 로 머리 주위에 띄움)
+def flat_model(name, els, textures):
+    json.dump({"textures": textures, "elements": els}, open(os.path.join(MOD, name + ".json"), "w"), indent=1)
+    json.dump({"model": {"type": "minecraft:model", "model": "jurumarble:item/" + name}},
+              open(os.path.join(ITM, name + ".json"), "w"), indent=2)
 
 
 # ---------- 모델 ----------
@@ -116,13 +116,17 @@ tie = [
 ]
 TEXTURES = {
     "tie": "jurumarble:item/drunk/tie",
-    "nose": "jurumarble:item/drunk/nose",
+    "bottle": "jurumarble:item/drunk/bottle",
+    "label": "jurumarble:item/drunk/label",
+    "cap": "jurumarble:item/drunk/cap",
     "particle": "jurumarble:item/drunk/tie",
 }
 BL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bl")
 tie = json.load(open(os.path.join(BL, "tie_elements.json")))  # 블렌더 모델 → 상자
-nose = json.load(open(os.path.join(BL, "nose_elements.json")))
-for name, elems in [("drunk_nose", nose), ("drunk_tie", nose + tie)]:  # 홍조는 사람마다 얼굴 위치가 달라서 뺌
+bottle = json.load(open(os.path.join(BL, "bottle_elements.json")))
+for e in bottle:  # 똑바로 만든 병을 마크 회전으로 비스듬히 (머리 위에 꽂힌 느낌)
+    e["rotation"] = {"angle": -22.5, "axis": "z", "origin": [8, 14.4, 8]}
+for name, elems in [("drunk_bottle", bottle), ("drunk_tie", bottle + tie)]:  # 홍조는 사람마다 얼굴 위치가 달라서 뺌
     json.dump({"textures": TEXTURES, "elements": elems, "display": HEAD_DISPLAY},
               open(os.path.join(MOD, name + ".json"), "w"), indent=1)
     json.dump({"model": {"type": "minecraft:model", "model": "jurumarble:item/" + name}},
@@ -151,4 +155,12 @@ json.dump({"textures": {"beer": "jurumarble:item/drunk/beer", "foam": "jurumarbl
            "elements": mug, "display": mug_display}, open(os.path.join(MOD, "beer_mug.json"), "w"), indent=1)
 json.dump({"model": {"type": "minecraft:model", "model": "jurumarble:item/beer_mug"}},
           open(os.path.join(ITM, "beer_mug.json"), "w"), indent=2)
+def rekey(els, m):
+    for e in els:
+        for f in e["faces"].values(): f["texture"] = "#" + m.get(f["texture"][1:], f["texture"][1:])
+    return els
+flat_model("drunk_star", json.load(open(os.path.join(BL, "star_elements.json"))),
+           {"star": "jurumarble:item/drunk/star3d", "particle": "jurumarble:item/drunk/star3d"})
+flat_model("drunk_bubble", json.load(open(os.path.join(BL, "bubble_elements.json"))),
+           {"bubble": "jurumarble:item/drunk/bubble3d", "shine": "jurumarble:item/drunk/shine", "particle": "jurumarble:item/drunk/shine"})
 print("ok")
