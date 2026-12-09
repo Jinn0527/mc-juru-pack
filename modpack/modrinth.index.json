@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.6.0",
+    "versionId": "1.7.0",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (음성 채팅 + Fresh Animations + 셰이더)",
     "files": [
@@ -274,6 +274,66 @@
                 "https://cdn.modrinth.com/data/ZvMtQlho/versions/kC2Y8q1P/Bliss_v2.1.2_%28Chocapic13_Shaders_edit%29.zip"
             ],
             "fileSize": 1791406
+        },
+        {
+            "path": "mods/konkrete_fabric_1.11.1_MC_26.3.jar",
+            "hashes": {
+                "sha1": "61412064baed880464ad30ef54cba93be8dccd67",
+                "sha512": "ef6b12dbf3f616ba4089e706f27d76c543987f4a20509bf3def711ddb9279b94170c67228b9e44a2e2c189a80a7c9a5cd4c7e079281b7ac1cb0ec7d9c46b9aa8"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://cdn.modrinth.com/data/J81TRJWm/versions/pQLA2B54/konkrete_fabric_1.11.1_MC_26.3.jar"
+            ],
+            "fileSize": 1214374
+        },
+        {
+            "path": "mods/melody_fabric_1.0.17_MC_26.3.jar",
+            "hashes": {
+                "sha1": "c6ee7eacb54c23fce78fce8c084aa5b2fba910c8",
+                "sha512": "f0ac30c3a0eb0908d05824a9a43e44c614a95dc99b4cba9abeea750406430fde21d6e26bae5a1e5c63b63359e49d4bc96ced32400717fc72064c50826e11b9ca"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://cdn.modrinth.com/data/CVT4pFB2/versions/gjl2Yw81/melody_fabric_1.0.17_MC_26.3.jar"
+            ],
+            "fileSize": 681316
+        },
+        {
+            "path": "mods/fancymenu_fabric_3.11.1_MC_26.3.jar",
+            "hashes": {
+                "sha1": "712f40202289d14753ce8b9e7d882029c5097ebd",
+                "sha512": "b5a31d30bfaf74d8e0b10c2eb44edaf1b77e889e54a15f49ea6002d57704c10fa1b572831b2d0c1b9b20b95f486105d9bf64cf85e2e30419400090dce3b95c12"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://cdn.modrinth.com/data/Wq5SjeWM/versions/qeRUHtnx/fancymenu_fabric_3.11.1_MC_26.3.jar"
+            ],
+            "fileSize": 38727202
+        },
+        {
+            "path": "mods/drippyloadingscreen_fabric_3.2.0_MC_26.3.jar",
+            "hashes": {
+                "sha1": "99558b15ed92cf7021ddd1233f3aa17b27a13941",
+                "sha512": "0fea2fca3391969d47159400767d47a8773ea0664e9bd9cf11964ea0d3fddc2ea6a4194beac523028b4ec33b464fb5366a4c1b78e144a3f6107b5f3b12796cb6"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://cdn.modrinth.com/data/v3CYg2V9/versions/L82cDNN9/drippyloadingscreen_fabric_3.2.0_MC_26.3.jar"
+            ],
+            "fileSize": 866557
         }
     ],
     "dependencies": {
