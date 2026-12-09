@@ -4,8 +4,8 @@ from PIL import Image
 
 A = sys.argv[1]
 HAT = ["santa_hat", "cos_beanie", "cos_cat_ears", "cos_party_hat", "drunk_bottle", "drunk_tie", "drunk_bottle_tie", "cos_devil_horns", "cos_crown", "cos_top_hat", "cos_flower_crown"]
-FACE = ["cos_sunglasses", "drunk_blush", "drunk_nose", "cos_mustache"]
-AURA = ["cos_halo", "drunk_dizzy", "cos_rain_cloud"]
+FACE = ["cos_sunglasses", "drunk_blush", "drunk_nose", "cos_mustache", "cos_heart_glasses", "cos_mask", "cos_whiskers"]
+AURA = ["cos_halo", "drunk_dizzy", "cos_rain_cloud", "cos_hearts"]
 
 
 def sel(idx, names):

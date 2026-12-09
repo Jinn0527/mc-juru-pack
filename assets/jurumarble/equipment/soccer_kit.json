@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "jurumarble:soccer_kit"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "jurumarble:soccer_kit"
+   }
+  ]
+ }
+}

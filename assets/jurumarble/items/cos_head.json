@@ -121,6 +121,27 @@
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_mustache"
       }
+     },
+     {
+      "when": "cos_heart_glasses",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_heart_glasses"
+      }
+     },
+     {
+      "when": "cos_mask",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_mask"
+      }
+     },
+     {
+      "when": "cos_whiskers",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_whiskers"
+      }
      }
     ],
     "fallback": {
@@ -151,6 +172,13 @@
       "model": {
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_rain_cloud"
+      }
+     },
+     {
+      "when": "cos_hearts",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_hearts"
       }
      }
     ],
