@@ -116,7 +116,7 @@ public class UiScreen extends Screen {
 		boolean hov = mouseIn && cx >= x && cx < x + w && cy >= y && cy < y + h;
 		switch (t) {
 			case "rect" -> g.fill(x, y, x + w, y + h, col(e, "c", 0x80000000));
-			case "spr" -> spr(g, str(e, "id", ""), x, y, w, h, col(e, "c", 0xFFFFFFFF));
+			case "spr" -> spr(g, str(e, "id", ""), x, y, w, h, col(e, "c", 0xFFFFFFFF), num(e, "r", 1));
 			case "frame" -> {
 				g.fill(x, y, x + w, y + h, col(e, "c", 0xC0101020));
 				g.outline(x, y, w, h, col(e, "oc", 0xFFFFFFFF));
@@ -125,16 +125,24 @@ public class UiScreen extends Screen {
 			case "item" -> item(g, e, x, y);
 			case "btn" -> {
 				boolean off = e.has("off") && e.get("off").getAsBoolean();
-				int c = hov && !off ? col(e, "hc", col(e, "c", 0xC0303040)) : col(e, "c", 0xC0303040);
-				g.fill(x, y, x + w, y + h, c);
-				if (e.has("oc") || (hov && !off)) g.outline(x, y, w, h, hov && !off ? col(e, "hoc", 0xFFFFFFFF) : col(e, "oc", 0xFFFFFFFF));
+				if (e.has("spr")) {
+					String sp = off && e.has("dspr") ? str(e, "dspr", "") : hov && !off && e.has("hspr") ? str(e, "hspr", "") : str(e, "spr", "");
+					spr(g, sp, x, y, w, h, 0xFFFFFFFF, num(e, "r", 1));
+					if (e.has("oc")) g.outline(x, y, w, h, col(e, "oc", 0xFFFFFFFF));
+				} else {
+					int c = hov && !off ? col(e, "hc", col(e, "c", 0xC0303040)) : col(e, "c", 0xC0303040);
+					g.fill(x, y, x + w, y + h, c);
+					if (e.has("oc") || (hov && !off)) g.outline(x, y, w, h, hov && !off ? col(e, "hoc", 0xFFFFFFFF) : col(e, "oc", 0xFFFFFFFF));
+				}
 				if (e.has("label")) {
 					String label = e.get("label").getAsString();
 					float sc = num(e, "ls", 1);
 					g.pose().pushMatrix();
 					g.pose().translate(x + w / 2f, y + (h - 8 * sc) / 2f + 0.5f);
 					g.pose().scale(sc, sc);
-					g.centeredText(font, label, 0, 0, col(e, "lc", 0xFFFFFFFF));
+					int lw = font.width(label);
+					if (e.has("lo")) outline(g, label, -lw / 2, 0, col(e, "lo", 0xFF000000));
+					g.text(font, label, -lw / 2, 0, col(e, "lc", 0xFFFFFFFF), !e.has("lo"));
 					g.pose().popMatrix();
 				}
 				drawList(g, e.getAsJsonArray("els"), x, y, cx, cy, mouseIn);
@@ -153,12 +161,15 @@ public class UiScreen extends Screen {
 				g.disableScissor();
 				// 스크롤바 (오른쪽)
 				int bw = (int) num(e, "bw", 6), bx = x + w + (int) num(e, "bgap", 4);
-				g.fill(bx, y, bx + bw, y + h, col(e, "bc", 0x60000000));
+				if (e.has("bspr")) spr(g, str(e, "bspr", ""), bx, y, bw, h, 0xFFFFFFFF, num(e, "r", 1));
+				else g.fill(bx, y, bx + bw, y + h, col(e, "bc", 0x60000000));
 				if (ch > h) {
 					int th = Math.max(16, h * h / ch);
 					int ty = y + Math.round((h - th) * off / (ch - h));
 					boolean bh = mouseIn && cx >= bx && cx < bx + bw && cy >= y && cy < y + h;
-					g.fill(bx, ty, bx + bw, ty + th, bh || sid.equals(dragging) ? col(e, "thc", 0xFFE04848) : col(e, "tc", 0xFFB02828));
+					boolean act = bh || sid.equals(dragging);
+					if (e.has("tspr")) spr(g, act && e.has("thspr") ? str(e, "thspr", "") : str(e, "tspr", ""), bx, ty, bw, th, 0xFFFFFFFF, num(e, "r", 1));
+					else g.fill(bx, ty, bx + bw, ty + th, act ? col(e, "thc", 0xFFE04848) : col(e, "tc", 0xFFB02828));
 				}
 			}
 			case "player" -> players.add(new PlayerSlot(x, y, w, h, e));
@@ -190,9 +201,16 @@ public class UiScreen extends Screen {
 	}
 
 	/** 리소스팩 GUI 스프라이트 (textures/gui/sprites/..., .mcmeta 의 nine_slice 지원) */
-	private static void spr(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, int color) {
+	private static void spr(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, int color, float r) {
 		if (id.isEmpty() || w <= 0 || h <= 0) return;
-		g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, Identifier.parse(id), x, y, w, h, color);
+		var rp = net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED;
+		if (r == 1) { g.blitSprite(rp, Identifier.parse(id), x, y, w, h, color); return; }
+		// r 배 촘촘한 그림: r 배 크게 그리고 1/r 로 줄임 → 둥근 모서리가 매끈함
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(1 / r, 1 / r);
+		g.blitSprite(rp, Identifier.parse(id), 0, 0, Math.round(w * r), Math.round(h * r), color);
+		g.pose().popMatrix();
 	}
 
 	private void item(GuiGraphicsExtractor g, JsonObject e, int x, int y) {
@@ -248,10 +266,29 @@ public class UiScreen extends Screen {
 		}
 		int scale = Math.round(num(p.e, "scale", 40) * s);
 		try {
-			InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, scale, 0.0625f, mx, my, pl);
+			if (p.e.has("yaw")) drawTurned(g, x1, y1, x2, y2, scale, 0.0625f, num(p.e, "yaw", 0), pl);
+			else InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, scale, 0.0625f, mx, my, pl);
 		} finally {
 			for (Map.Entry<EquipmentSlot, ItemStack> en : saved.entrySet()) pl.setItemSlot(en.getKey(), en.getValue());
 		}
+	}
+
+	/** 정해진 방향(yaw 도)으로 돌려 세운 캐릭터 (마우스 안 따라감) */
+	private static void drawTurned(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int scale, float yOff, float yaw, Player pl) {
+		var st = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(pl).createRenderState(pl, 1f);
+		st.shadowPieces.clear();
+		st.outlineColor = 0;
+		if (st instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState ls) {
+			ls.bodyRot = 180f + yaw;
+			ls.yRot = 0f;
+			ls.xRot = 0f;
+			ls.boundingBoxWidth /= ls.scale;
+			ls.boundingBoxHeight /= ls.scale;
+			ls.scale = 1f;
+		}
+		var rot = new org.joml.Quaternionf().rotateZ((float) Math.PI);
+		var cam = new org.joml.Quaternionf();
+		g.entity(st, scale, new org.joml.Vector3f(0, st.boundingBoxHeight / 2f + yOff, 0), rot, cam, x1, y1, x2, y2);
 	}
 
 	// ------------------------------------------------------------------ 입력
