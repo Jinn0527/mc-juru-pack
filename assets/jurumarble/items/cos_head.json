@@ -69,6 +69,20 @@
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_crown"
       }
+     },
+     {
+      "when": "cos_top_hat",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_top_hat"
+      }
+     },
+     {
+      "when": "cos_flower_crown",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_flower_crown"
+      }
      }
     ],
     "fallback": {
@@ -100,6 +114,13 @@
        "type": "minecraft:model",
        "model": "jurumarble:item/drunk_nose"
       }
+     },
+     {
+      "when": "cos_mustache",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_mustache"
+      }
      }
     ],
     "fallback": {
@@ -123,6 +144,13 @@
       "model": {
        "type": "minecraft:model",
        "model": "jurumarble:item/drunk_dizzy"
+      }
+     },
+     {
+      "when": "cos_rain_cloud",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_rain_cloud"
       }
      }
     ],
