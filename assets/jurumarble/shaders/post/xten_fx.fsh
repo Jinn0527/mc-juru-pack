@@ -5,6 +5,7 @@
 // A = (줌 블러, 색 번짐, 채도 빼기(음수면 채도 올림), 레터박스 두께)
 // B = (번쩍, 충격파 반지름, 충격파 세기, 빛줄기)
 // C = (흔들림 x, 흔들림 y, 색보정(+금빛 / -푸른빛), 빛줄기 회전)
+// D = (확대(1=그대로, 작을수록 확대), 터널 시야(0=없음 ~ 1=거의 닫힘), -, -)
 uniform sampler2D InSampler;
 
 layout(location = 0) in vec2 texCoord;
@@ -18,6 +19,7 @@ layout(std140) uniform XtenConfig {
     vec4 A;
     vec4 B;
     vec4 C;
+    vec4 D;
 };
 
 layout(location = 0) out vec4 fragColor;
@@ -28,7 +30,7 @@ vec3 grab(vec2 uv, vec2 split) {
 
 void main() {
     float aspect = OutSize.x / OutSize.y;
-    vec2 uv = (texCoord - 0.5) * 0.95 + 0.5 + C.xy;
+    vec2 uv = (texCoord - 0.5) * 0.95 * D.x + 0.5 + C.xy;
     vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
     float d = length(p);
     vec2 dir = d > 1e-4 ? p / d : vec2(0.0);
@@ -65,6 +67,14 @@ void main() {
 
     // 번쩍
     col = mix(col, vec3(1.0, 0.97, 0.9), clamp(B.x, 0.0, 1.0));
+
+    // 터널 시야: 가운데만 남기고 바깥은 어둡고 흐리게
+    if (D.y > 0.0) {
+        vec2 q = (texCoord - 0.5) * vec2(aspect, 1.0);
+        float rr = mix(1.4, 0.28, D.y);
+        float m = smoothstep(rr, rr - 0.3, length(q));
+        col = mix(col * 0.06, col, m);
+    }
 
     // 비네트
     col *= mix(1.0, 1.0 - smoothstep(0.45, 1.15, d), 0.6);
