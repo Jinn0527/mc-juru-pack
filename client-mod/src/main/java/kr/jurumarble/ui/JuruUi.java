@@ -38,6 +38,15 @@ public class JuruUi implements ClientModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
 		ClientPlayNetworking.registerGlobalReceiver(Msg.TYPE, (msg, ctx) -> ctx.client().execute(() -> handle(msg.json())));
+		// 서버가 채널을 열었다고 알려주면 "모드 있어요" 인사 → 서버가 모드 유무를 확실히 앎
+		net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents.REGISTER.register((h, sender, mc, ids) -> {
+			if (ids.contains(Msg.TYPE.id())) {
+				JsonObject o = new JsonObject();
+				o.addProperty("op", "hello");
+				o.addProperty("ver", "1.0.2");
+				sender.sendPacket(new Msg(o.toString()));
+			}
+		});
 	}
 
 	private static void handle(String json) {
