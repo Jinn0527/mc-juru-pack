@@ -27,7 +27,7 @@ menu_background {
 
 vanilla_button {
   element_type = vanilla_button
-  instance_identifier = drippy_overlay_logo
+  instance_identifier = mojang_logo
   is_hidden = true
 }
 
