@@ -47,6 +47,20 @@ public class UiScreen extends Screen {
 		id = o.get("id").getAsString();
 		W = o.get("w").getAsInt();
 		H = o.get("h").getAsInt();
+		defFont = o.has("font") ? o.get("font").getAsString() : null;
+		fh = o.has("fh") ? o.get("fh").getAsFloat() : 8;
+	}
+
+	private String defFont;
+	private float fh = 8;
+
+	/** 글자 → 글꼴 입힌 Component ("f" 가 있으면 그것, 없으면 창의 "font") */
+	private Component cmp(String s1, JsonObject e) {
+		String f = e != null && e.has("f") ? e.get("f").getAsString() : defFont;
+		Component c = Component.literal(s1);
+		if (f == null || f.isEmpty()) return c;
+		net.minecraft.network.chat.FontDescription fd = new net.minecraft.network.chat.FontDescription.Resource(Identifier.parse(f));
+		return Component.literal(s1).withStyle(st -> st.withFont(fd));
 	}
 
 	@Override
@@ -135,10 +149,10 @@ public class UiScreen extends Screen {
 					if (e.has("oc") || (hov && !off)) g.outline(x, y, w, h, hov && !off ? col(e, "hoc", 0xFFFFFFFF) : col(e, "oc", 0xFFFFFFFF));
 				}
 				if (e.has("label")) {
-					String label = e.get("label").getAsString();
+					Component label = cmp(e.get("label").getAsString(), e);
 					float sc = num(e, "ls", 1);
 					g.pose().pushMatrix();
-					g.pose().translate(x + w / 2f, y + (h - 8 * sc) / 2f + 0.5f);
+					g.pose().translate(x + w / 2f, y + (h - fh * sc) / 2f + 0.5f);
 					g.pose().scale(sc, sc);
 					int lw = font.width(label);
 					if (e.has("lo")) outline(g, label, -lw / 2, 0, col(e, "lo", 0xFF000000));
@@ -178,7 +192,7 @@ public class UiScreen extends Screen {
 	}
 
 	private void text(GuiGraphicsExtractor g, JsonObject e, int x, int y) {
-		String s1 = e.get("s").getAsString();
+		Component s1 = cmp(e.get("s").getAsString(), e);
 		float sc = num(e, "sc", 1);
 		int c = col(e, "c", 0xFFFFFFFF);
 		boolean shadow = !e.has("shadow") || e.get("shadow").getAsBoolean();
@@ -194,7 +208,7 @@ public class UiScreen extends Screen {
 	}
 
 	/** 글자 테두리 (8방향) */
-	private void outline(GuiGraphicsExtractor g, String s1, int x, int y, int c) {
+	private void outline(GuiGraphicsExtractor g, Component s1, int x, int y, int c) {
 		for (int ddx = -1; ddx <= 1; ddx++)
 			for (int ddy = -1; ddy <= 1; ddy++)
 				if (ddx != 0 || ddy != 0) g.text(font, s1, x + ddx, y + ddy, c, false);
