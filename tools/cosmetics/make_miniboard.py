@@ -102,7 +102,9 @@ for t, (cx, cz) in enumerate(tiles):
 
 def sel(idx, name):
     return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": idx,
-            "cases": [{"when": "t%d" % t, "model": {"type": "minecraft:model", "model": "jurumarble:item/mini_board/%s_t%d" % (name, t)}}
+            # 서버가 같은 칸에 여럿이면 "t<칸>_<j>" 로 보냄 (머리 판용). 말 판은 자리 구분 없이 같은 모델
+            "cases": [{"when": ["t%d" % t] + ["t%d_%d" % (t, j) for j in range(8)],
+                       "model": {"type": "minecraft:model", "model": "jurumarble:item/mini_board/%s_t%d" % (name, t)}}
                       for t in range(len(tiles))],
             "fallback": {"type": "minecraft:empty"}}
 
@@ -125,15 +127,17 @@ print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
 
 
 # 머리 판: 칸마다 머리. 아이템 속 바닐라 머리는 원점 가운데에 그려짐 (테스트 서버에서 확인) → 칸 가운데로 옮기고 크기 HS 로 줄여 판 위에 세움
-HS = 0.2
+HS = 0.22
 
 
 def head_sel(k):
-    ox, oz = SLOT[k]
+    # "t<칸>" = 그 칸에 혼자 → 칸 한가운데. "t<칸>_<j>" = 여럿이 있을 때 j 번째 자리 (SLOT[j] 만큼 비켜 앉음)
     cases = []
     for t, (cx, cz) in enumerate(tiles):
+      for j in [None] + list(range(8)):
+        ox, oz = (0, 0) if j is None else SLOT[j]
         x, z = (cx + ox) / 16, (cz + oz) / 16
-        cases.append({"when": "t%d" % t, "model": {
+        cases.append({"when": "t%d" % t if j is None else "t%d_%d" % (t, j), "model": {
             "type": "minecraft:special", "base": "jurumarble:item/mini_board/base",
             "model": {"type": "jurumarble:board_head", "slot": k},
             # x 축으로 90° 눕혀 얼굴이 하늘을 봄 (정수리는 남쪽 = 든 사람 쪽 → 위에서 보면 얼굴이 바로 보임). 눕히면 머리가 북쪽으로 반 칸 밀려서 되돌림.
