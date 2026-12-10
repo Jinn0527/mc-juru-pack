@@ -1,6 +1,9 @@
 """3D 미니 보드판 아이템 (jurumarble:mini_board). python make_miniboard.py <assets/jurumarble> <블렌더 출력폴더>
 판 윗면 = tools/miniboard/board_top_src.png (보드판을 위에서 찍은 스크린샷, 위 = 북쪽). 판이 바뀌면 이 그림만 바꿔서 다시 돌리면 됨.
-custom_model_data strings: [0~7] = k번째 말(턴 순서) 이 서 있는 칸 "t<번호>" (없으면 ""), [8] = 현재 턴 칸 "t<번호>".
+custom_model_data strings: [0~7] = k번째 말(턴 순서) 이 서 있는 칸 "t<번호>" (없으면 ""), [8] = 현재 턴 칸 "t<번호>",
+[9~16] = k번째 사람 UUID (머리 판용).
+- mini_board       : 색깔 말 (모드 없거나 옛 모드)
+- mini_board_heads : 말 대신 플레이어 머리 (UI 모드 1.0.9 의 jurumarble:board_head 특수 모델) → 옛 모드는 이 정의를 못 읽으니 서버가 1.0.9 이상에게만 줌
 칸 위치는 플러그인 BoardData 와 같은 계산 (START 2056,-393 / 간격 9 / 한 변 8칸 / 서→북→동→남)."""
 import copy, json, os, random, sys
 from PIL import Image
@@ -95,7 +98,7 @@ pawn, marker = scaled(bl("pawn"), 1.4), scaled(bl("marker"), 1.3)
 for t, (cx, cz) in enumerate(tiles):
     for k, (ox, oz) in enumerate(SLOT):
         model("mini_board/p%d_t%d" % (k, t), moved(pawn, cx + ox - 8, TOP, cz + oz - 8, "pawn%d" % k), {"display": DISPLAY})
-    model("mini_board/turn_t%d" % t, moved(marker, cx - 8, TOP + 2.3, cz - 8), {"display": DISPLAY})
+    model("mini_board/turn_t%d" % t, moved(marker, cx - 8, TOP + 2.9, cz - 8), {"display": DISPLAY})
 
 
 def sel(idx, name):
@@ -109,3 +112,27 @@ parts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}
 parts += [sel(k, "p%d" % k) for k in range(8)] + [sel(8, "turn")]
 json.dump({"model": {"type": "minecraft:composite", "models": parts}}, open(os.path.join(ITM, "mini_board.json"), "w"))
 print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
+
+
+# 머리 판: 칸마다 머리. 아이템 속 바닐라 머리는 원점 가운데에 그려짐 (테스트 서버에서 확인) → 칸 가운데로 옮기고 크기 HS 로 줄여 판 위에 세움
+HS = 0.2
+
+
+def head_sel(k):
+    ox, oz = SLOT[k]
+    cases = []
+    for t, (cx, cz) in enumerate(tiles):
+        x, z = (cx + ox) / 16, (cz + oz) / 16
+        cases.append({"when": "t%d" % t, "model": {
+            "type": "minecraft:special", "base": "jurumarble:item/mini_board/base",
+            "model": {"type": "jurumarble:board_head", "slot": k},
+            "transformation": {"translation": [round(x, 4), round(TOP / 16 + 0.5 * HS, 4), round(z, 4)],
+                               "left_rotation": [0, 1, 0, 0], "scale": [HS, HS, HS], "right_rotation": [0, 0, 0, 1]}}})   # 180° 돌려 얼굴이 든 사람 쪽(남쪽)으로
+    return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": k, "cases": cases,
+            "fallback": {"type": "minecraft:empty"}}
+
+
+hparts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}]
+hparts += [head_sel(k) for k in range(8)] + [sel(8, "turn")]
+json.dump({"model": {"type": "minecraft:composite", "models": hparts}}, open(os.path.join(ITM, "mini_board_heads.json"), "w"))
+print("mini_board_heads ok")

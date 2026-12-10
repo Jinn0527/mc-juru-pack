@@ -36,6 +36,7 @@ public class JuruUi implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Afterimage.init();
+		BoardHead.register();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
 		ClientPlayNetworking.registerGlobalReceiver(Msg.TYPE, (msg, ctx) -> ctx.client().execute(() -> handle(msg.json())));
@@ -44,7 +45,7 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
-				o.addProperty("ver", "1.0.8");
+				o.addProperty("ver", "1.0.9");
 				sender.sendPacket(new Msg(o.toString()));
 			}
 		});
