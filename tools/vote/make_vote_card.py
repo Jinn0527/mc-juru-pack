@@ -42,26 +42,62 @@ for old in ("frame.png", "edge.png", "inner.png"):
     if os.path.exists(os.path.join(TEX, old)): os.remove(os.path.join(TEX, old))
 
 
+# ---- 갈무리11 픽셀 글꼴 (팩의 jurumarble:galmuri 비트맵 그대로) 로 글씨 그리기
+_GLYPH = {}
+for _p in json.load(open(os.path.join(ROOT, "font/galmuri.json")))["providers"]:
+    if _p["type"] != "bitmap": continue
+    _im = Image.open(os.path.join(ROOT, "textures", _p["file"].split(":")[1] )).convert("RGBA")
+    _cw, _ch = _im.width // len(_p["chars"][0]), _im.height // len(_p["chars"])
+    for _r, _row in enumerate(_p["chars"]):
+        for _c, _chr in enumerate(_row):
+            if _chr in _GLYPH: continue
+            g = _im.crop((_c * _cw, _r * _ch, (_c + 1) * _cw, (_r + 1) * _ch))
+            bb = g.getchannel("A").getbbox()
+            _GLYPH[_chr] = (g, (bb[2] if bb else _cw // 3))
+
+
+def gtext(img, cx, cy, text, scale, fill, outline=None):
+    """가운데 (cx, cy) 에 픽셀 글씨. 글자 사이 1px, 공백 5px (글꼴 json 과 같음)"""
+    widths = [(_GLYPH[ch][1] + 1) if ch in _GLYPH else 5 for ch in text]
+    w = (sum(widths) - 1) * scale
+    h = 16 * scale
+    canvas = Image.new("RGBA", (w + 4 * scale, h + 4 * scale), (0, 0, 0, 0))
+    x = 2 * scale
+    for ch, cw in zip(text, widths):
+        if ch in _GLYPH:
+            g = _GLYPH[ch][0].resize((16 * scale, 16 * scale), Image.NEAREST)
+            col = Image.new("RGBA", g.size, fill); col.putalpha(g.getchannel("A"))
+            canvas.alpha_composite(col, (x, 2 * scale))
+        x += cw * scale
+    if outline:
+        a = canvas.getchannel("A")
+        from PIL import ImageFilter
+        ring = a.filter(ImageFilter.MaxFilter(2 * scale + 1))
+        out = Image.new("RGBA", canvas.size, outline); out.putalpha(ring)
+        out.alpha_composite(canvas); canvas = out
+    bb = canvas.getchannel("A").getbbox() or (0, 0, 1, 1)
+    canvas = canvas.crop(bb)
+    img.alpha_composite(canvas, (int(cx - canvas.width / 2), int(cy - canvas.height / 2)))
+
+
 def placeholder(gid, name):
     p = os.path.join(TEX, gid.lower() + ".png")
     if os.path.exists(p) and Image.open(p).info.get("jm") != "placeholder":
         return   # 사람이 넣은 썸네일은 그대로 둠
     W, H = 256, 144
-    img = Image.new("RGB", (W, H))
+    img = Image.new("RGBA", (W, H))
     px = img.load()
     for y in range(H):
         for x in range(W):
             t = y / H
-            px[x, y] = (int(40 + 30 * t), int(36 + 20 * t), int(60 + 40 * t))
+            px[x, y] = (int(40 + 30 * t), int(36 + 20 * t), int(60 + 40 * t), 255)
     d = ImageDraw.Draw(img)
-    for x in range(-H, W, 22): d.line((x, H, x + H, 0), fill=(52, 46, 78), width=8)
-    f = ImageFont.truetype(FONT, 30 if len(name) <= 7 else 22)
-    d.text((W / 2, H / 2 - 12), name, font=f, fill=(255, 255, 255), anchor="mm", stroke_width=3, stroke_fill=(20, 10, 30))
-    f2 = ImageFont.truetype(FONT, 16)
-    d.text((W / 2, H / 2 + 26), "썸네일 자리", font=f2, fill=(190, 180, 220), anchor="mm")
+    for x in range(-H, W, 22): d.line((x, H, x + H, 0), fill=(52, 46, 78, 255), width=8)
+    gtext(img, W / 2, H / 2 - 12, name, 3 if len(name) <= 6 else 2, (255, 255, 255, 255), (20, 10, 30, 255))
+    gtext(img, W / 2, H / 2 + 30, "썸네일 자리", 1, (190, 180, 220, 255))
     from PIL import PngImagePlugin
     meta = PngImagePlugin.PngInfo(); meta.add_text("jm", "placeholder")
-    img.save(p, pnginfo=meta)
+    img.convert("RGB").save(p, pnginfo=meta)
 
 
 for gid, name in GAMES.items(): placeholder(gid, name)
