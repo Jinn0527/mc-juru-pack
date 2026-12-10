@@ -74,7 +74,7 @@ final class BodyFx {
 			float t = st.ageInTicks;
 			pose.pushPose();
 			getParentModel().root().translateAndRotate(pose);
-			if (fx.startsWith("cos_wing_")) wings(pose, out, light, st, item, t, tw);
+			if (fx.startsWith("cos_wing_")) wings(pose, out, light, st, fx, item, t, tw);
 			else {
 				var h = getParentModel().head;
 				pose.translate(h.x / 16f, h.y / 16f, h.z / 16f);   // 목 위치만 따라감 (고개 방향은 안 따라감)
@@ -85,21 +85,26 @@ final class BodyFx {
 			pose.popPose();
 		}
 
-		/** 등(몸통)에 붙어 몸이 숙이면 같이 숙임. 한 짝 모델을 좌우로 뒤집어 두 번 */
-		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, ItemStackRenderState item, float t, float[] tw) {
+		/** 등(몸통)에 붙어 몸이 숙이면 같이 숙임. 한 짝 모델을 좌우로 뒤집어 두 번.
+		 *  매끈한 메시(WingMesh)가 있으면 그걸, 없으면 리소스팩의 상자 모델을 그림 */
+		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, String fx, ItemStackRenderState item, float t, float[] tw) {
 			getParentModel().body.translateAndRotate(pose);
 			if (tw != null) Tweak.move(pose, tw);
 			pose.rotate(Axis.XP.rotationDegrees(180));
 			pose.translate(0, -0.2f, -0.3f);   // 어깨뼈 바로 뒤
 			pose.scale(1.0667f, 1.0667f, 1.0667f);   // 플레이어 모델이 0.9375 배라 되돌림
 			if (tw != null) pose.scale(tw[3], tw[3], tw[3]);
+			WingMesh mesh = WingMesh.get(fx);
 			float open = 0.5f + 0.22f * (float) Math.sin(t * 0.18f);
 			for (int s = 1; s >= -1; s -= 2) {
 				pose.pushPose();
 				pose.rotate(Axis.YP.rotation(-s * open));   // 날개 끝이 등 뒤로 젖혀지게
 				pose.scale(s, 1, 1);
-				pose.rotate(Axis.YP.rotationDegrees(180));
-				item.submit(pose, out, light, OverlayTexture.NO_OVERLAY, st.outlineColor);
+				if (mesh != null) mesh.submit(pose, out, light, t, s < 0);
+				else {
+					pose.rotate(Axis.YP.rotationDegrees(180));
+					item.submit(pose, out, light, OverlayTexture.NO_OVERLAY, st.outlineColor);
+				}
 				pose.popPose();
 			}
 		}
