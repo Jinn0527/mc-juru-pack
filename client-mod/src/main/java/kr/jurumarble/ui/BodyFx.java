@@ -54,10 +54,16 @@ final class BodyFx {
 		@Override
 		public void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, float yRot, float xRot) {
 			Minecraft mc = Minecraft.getInstance();
-			if (WHO.isEmpty() || Afterimage.tint != 0 || st.isInvisible || st.isSpectator || mc.level == null) return;
-			if (!(mc.level.getEntity(st.id) instanceof Player p)) return;
-			String fx = WHO.get(p.getUUID());
+			if (Afterimage.tint != 0 || mc.level == null) return;
+			Tweak.Preview pv = Tweak.preview(st);
+			String fx;
+			if (pv != null) fx = pv.fx();
+			else {
+				if (WHO.isEmpty() || st.isInvisible || st.isSpectator || !(mc.level.getEntity(st.id) instanceof Player p)) return;
+				fx = WHO.get(p.getUUID());
+			}
 			if (fx == null) return;
+			float[] tw = Tweak.of(st, fx);
 			ItemStack stack = ITEMS.computeIfAbsent(fx, k -> {
 				ItemStack s = new ItemStack(Items.PAPER);
 				s.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("jurumarble", k));
@@ -68,26 +74,29 @@ final class BodyFx {
 			float t = st.ageInTicks;
 			pose.pushPose();
 			getParentModel().root().translateAndRotate(pose);
-			if (fx.startsWith("cos_wing_")) wings(pose, out, light, st, item, t);
+			if (fx.startsWith("cos_wing_")) wings(pose, out, light, st, item, t, tw);
 			else {
 				var h = getParentModel().head;
 				pose.translate(h.x / 16f, h.y / 16f, h.z / 16f);   // 목 위치만 따라감 (고개 방향은 안 따라감)
+				if (tw != null) { Tweak.move(pose, tw); pose.scale(tw[3], tw[3], tw[3]); }
 				pose.rotate(Axis.XP.rotationDegrees(180));          // 모델 좌표(아래가 +y) → 위가 +y, 앞이 +z
-				if (fx.equals("drunk_star")) stars(pose, out, item, t); else bubbles(pose, out, item, t, p.getId());
+				if (fx.equals("drunk_star")) stars(pose, out, item, t); else bubbles(pose, out, item, t, st.id);
 			}
 			pose.popPose();
 		}
 
 		/** 등(몸통)에 붙어 몸이 숙이면 같이 숙임. 한 짝 모델을 좌우로 뒤집어 두 번 */
-		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, ItemStackRenderState item, float t) {
+		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, ItemStackRenderState item, float t, float[] tw) {
 			getParentModel().body.translateAndRotate(pose);
+			if (tw != null) Tweak.move(pose, tw);
 			pose.rotate(Axis.XP.rotationDegrees(180));
 			pose.translate(0, -0.2f, -0.3f);   // 어깨뼈 바로 뒤
 			pose.scale(1.0667f, 1.0667f, 1.0667f);   // 플레이어 모델이 0.9375 배라 되돌림
+			if (tw != null) pose.scale(tw[3], tw[3], tw[3]);
 			float open = 0.5f + 0.22f * (float) Math.sin(t * 0.18f);
 			for (int s = 1; s >= -1; s -= 2) {
 				pose.pushPose();
-				pose.rotate(Axis.YP.rotation(s * open));
+				pose.rotate(Axis.YP.rotation(-s * open));   // 날개 끝이 등 뒤로 젖혀지게
 				pose.scale(s, 1, 1);
 				pose.rotate(Axis.YP.rotationDegrees(180));
 				item.submit(pose, out, light, OverlayTexture.NO_OVERLAY, st.outlineColor);

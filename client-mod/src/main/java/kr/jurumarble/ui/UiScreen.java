@@ -49,7 +49,54 @@ public class UiScreen extends Screen {
 		H = o.get("h").getAsInt();
 		defFont = o.has("font") ? o.get("font").getAsString() : null;
 		fh = o.has("fh") ? o.get("fh").getAsFloat() : 8;
+		// 위치 조절 중인 캐릭터가 있으면 값을 서버 것으로 맞춤
+		JsonObject ed = null;
+		for (JsonElement e : o.getAsJsonArray("els")) if (e.getAsJsonObject().has("edit")) ed = e.getAsJsonObject();
+		String key = ed == null ? null : ed.get("edit").getAsString();
+		float yaw = ed == null ? 0 : num(ed, "yaw", 0);
+		if (key == null || !key.equals(editKey) || yaw != editYaw) turn = 0;
+		editKey = key;
+		editYaw = yaw;
+		editing = ed;
+		grab = -1;
+		edit = key == null ? null : Tweak.read(ed.getAsJsonObject("tw")).getOrDefault(key, new float[]{0, 0, 0, 1});
 	}
+
+	// ---- 치장템 위치 조절 ("edit" 이 붙은 player 위젯): 왼쪽 끌기 = 옮기기, 오른쪽 끌기 = 돌려보기, 휠 = 크기
+	private JsonObject editing;
+	private String editKey;
+	private float[] edit;
+	private float editYaw, turn;
+	private int grab = -1;
+
+	private boolean inEdit(float cx, float cy) {
+		if (editing == null) return false;
+		float x = num(editing, "x", 0), y = num(editing, "y", 0);
+		return cx >= x && cy >= y && cx < x + num(editing, "w", 0) && cy < y + num(editing, "h", 0);
+	}
+
+	private void sendEdit() {
+		JsonObject o = new JsonObject();
+		o.addProperty("op", "tweak");
+		o.addProperty("id", id);
+		o.addProperty("key", editKey);
+		JsonArray a = new JsonArray();
+		for (float v : edit) a.add(v);
+		o.add("v", a);
+		JuruUi.send(o);
+	}
+
+	/** 마우스가 (dx, dy) 만큼 움직임 (화면 픽셀). 보는 방향에 따라 좌우 끌기가 옆 또는 앞뒤로 */
+	private void dragEdit(double dx, double dy) {
+		if (grab == 1) { turn = (float) ((turn + dx * -0.8) % 360); return; }
+		double px = 16 / 0.9375 / (num(editing, "scale", 40) * s);   // 화면 1픽셀 = 모델 몇 픽셀
+		double a = Math.toRadians(editYaw + turn);
+		edit[0] = clamp16(edit[0] + dx * Math.cos(a) * px);
+		edit[1] = clamp16(edit[1] - dy * px);
+		edit[2] = clamp16(edit[2] - dx * Math.sin(a) * px);
+	}
+
+	private static float clamp16(double v) { return (float) Math.max(-16, Math.min(16, v)); }
 
 	private String defFont;
 	private float fh = 8;
@@ -280,18 +327,25 @@ public class UiScreen extends Screen {
 		}
 		int scale = Math.round(num(p.e, "scale", 40) * s);
 		try {
-			if (p.e.has("yaw")) drawTurned(g, x1, y1, x2, y2, scale, 0.0625f, num(p.e, "yaw", 0), pl);
+			if (p.e.has("yaw")) drawTurned(g, x1, y1, x2, y2, scale, num(p.e, "yoff", 0.0625f), num(p.e, "yaw", 0) + (p.e.has("edit") ? turn : 0), pl, p.e.has("tw") ? preview(p.e, pl) : null);
 			else InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, scale, 0.0625f, mx, my, pl);
 		} finally {
 			for (Map.Entry<EquipmentSlot, ItemStack> en : saved.entrySet()) pl.setItemSlot(en.getKey(), en.getValue());
 		}
 	}
 
+	private Tweak.Preview preview(JsonObject e, Player pl) {
+		Map<String, float[]> tw = Tweak.read(e.getAsJsonObject("tw"));
+		if (edit != null && e.has("edit")) tw.put(editKey, edit.clone());
+		return new Tweak.Preview(pl.getItemBySlot(EquipmentSlot.HEAD), e.has("fx") ? e.get("fx").getAsString() : null, tw);
+	}
+
 	/** 정해진 방향(yaw 도)으로 돌려 세운 캐릭터 (마우스 안 따라감) */
-	private static void drawTurned(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int scale, float yOff, float yaw, Player pl) {
+	private static void drawTurned(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int scale, float yOff, float yaw, Player pl, Tweak.Preview pv) {
 		var st = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(pl).createRenderState(pl, 1f);
 		st.shadowPieces.clear();
 		st.outlineColor = 0;
+		if (pv != null) ((net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState) st).setData(Tweak.PREVIEW, pv);
 		if (st instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState av) av.id = -1;   // 미리보기엔 지금 낀 날개/별(BodyFx)이 겹쳐 안 나오게
 		if (st instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState ls) {
 			ls.bodyRot = 180f + yaw;
@@ -325,6 +379,7 @@ public class UiScreen extends Screen {
 			JuruUi.send(o);
 			return true;
 		}
+		if (inEdit(cx, cy) && (ev.button() == 0 || ev.button() == 1)) { grab = ev.button(); return true; }
 		return super.mouseClicked(ev, dbl);
 	}
 
@@ -377,6 +432,11 @@ public class UiScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent ev, double ddx, double ddy) {
+		if (grab >= 0 && editing != null) {
+			layout();
+			dragEdit(ddx, ddy);
+			return true;
+		}
 		if (dragging != null) {
 			layout();
 			JsonObject e = findScroll(win.getAsJsonArray("els"), dragging);
@@ -389,6 +449,8 @@ public class UiScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent ev) {
 		dragging = null;
+		if (grab == 0 && edit != null) sendEdit();
+		grab = -1;
 		return super.mouseReleased(ev);
 	}
 
@@ -396,6 +458,11 @@ public class UiScreen extends Screen {
 	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
 		layout();
 		float cx = (float) ((mx - ox) / s), cy = (float) ((my - oy) / s);
+		if (inEdit(cx, cy) && sy != 0) {
+			edit[3] = (float) Math.max(0.3, Math.min(2.5, edit[3] * Math.pow(1.06, sy)));
+			sendEdit();
+			return true;
+		}
 		for (JsonElement je : win.getAsJsonArray("els")) {
 			JsonObject e = je.getAsJsonObject();
 			if (!str(e, "t", "").equals("scroll")) continue;
