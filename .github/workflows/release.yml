@@ -29,4 +29,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "pack" --notes "자동 생성"
-          gh release upload latest pack.zip juru.mrpack launcher/JuruLauncher.exe launcher/version.txt --clobber
+          jq -er .versionId modpack/modrinth.index.json > pack-version.txt
+          test -s pack-version.txt
+          # 큰 파일 먼저, 버전 파일은 나중에 (런처가 1분마다 버전 파일을 보고 새 파일을 받아가서 순서가 중요)
+          gh release upload latest pack.zip juru.mrpack launcher/JuruLauncher.exe launcher/news.txt --clobber
+          gh release upload latest pack-version.txt launcher/version.txt --clobber

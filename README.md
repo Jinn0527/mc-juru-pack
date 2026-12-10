@@ -17,3 +17,9 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 `modpack/` 은 친구들 클라이언트용 Prism/Modrinth 모드팩. push 하면 `juru.mrpack` 으로 묶여 같은 latest 릴리스에 올라간다.
 모드를 바꿀 땐 `modrinth.index.json` 의 `versionId` 를 올려야 주루마블 런처에 [업데이트] 버튼이 뜬다.
+
+## 런처 (launcher/)
+
+- 소스는 `launcher/src/Launcher.cs`, 빌드는 `launcher/src/build.ps1` (→ `launcher/JuruLauncher.exe`).
+- 고치면 `Launcher.cs` 의 `VERSION` 과 `launcher/version.txt` 를 **같이** +1. push 하면 켜져 있는 런처에도 1~2분 안에 [업데이트] 버튼이 뜬다.
+- 공지는 `launcher/news.txt` (한 줄 = 공지 하나). 런처 빌드 없이 push 만 하면 바뀐다.
