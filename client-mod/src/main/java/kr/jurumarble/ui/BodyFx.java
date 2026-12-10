@@ -26,13 +26,15 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 몸에 붙는 오라 (날개 / 머리 위 별 / 거품). 플레이어 모델의 층으로 그려서 몸과 한 치도 안 떨어짐
+ * 몸에 붙는 오라 (날개 / 머리 위 별 / 거품) + 허리 튜브. 플레이어 모델의 층으로 그려서 몸과 한 치도 안 떨어짐
  * (예전엔 서버가 디스플레이 엔티티를 매 틱 순간이동시켜서 핑만큼 늦게 따라왔음).
  * 서버 메시지: {"op":"fx","players":{"uuid":"cos_wing_angel" | "drunk_star" | "drunk_bubble", ...}} (목록 전체를 다시 보냄)
+ * 허리 튜브는 {"op":"waist","players":{"uuid":"cos_ring_duck", ...}}
  */
 final class BodyFx {
 	private static final int BRIGHT = 0xF000F0;
 	private static final Map<UUID, String> WHO = new HashMap<>();
+	private static final Map<UUID, String> WAIST = new HashMap<>();
 	private static final Map<String, ItemStack> ITEMS = new HashMap<>();
 
 	static void init() {
@@ -41,10 +43,14 @@ final class BodyFx {
 		});
 	}
 
-	static void set(JsonObject players) {
-		WHO.clear();
+	static void set(JsonObject players) { read(players, WHO); }
+
+	static void setWaist(JsonObject players) { read(players, WAIST); }
+
+	private static void read(JsonObject players, Map<UUID, String> to) {
+		to.clear();
 		for (Map.Entry<String, JsonElement> e : players.entrySet()) {
-			try { WHO.put(UUID.fromString(e.getKey()), e.getValue().getAsString()); } catch (Exception ignored) { }
+			try { to.put(UUID.fromString(e.getKey()), e.getValue().getAsString()); } catch (Exception ignored) { }
 		}
 	}
 
@@ -63,12 +69,14 @@ final class BodyFx {
 			Minecraft mc = Minecraft.getInstance();
 			if (Afterimage.tint != 0 || mc.level == null) return;
 			Tweak.Preview pv = Tweak.preview(st);
-			String fx;
-			if (pv != null) fx = pv.fx();
+			String fx, ring;
+			if (pv != null) { fx = pv.fx(); ring = pv.waist(); }
 			else {
-				if (WHO.isEmpty() || st.isInvisible || st.isSpectator || !(mc.level.getEntity(st.id) instanceof Player p)) return;
+				if (WHO.isEmpty() && WAIST.isEmpty() || st.isInvisible || st.isSpectator || !(mc.level.getEntity(st.id) instanceof Player p)) return;
 				fx = WHO.get(p.getUUID());
+				ring = WAIST.get(p.getUUID());
 			}
+			if (ring != null) ring(pose, out, light, st, ring);
 			if (fx == null) return;
 			float[] tw = Tweak.of(st, fx);
 			ItemStack stack = ITEMS.computeIfAbsent(fx, k -> {
@@ -89,6 +97,24 @@ final class BodyFx {
 				pose.rotate(Axis.XP.rotationDegrees(180));          // 모델 좌표(아래가 +y) → 위가 +y, 앞이 +z
 				if (fx.equals("drunk_star")) stars(pose, out, item, t); else bubbles(pose, out, item, t, st.id);
 			}
+			pose.popPose();
+		}
+
+		/** 허리에 낀 튜브. 걸으면 몸 위에서 살짝 통통 튐 */
+		private void ring(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, String key) {
+			WingMesh mesh = WingMesh.get(key);
+			if (mesh == null) return;
+			float[] tw = Tweak.of(st, key);
+			float sp = Math.min(1, st.walkAnimationSpeed), hop = Math.abs((float) Math.sin(st.walkAnimationPos * 0.6662f)) * sp;
+			pose.pushPose();
+			getParentModel().root().translateAndRotate(pose);
+			getParentModel().body.translateAndRotate(pose);
+			if (tw != null) Tweak.move(pose, tw);
+			pose.translate(0, (10f - hop) / 16f, 0);            // 허리 높이 (모델 좌표는 아래가 +y)
+			pose.rotate(Axis.ZP.rotation((float) Math.sin(st.walkAnimationPos * 0.6662f) * 0.07f * sp));
+			pose.rotate(Axis.XP.rotationDegrees(180));
+			if (tw != null) pose.scale(tw[3], tw[3], tw[3]);
+			mesh.submit(pose, out, light);
 			pose.popPose();
 		}
 

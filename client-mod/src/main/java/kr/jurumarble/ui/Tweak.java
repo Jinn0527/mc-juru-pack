@@ -33,7 +33,7 @@ public final class Tweak {
 	private static final Map<String, ItemStack> ITEMS = new HashMap<>();
 
 	/** 창 안 미리보기 캐릭터 (월드의 나와 다른 치장을 입혀 봄) */
-	record Preview(ItemStack head, String fx, Map<String, float[]> tw) {}
+	record Preview(ItemStack head, String fx, String waist, Map<String, float[]> tw) {}
 	static final RenderStateDataKey<Preview> PREVIEW = RenderStateDataKey.create(() -> "jurumarble preview");
 
 	static void set(JsonObject players) {

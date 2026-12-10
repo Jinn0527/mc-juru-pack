@@ -14,7 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 촘촘한 복셀 날개 한 짝. 칸마다 색·그늘이 정점 색으로 구워져 있음 (만드는 법: tools/cosmetics/voxel_wings.py).
+ * 촘촘한 복셀 날개 한 짝 (허리 튜브도 같은 파일 방식). 칸마다 색·그늘이 정점 색으로 구워져 있음 (만드는 법: tools/cosmetics/voxel_wings.py, voxel_rings.py).
  * 뿌리가 원점, 바깥 = -x, 위 = +y, 등 뒤 = -z.
  */
 final class WingMesh {
@@ -27,9 +27,9 @@ final class WingMesh {
 	private float[] v;   // 정점마다 x y z (4개씩 사각형)
 	private int[] color;
 
-	/** "cos_wing_fire" 같은 이름의 날개 (없으면 null) */
+	/** "cos_wing_fire"(날개) / "cos_ring_duck"(허리 튜브) 같은 이름의 모양 (없으면 null) */
 	static WingMesh get(String fx) {
-		WingMesh m = ALL.computeIfAbsent(fx, k -> new WingMesh(k.substring("cos_wing_".length())));
+		WingMesh m = ALL.computeIfAbsent(fx, k -> new WingMesh(k.startsWith("cos_wing_") ? k.substring("cos_wing_".length()) : k.substring("cos_".length())));
 		return m.v == null ? null : m;
 	}
 
@@ -51,10 +51,15 @@ final class WingMesh {
 		}
 	}
 
+	/** 휘지 않고 그대로 (허리 튜브) */
+	void submit(PoseStack pose, SubmitNodeCollector out, int light) { submit(pose, out, light, 0, false, 0); }
+
 	/** mirror = 좌우로 뒤집어 그리는 짝 (면의 앞뒤가 바뀜) */
-	void submit(PoseStack pose, SubmitNodeCollector out, int light, float t, boolean mirror) {
+	void submit(PoseStack pose, SubmitNodeCollector out, int light, float t, boolean mirror) { submit(pose, out, light, t, mirror, 0.26f); }
+
+	private void submit(PoseStack pose, SubmitNodeCollector out, int light, float t, boolean mirror, float flex) {
 		int lit = fire ? BRIGHT : light;
-		float bend = 0.26f * (float) Math.sin(t * 0.18f - 1.1f);
+		float bend = flex * (float) Math.sin(t * 0.18f - 1.1f);
 		out.submitCustomGeometry(pose, TYPE, (p, vc) -> {
 			for (int f = 0; f < color.length; f += 4)
 				for (int k = 0; k < 4; k++) {

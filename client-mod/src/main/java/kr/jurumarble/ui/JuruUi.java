@@ -48,7 +48,7 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
-				o.addProperty("ver", "1.0.16");
+				o.addProperty("ver", "1.0.17");
 				sender.sendPacket(new Msg(o.toString()));
 			}
 		});
@@ -73,6 +73,7 @@ public class JuruUi implements ClientModInitializer {
 			}
 			case "close" -> { if (mc.gui.screen() instanceof UiScreen) mc.gui.setScreen(null); }
 			case "fx" -> BodyFx.set(o.getAsJsonObject("players"));
+			case "waist" -> BodyFx.setWaist(o.getAsJsonObject("players"));
 			case "tweak" -> Tweak.set(o.getAsJsonObject("players"));
 			case "board" -> BoardHud.set(o.get("text").getAsString());
 			case "afterimage" -> Afterimage.set(o.getAsJsonArray("players"));

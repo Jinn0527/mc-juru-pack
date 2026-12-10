@@ -338,7 +338,7 @@ public class UiScreen extends Screen {
 	private Tweak.Preview preview(JsonObject e, Player pl) {
 		Map<String, float[]> tw = Tweak.read(e.getAsJsonObject("tw"));
 		if (edit != null && e.has("edit")) tw.put(editKey, edit.clone());
-		return new Tweak.Preview(pl.getItemBySlot(EquipmentSlot.HEAD), e.has("fx") ? e.get("fx").getAsString() : null, tw);
+		return new Tweak.Preview(pl.getItemBySlot(EquipmentSlot.HEAD), e.has("fx") ? e.get("fx").getAsString() : null, e.has("waist") ? e.get("waist").getAsString() : null, tw);
 	}
 
 	/** 정해진 방향(yaw 도)으로 돌려 세운 캐릭터 (마우스 안 따라감) */
