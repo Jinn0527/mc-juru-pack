@@ -1,4 +1,4 @@
-"""미니게임 투표 카드 (jurumarble:vote_card). python make_vote_card.py <assets/jurumarble>
+"""미니게임 투표 카드 (jurumarble:vote_card). python make_vote_card.py <assets/jurumarble> [blender_vote.py 출력폴더, 기본 tools/vote/bl]
 - custom_model_data strings[0] = 미니게임 ID → 그 게임 썸네일 (textures/item/vote/<id 소문자>.png, 16:9, 예: anvil_rain.png)
 - custom_model_data colors[0]  = 테두리 색 (서버가 룰렛 불빛도 이 색으로 바꿈)
 썸네일은 지금 비워 둔 자리 그림 (게임 이름 + '썸네일 자리'). 실제 장면을 같은 이름으로 덮어쓰면 끝 (128x72 권장, 다른 크기도 됨).
@@ -19,20 +19,27 @@ GAMES = {   # 서버 MiniGameVote.INFO 와 같은 ID
     "SPLEEF": "스플리프", "TNT_RUN": "TNT 런", "TWENTY_Q": "AI 스무고개",
 }
 
-# ---- 카드 몸통 텍스처 (흰색 바탕 → 서버가 색을 입힘). 1px 테두리 밝게, 안쪽 살짝 어둡게
-fw, fh = 32, 44
-im = Image.new("RGBA", (fw, fh), (205, 205, 205, 255)); d = ImageDraw.Draw(im)
-d.rectangle((0, 0, fw - 1, fh - 1), outline=(255, 255, 255, 255), width=2)
-d.rectangle((2, 2, fw - 3, fh - 3), outline=(235, 235, 235, 255), width=1)
-for y in range(4, fh - 4):
-    for x in range(4, fw - 4):
-        v = 175 + int(20 * (1 - y / fh))
-        im.putpixel((x, y), (v, v, v, 255))
-im.save(os.path.join(TEX, "frame.png"))
-# 옆면/가장자리 금색
-Image.new("RGBA", (4, 4), (240, 190, 60, 255)).save(os.path.join(TEX, "edge.png"))
-# 썸네일 둘레 검은 틀
-Image.new("RGBA", (4, 4), (18, 14, 24, 255)).save(os.path.join(TEX, "inner.png"))
+# ---- 카드 텍스처 (몸통은 밝은 무늬 → 서버가 색을 입힘)
+import random
+def tex(name, base, dots=(), p=0.15, seed=0, grad=0.0):
+    r = random.Random(seed)
+    hx = lambda h: tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    im = Image.new("RGBA", (16, 16))
+    for y in range(16):
+        for x in range(16):
+            c = hx(r.choice(dots)) if dots and r.random() < p else hx(base)
+            k = (y - 7.5) / 7.5 * grad
+            im.putpixel((x, y), tuple(max(0, min(255, int(v - 40 * k))) for v in c) + (255,))
+    im.save(os.path.join(TEX, name + ".png"))
+
+tex("vbody", "E6E6E6", ["FFFFFF", "D2D2D2"], p=0.18, seed=201, grad=0.3)
+tex("vgold", "F5C232", ["FFD860", "E8B428", "FFF0A0"], p=0.15, seed=202, grad=0.4)
+tex("vrim", "B07818", ["C88C20", "8C5C10"], p=0.2, seed=203)
+tex("vplate", "17132E", ["1F1A3E", "120F24"], p=0.25, seed=204)
+tex("vgem", "D8102A", ["FF5A6A", "A00818"], p=0.25, seed=205)
+tex("vgem2", "4CB8FF", ["9CDCFF", "2C90E0"], p=0.25, seed=206)
+for old in ("frame.png", "edge.png", "inner.png"):
+    if os.path.exists(os.path.join(TEX, old)): os.remove(os.path.join(TEX, old))
 
 
 def placeholder(gid, name):
@@ -60,30 +67,24 @@ def placeholder(gid, name):
 for gid, name in GAMES.items(): placeholder(gid, name)
 placeholder("_unknown", "미니게임")
 
-# ---- 모델: 카드 16 x 22 (가운데 8,8), 두께 1. 앞뒤 같은 모양 (돌려도 보임)
-def face(tex, uv, tint=False):
-    f = {"texture": "#" + tex, "uv": uv}
-    if tint: f["tintindex"] = 0
-    return f
+# ---- 모델: blender_vote.py 결과 (장식 카드) + 창 안에 썸네일 판 (앞뒤)
+BL = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "bl")
+ELS = json.load(open(os.path.join(BL, "vote_card_elements.json")))
+for e in ELS:
+    for f in e["faces"].values():
+        if f["texture"] == "#vbody": f["tintindex"] = 0
+
 
 def card_model(thumb):
-    els = [
-        {"from": [0, -3, 7.5], "to": [16, 19, 8.5], "faces": {
-            "north": face("frame", [0, 0, 16, 16], True), "south": face("frame", [0, 0, 16, 16], True),
-            "east": face("edge", [0, 0, 1, 16]), "west": face("edge", [0, 0, 1, 16]),
-            "up": face("edge", [0, 0, 16, 1]), "down": face("edge", [0, 0, 16, 1])}},
-    ]
-    for z0, z1, side in ((7.3, 7.5, "north"), (8.5, 8.7, "south")):
-        els.append({"from": [0.8, 8.2, z0], "to": [15.2, 17.4, z1], "faces": {side: face("inner", [0, 0, 16, 16])}})
-        zz = (z0 - 0.05, z0) if side == "north" else (z1, z1 + 0.05)
-        uv = [16, 0, 0, 16] if side == "south" else [0, 0, 16, 16]
-        els.append({"from": [1.3, 8.7, zz[0]], "to": [14.7, 16.9, zz[1]], "faces": {side: face("thumb", uv)}})
-    return {"textures": {"frame": "jurumarble:item/vote/frame", "edge": "jurumarble:item/vote/edge",
-                         "inner": "jurumarble:item/vote/inner", "thumb": "jurumarble:item/vote/" + thumb,
-                         "particle": "jurumarble:item/vote/edge"},
-            "elements": els,
+    els = [dict(e) for e in ELS]
+    els.append({"from": [1.7, 8.7, 7.45], "to": [14.3, 16.9, 7.45], "faces": {"north": {"texture": "#thumb", "uv": [0, 0, 16, 16]}}})
+    els.append({"from": [1.7, 8.7, 8.55], "to": [14.3, 16.9, 8.55], "faces": {"south": {"texture": "#thumb", "uv": [16, 0, 0, 16]}}})
+    t = {k: "jurumarble:item/vote/" + k for k in ("vbody", "vgold", "vrim", "vplate", "vgem", "vgem2")}
+    t["thumb"] = "jurumarble:item/vote/" + thumb
+    t["particle"] = t["vgold"]
+    return {"textures": t, "elements": els,
             "display": {"fixed": {"rotation": [0, 0, 0], "scale": [1, 1, 1]},
-                        "gui": {"rotation": [0, 0, 0], "scale": [0.7, 0.7, 0.7]}}}
+                        "gui": {"rotation": [0, 0, 0], "scale": [0.6, 0.6, 0.6]}}}
 
 cases = []
 for gid in list(GAMES) + ["_unknown"]:
