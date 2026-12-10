@@ -7,6 +7,7 @@
 	"authors": ["주루마블"],
 	"license": "MIT",
 	"environment": "client",
+	"mixins": ["jurumarble_ui.mixins.json"],
 	"entrypoints": {
 		"client": ["kr.jurumarble.ui.JuruUi"]
 	},

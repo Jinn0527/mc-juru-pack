@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.7",
+    "versionId": "1.8.8",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (음성 채팅 + Fresh Animations + 셰이더)",
     "files": [
