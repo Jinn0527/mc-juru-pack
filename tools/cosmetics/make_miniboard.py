@@ -17,8 +17,6 @@ MB = os.path.join(MOD, "mini_board"); os.makedirs(MB, exist_ok=True)
 
 tex("mwood", "7A4A22", ["8C5A2C", "6A3E1A"], p=0.3, seed=101, grad=0.3)
 tex("mwood2", "52301A", ["603A20"], p=0.2, seed=102)
-tex("mdice", "F6F6F2", [], seed=103)
-tex("mpip", "D8182A", [], seed=104)
 COLORS = ["E83A3A", "3A7AF0", "3AC85A", "F5D03A", "A052E8", "30D0D8", "F5922A", "FF7AC0"]   # 빨 파 초 노 보 하늘 주황 분홍
 for k, c in enumerate(COLORS): tex("pawn%d" % k, c, [], seed=110 + k, grad=0.5)
 
@@ -98,7 +96,8 @@ pawn, marker = scaled(bl("pawn"), 1.4), scaled(bl("marker"), 1.3)
 for t, (cx, cz) in enumerate(tiles):
     for k, (ox, oz) in enumerate(SLOT):
         model("mini_board/p%d_t%d" % (k, t), moved(pawn, cx + ox - 8, TOP, cz + oz - 8, "pawn%d" % k), {"display": DISPLAY})
-    model("mini_board/turn_t%d" % t, moved(marker, cx - 8, TOP + 2.9, cz - 8), {"display": DISPLAY})
+    # 머리 바로 위면 위에서 볼 때 얼굴을 가려서 칸 뒤쪽(북쪽)에 띄움
+    model("mini_board/turn_t%d" % t, moved(marker, cx - 8, TOP + 2.4, cz - 8 - 1.5), {"display": DISPLAY})
 
 
 def sel(idx, name):
@@ -126,8 +125,9 @@ def head_sel(k):
         cases.append({"when": "t%d" % t, "model": {
             "type": "minecraft:special", "base": "jurumarble:item/mini_board/base",
             "model": {"type": "jurumarble:board_head", "slot": k},
-            "transformation": {"translation": [round(x, 4), round(TOP / 16 + 0.5 * HS, 4), round(z, 4)],
-                               "left_rotation": [0, 1, 0, 0], "scale": [HS, HS, HS], "right_rotation": [0, 0, 0, 1]}}})   # 180° 돌려 얼굴이 든 사람 쪽(남쪽)으로
+            # x 축으로 90° 눕혀 얼굴이 하늘을 봄 (정수리는 남쪽 = 든 사람 쪽 → 위에서 보면 얼굴이 바로 보임). 눕히면 머리가 북쪽으로 반 칸 밀려서 되돌림
+            "transformation": {"translation": [round(x, 4), round(TOP / 16 + 0.25 * HS, 4), round(z + 0.25 * HS, 4)],
+                               "left_rotation": [0.70711, 0, 0, 0.70711], "scale": [HS, HS, HS], "right_rotation": [0, 0, 0, 1]}}})
     return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": k, "cases": cases,
             "fallback": {"type": "minecraft:empty"}}
 
