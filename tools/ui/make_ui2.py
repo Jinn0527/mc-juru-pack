@@ -36,10 +36,13 @@ def finish(img, name, border=None, w=None, h=None):
                   open(os.path.join(OUT, name + ".png.mcmeta"), "w"))
 
 
-def sticker(name, w, h, rad, fill, line=BROWN, lw=1.0, sw=1.6, border=None, shade=None, hi=None):
-    """흰 스티커 테두리 + 갈색 선 + 채움 (+ 아래 그림자 띠 / 위 하이라이트)"""
+def sticker(name, w, h, rad, fill, line=BROWN, lw=1.0, sw=1.6, border=None, shade=None, hi=None, rim=True):
+    """흰 스티커 테두리 + 갈색 선 + 채움 (+ 아래 그림자 띠 / 위 하이라이트). rim=False 면 흰 테두리 없이 갈색 선부터"""
     img = canvas(w, h)
-    rrect(img, 0, 0, w, h, rad, WHITE)
+    if rim:
+        rrect(img, 0, 0, w, h, rad, WHITE)
+    else:
+        sw = 0
     rrect(img, sw, sw, w - sw, h - sw, rad - sw, line)
     a = sw + lw
     rrect(img, a, a, w - a, h - a, rad - a, fill)
@@ -83,9 +86,9 @@ cloud_shape(img, 0, hx("FFF8EA"))
 finish(img, "cloud", 22)
 
 # 탭 (알약)
-sticker("tab", 40, 18, 9, hx("FFF8EC"), lw=1.0, sw=1.4, border=9, shade=hx("F3E3C8"))
-sticker("tab_hover", 40, 18, 9, hx("FFEBC8"), lw=1.0, sw=1.4, border=9, shade=hx("F4D9AA"))
-sticker("tab_sel", 40, 18, 9, hx("F9A65A"), line=hx("B8662E"), lw=1.0, sw=1.4, border=9, shade=hx("EE8E3C"), hi=hx("FFC890"))
+sticker("tab", 40, 18, 9, hx("FFF8EC"), lw=1.0, sw=1.4, border=9, shade=hx("F3E3C8"), rim=False)
+sticker("tab_hover", 40, 18, 9, hx("FFEBC8"), lw=1.0, sw=1.4, border=9, shade=hx("F4D9AA"), rim=False)
+sticker("tab_sel", 40, 18, 9, hx("F9A65A"), line=hx("B8662E"), lw=1.0, sw=1.4, border=9, shade=hx("EE8E3C"), hi=hx("FFC890"), rim=False)
 
 # 치장 칸
 sticker("slot", 32, 32, 8, hx("FFFDF6"), line=BROWN2, lw=1.0, sw=1.2, border=10, shade=hx("F5E6CE"))
@@ -94,16 +97,16 @@ sticker("slot_sel", 32, 32, 8, hx("FFF0D2"), line=hx("F28C38"), lw=2.0, sw=1.2, 
 sticker("slot_lock", 32, 32, 8, hx("EEE4D6"), line=hx("CDB79E"), lw=1.0, sw=1.2, border=10, shade=hx("E3D6C4"))
 
 # 단추
-sticker("btn", 40, 20, 10, hx("FFA552"), line=hx("B8662E"), lw=1.2, sw=1.5, border=10, shade=hx("F28C38"), hi=hx("FFCB92"))
-sticker("btn_hover", 40, 20, 10, hx("FFB86E"), line=hx("B8662E"), lw=1.2, sw=1.5, border=10, shade=hx("F89A48"), hi=hx("FFDAB0"))
-sticker("btn_pink", 40, 20, 10, hx("F591A2"), line=hx("B85A6A"), lw=1.2, sw=1.5, border=10, shade=hx("E8798C"), hi=hx("FFC2CC"))
-sticker("btn_pink_hover", 40, 20, 10, hx("FAA6B4"), line=hx("B85A6A"), lw=1.2, sw=1.5, border=10, shade=hx("EE8A9C"), hi=hx("FFD4DB"))
-sticker("btn_off", 40, 20, 10, hx("DDD2C2"), line=hx("A89580"), lw=1.2, sw=1.5, border=10, shade=hx("CFC2AE"))
+sticker("btn", 40, 20, 10, hx("FFA552"), line=hx("B8662E"), lw=1.2, sw=1.5, border=10, shade=hx("F28C38"), hi=hx("FFCB92"), rim=False)
+sticker("btn_hover", 40, 20, 10, hx("FFB86E"), line=hx("B8662E"), lw=1.2, sw=1.5, border=10, shade=hx("F89A48"), hi=hx("FFDAB0"), rim=False)
+sticker("btn_pink", 40, 20, 10, hx("F591A2"), line=hx("B85A6A"), lw=1.2, sw=1.5, border=10, shade=hx("E8798C"), hi=hx("FFC2CC"), rim=False)
+sticker("btn_pink_hover", 40, 20, 10, hx("FAA6B4"), line=hx("B85A6A"), lw=1.2, sw=1.5, border=10, shade=hx("EE8A9C"), hi=hx("FFD4DB"), rim=False)
+sticker("btn_off", 40, 20, 10, hx("DDD2C2"), line=hx("A89580"), lw=1.2, sw=1.5, border=10, shade=hx("CFC2AE"), rim=False)
 
 # 해금 표시 꼬리표
 sticker("tag_ok", 30, 12, 6, hx("E4F4CF"), line=hx("8DBA6A"), lw=0.8, sw=0.9, border=6)
 sticker("tag_lock", 30, 12, 6, hx("FBE0DA"), line=hx("D08A80"), lw=0.8, sw=0.9, border=6)
-sticker("pill", 30, 14, 7, hx("FFF8EC"), lw=0.9, sw=1.2, border=7)
+sticker("pill", 30, 14, 7, hx("FFF8EC"), lw=0.9, sw=1.2, border=7, rim=False)
 
 # 스크롤
 sticker("track", 8, 24, 4, hx("F1E2C8"), line=BROWN2, lw=0.8, sw=0.8, border=4)
@@ -112,7 +115,7 @@ sticker("thumb_hover", 8, 24, 4, hx("FFB873"), line=hx("B8662E"), lw=0.8, sw=0.8
 
 # 제목 꼬리표 (구멍 + 끈 느낌)
 img = canvas(56, 22)
-rrect(img, 0, 0, 56, 22, 7, WHITE); rrect(img, 1.6, 1.6, 54.4, 20.4, 5.6, hx("8B5E3C")); rrect(img, 2.8, 2.8, 53.2, 19.2, 4.6, hx("C48A5C"))
+rrect(img, 0, 0, 56, 22, 7, hx("8B5E3C")); rrect(img, 1.4, 1.4, 54.6, 20.6, 5.8, hx("C48A5C"))   # 흰 테두리 없음
 d = ImageDraw.Draw(img)
 d.ellipse([U(5.5), U(8.5), U(10.5), U(13.5)], fill=hx("8B5E3C")); d.ellipse([U(6.5), U(9.5), U(9.5), U(12.5)], fill=hx("FFF4DE"))
 d.rounded_rectangle([U(13), U(4.2), U(50), U(5.4)], radius=U(0.6), fill=hx("D8A276"))
@@ -121,9 +124,8 @@ finish(img, "title", (14, 9, 8, 8))
 # 동그란 화살표 / 가운데 점
 def round_btn(name, fill, kind):
     img = canvas(16, 16); d = ImageDraw.Draw(img)
-    d.ellipse([0, 0, U(16) - 1, U(16) - 1], fill=WHITE)
-    d.ellipse([U(1.4), U(1.4), U(14.6), U(14.6)], fill=BROWN)
-    d.ellipse([U(2.4), U(2.4), U(13.6), U(13.6)], fill=fill)
+    d.ellipse([0, 0, U(16) - 1, U(16) - 1], fill=BROWN)          # 흰 테두리 없음
+    d.ellipse([U(1.2), U(1.2), U(14.8), U(14.8)], fill=fill)
     if kind == "l": d.polygon([(U(5), U(8)), (U(10), U(4.8)), (U(10), U(11.2))], fill=WHITE)
     if kind == "r": d.polygon([(U(11), U(8)), (U(6), U(4.8)), (U(6), U(11.2))], fill=WHITE)
     if kind == "o": d.ellipse([U(5.6), U(5.6), U(10.4), U(10.4)], fill=WHITE)
