@@ -75,7 +75,7 @@ top = {"from": [0, 1.0, 0], "to": [16, TOP, 16], "faces": {
     "up": {"uv": [0, 0, 16, 16], "texture": "#board_top"},
     **{f: {"uv": [0, 0, 16, 1], "texture": "#mwood"} for f in ("north", "south", "east", "west")}}}
 DISPLAY = {   # 손 위치는 테스트 서버에서 여러 값 찍어 보고 고름 (왼손: x 가 + 면 화면 밖 왼쪽으로)
-    "gui": {"rotation": [40, 0, 0], "translation": [0, 0, 0], "scale": [0.52, 0.52, 0.52]},
+    "gui": {"rotation": [40, -25, 0], "translation": [0, 0, 0], "scale": [0.52, 0.52, 0.52]},   # 인벤토리 아이콘 + 크게 보기 창 각도
     "ground": {"translation": [0, 2, 0], "scale": [0.3, 0.3, 0.3]},
     "fixed": {"rotation": [-90, 0, 0], "scale": [0.85, 0.85, 0.85]},
     "firstperson_lefthand": {"rotation": [35, -12, 0], "translation": [-3, 7, 0], "scale": [0.42, 0.42, 0.42]},
