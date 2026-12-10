@@ -292,6 +292,7 @@ public class UiScreen extends Screen {
 		var st = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(pl).createRenderState(pl, 1f);
 		st.shadowPieces.clear();
 		st.outlineColor = 0;
+		if (st instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState av) av.id = -1;   // 미리보기엔 지금 낀 날개/별(BodyFx)이 겹쳐 안 나오게
 		if (st instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState ls) {
 			ls.bodyRot = 180f + yaw;
 			ls.yRot = 0f;

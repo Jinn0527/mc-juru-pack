@@ -37,6 +37,8 @@ public class JuruUi implements ClientModInitializer {
 	public void onInitializeClient() {
 		Afterimage.init();
 		BoardHead.register();
+		BodyFx.init();
+		BoardHud.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
 		ClientPlayNetworking.registerGlobalReceiver(Msg.TYPE, (msg, ctx) -> ctx.client().execute(() -> handle(msg.json())));
@@ -45,7 +47,7 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
-				o.addProperty("ver", "1.0.9");
+				o.addProperty("ver", "1.0.10");
 				sender.sendPacket(new Msg(o.toString()));
 			}
 		});
@@ -69,6 +71,8 @@ public class JuruUi implements ClientModInitializer {
 				else mc.gui.setScreen(new UiScreen(o));
 			}
 			case "close" -> { if (mc.gui.screen() instanceof UiScreen) mc.gui.setScreen(null); }
+			case "fx" -> BodyFx.set(o.getAsJsonObject("players"));
+			case "board" -> BoardHud.set(o.get("text").getAsString());
 			case "afterimage" -> Afterimage.set(o.getAsJsonArray("players"));
 			default -> { }
 		}

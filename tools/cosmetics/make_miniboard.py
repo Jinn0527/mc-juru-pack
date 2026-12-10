@@ -110,20 +110,45 @@ def sel(idx, name):
             "fallback": {"type": "minecraft:empty"}}
 
 
-HAND = ["firstperson_righthand", "firstperson_lefthand", "thirdperson_righthand", "thirdperson_lefthand"]
+# 크게 보기: 서버가 flags[0] 을 켜면 1인칭 손의 보드판만 화면 가운데에 크게 (다른 사람 눈/인벤토리는 그대로)
+ZOOM_AT, ZOOM_TILT, ZOOM_SCALE = (0, 0.06, -1.15), 60, 1.02   # 카메라 기준 위치(블록), 나를 보게 세우는 각도, 크기
 
 
-def hand_hide(m):
-    """서버가 flags[0] 을 켜면 (크게 보는 중) 손에 든 보드판은 안 그림. 인벤토리 칸 등은 그대로"""
-    return {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": 0,
-            "on_true": {"type": "minecraft:select", "property": "minecraft:display_context",
-                        "cases": [{"when": HAND, "model": {"type": "minecraft:empty"}}], "fallback": m},
-            "on_false": m}
+def zoomed(m, hand):
+    """손 변환(팔 위치 + display)을 거꾸로 되돌리고 화면 가운데 자리로 보내는 transformation 을 씌움"""
+    import numpy as np
+    def rx(a): a = np.radians(a); return np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+    def ry(a): a = np.radians(a); return np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    left = hand == "firstperson_lefthand"
+    d = DISPLAY[hand]
+    (ax, ay, _), (tx, ty, tz), k = d["rotation"], d["translation"], d["scale"][0]
+    if left: ay, tx = -ay, -tx                                  # 왼손은 마크가 좌우를 뒤집음
+    arm = np.array([-0.56 if left else 0.56, -0.52, -0.72])     # 마크의 1인칭 팔 위치
+    R, t = rx(ax) @ ry(ay), np.array([tx, ty, tz]) / 16
+    half = np.array([.5, .5, .5])
+    # 원하는 것: T(목표 - 팔) R(기울기) S(크기) = T(t) R S(k) · T(-half) · L · T(half)
+    L = R.T @ rx(ZOOM_TILT)
+    sc = ZOOM_SCALE / k
+    tr = R.T @ (np.array(ZOOM_AT) - arm - t) / k + half - sc * (L @ half)
+    w = np.sqrt(max(0, 1 + np.trace(L))) / 2
+    q = [(L[2, 1] - L[1, 2]) / (4 * w), (L[0, 2] - L[2, 0]) / (4 * w), (L[1, 0] - L[0, 1]) / (4 * w), w]
+    return {"type": "minecraft:composite", "models": [m], "transformation": {
+        "translation": [round(float(v), 4) for v in tr], "left_rotation": [round(float(v), 5) for v in q],
+        "scale": [round(sc, 4)] * 3, "right_rotation": [0, 0, 0, 1]}}
+
+
+def zoomable(m):
+    return {"model": {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": 0,
+                      "on_true": {"type": "minecraft:select", "property": "minecraft:display_context",
+                                  "cases": [{"when": h, "model": zoomed(m, h)} for h in ("firstperson_righthand", "firstperson_lefthand")],
+                                  "fallback": {"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}},
+                      "on_false": m},
+            "hand_animation_on_swap": False}   # 말이 움직여 아이템이 바뀌어도 손에 넣었다 빼는 동작을 안 함
 
 
 parts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}]
 parts += [sel(k, "p%d" % k) for k in range(8)] + [sel(8, "turn")]
-json.dump({"model": hand_hide({"type": "minecraft:composite", "models": parts})}, open(os.path.join(ITM, "mini_board.json"), "w"))
+json.dump(zoomable({"type": "minecraft:composite", "models": parts}), open(os.path.join(ITM, "mini_board.json"), "w"), separators=(",", ":"))
 print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
 
 
@@ -177,5 +202,5 @@ for t, (cx, cz) in enumerate(tiles):
         rcases.append({"when": "t%d" % t if j is None else "t%d_%d" % (t, j), "model": {"type": "minecraft:model", "model": "jurumarble:item/" + name}})
 hparts += [head_sel(k) for k in range(8)] + [{"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 8,
                                              "cases": rcases, "fallback": {"type": "minecraft:empty"}}]
-json.dump({"model": hand_hide({"type": "minecraft:composite", "models": hparts})}, open(os.path.join(ITM, "mini_board_heads.json"), "w"))
+json.dump(zoomable({"type": "minecraft:composite", "models": hparts}), open(os.path.join(ITM, "mini_board_heads.json"), "w"), separators=(",", ":"))
 print("mini_board_heads ok")

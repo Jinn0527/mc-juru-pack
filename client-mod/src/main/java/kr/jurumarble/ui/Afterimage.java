@@ -32,7 +32,7 @@ public final class Afterimage {
 	/** 지금 그리는 잔상 색 (0 이면 잔상 아님). 믹스인이 읽음 */
 	public static int tint;
 
-	private record Ghost(LivingEntityRenderState state, double x, double y, double z, int born) {}
+	private record Ghost(LivingEntityRenderState state, double x, double y, double z, int born, boolean mine) {}
 
 	private static final Set<UUID> WHO = new HashSet<>();
 	private static final Map<UUID, Vec3> LAST = new HashMap<>();
@@ -66,7 +66,7 @@ public final class Afterimage {
 			if (last.distanceToSqr(now) < MOVE * MOVE) continue;
 			if (GHOSTS.size() >= MAX) continue;
 			EntityRenderState st = mc.getEntityRenderDispatcher().extractEntity(p, 1f);
-			if (st instanceof LivingEntityRenderState ls) GHOSTS.add(new Ghost(strip(ls), now.x, now.y, now.z, tick));
+			if (st instanceof LivingEntityRenderState ls) GHOSTS.add(new Ghost(strip(ls), now.x, now.y, now.z, tick, p == mc.player));
 		}
 	}
 
@@ -107,9 +107,12 @@ public final class Afterimage {
 		var cam = ctx.levelState().cameraRenderState;
 		Vec3 c = cam.pos;
 		var d = Minecraft.getInstance().getEntityRenderDispatcher();
+		boolean first = Minecraft.getInstance().options.getCameraType().isFirstPerson();
 		float pt = ctx.levelState().worldPartialTicks;
 		try {
 			for (Ghost g : GHOSTS) {
+				if (g.mine && first) continue;                            // 1인칭에서 내 잔상은 화면을 가리니 안 그림
+				if (c.distanceToSqr(g.x, g.y + 1, g.z) < 1.5 * 1.5 && first) continue;   // 남의 잔상도 눈앞이면 안 그림
 				float age = tick - g.born + pt - 1;          // 방금 찍은 건 몸과 겹치니 1틱 뒤부터 보임
 				if (age < 0) continue;
 				float f = Math.min(1, age / (LIFE - 1));

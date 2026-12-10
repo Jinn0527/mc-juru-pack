@@ -1,0 +1,131 @@
+package kr.jurumarble.ui;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 몸에 붙는 오라 (날개 / 머리 위 별 / 거품). 플레이어 모델의 층으로 그려서 몸과 한 치도 안 떨어짐
+ * (예전엔 서버가 디스플레이 엔티티를 매 틱 순간이동시켜서 핑만큼 늦게 따라왔음).
+ * 서버 메시지: {"op":"fx","players":{"uuid":"cos_wing_angel" | "drunk_star" | "drunk_bubble", ...}} (목록 전체를 다시 보냄)
+ */
+final class BodyFx {
+	private static final int BRIGHT = 0xF000F0;
+	private static final Map<UUID, String> WHO = new HashMap<>();
+	private static final Map<String, ItemStack> ITEMS = new HashMap<>();
+
+	static void init() {
+		LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, ctx) -> {
+			if (renderer instanceof AvatarRenderer<?> r) helper.register(new Layer(r));
+		});
+	}
+
+	static void set(JsonObject players) {
+		WHO.clear();
+		for (Map.Entry<String, JsonElement> e : players.entrySet()) {
+			try { WHO.put(UUID.fromString(e.getKey()), e.getValue().getAsString()); } catch (Exception ignored) { }
+		}
+	}
+
+	private static final class Layer extends RenderLayer<AvatarRenderState, PlayerModel> {
+		Layer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) { super(parent); }
+
+		@Override
+		public void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, float yRot, float xRot) {
+			Minecraft mc = Minecraft.getInstance();
+			if (WHO.isEmpty() || Afterimage.tint != 0 || st.isInvisible || st.isSpectator || mc.level == null) return;
+			if (!(mc.level.getEntity(st.id) instanceof Player p)) return;
+			String fx = WHO.get(p.getUUID());
+			if (fx == null) return;
+			ItemStack stack = ITEMS.computeIfAbsent(fx, k -> {
+				ItemStack s = new ItemStack(Items.PAPER);
+				s.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("jurumarble", k));
+				return s;
+			});
+			ItemStackRenderState item = new ItemStackRenderState();
+			mc.getItemModelResolver().updateForTopItem(item, stack, ItemDisplayContext.NONE, mc.level, null, 0);
+			float t = st.ageInTicks;
+			pose.pushPose();
+			getParentModel().root().translateAndRotate(pose);
+			if (fx.startsWith("cos_wing_")) wings(pose, out, light, st, item, t);
+			else {
+				var h = getParentModel().head;
+				pose.translate(h.x / 16f, h.y / 16f, h.z / 16f);   // 목 위치만 따라감 (고개 방향은 안 따라감)
+				pose.rotate(Axis.XP.rotationDegrees(180));          // 모델 좌표(아래가 +y) → 위가 +y, 앞이 +z
+				if (fx.equals("drunk_star")) stars(pose, out, item, t); else bubbles(pose, out, item, t, p.getId());
+			}
+			pose.popPose();
+		}
+
+		/** 등(몸통)에 붙어 몸이 숙이면 같이 숙임. 한 짝 모델을 좌우로 뒤집어 두 번 */
+		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, ItemStackRenderState item, float t) {
+			getParentModel().body.translateAndRotate(pose);
+			pose.rotate(Axis.XP.rotationDegrees(180));
+			pose.translate(0, -0.2f, -0.3f);   // 어깨뼈 바로 뒤
+			pose.scale(1.0667f, 1.0667f, 1.0667f);   // 플레이어 모델이 0.9375 배라 되돌림
+			float open = 0.5f + 0.22f * (float) Math.sin(t * 0.18f);
+			for (int s = 1; s >= -1; s -= 2) {
+				pose.pushPose();
+				pose.rotate(Axis.YP.rotation(s * open));
+				pose.scale(s, 1, 1);
+				pose.rotate(Axis.YP.rotationDegrees(180));
+				item.submit(pose, out, light, OverlayTexture.NO_OVERLAY, st.outlineColor);
+				pose.popPose();
+			}
+		}
+
+		private static void stars(PoseStack pose, SubmitNodeCollector out, ItemStackRenderState item, float t) {
+			for (int i = 0; i < 3; i++) {
+				double a = t * 0.15 + i * Math.PI * 2 / 3;
+				pose.pushPose();
+				pose.translate((float) Math.cos(a) * 0.55f, 0.85f + (float) Math.sin(t * 0.3 + i * 2) * 0.06f, (float) Math.sin(a) * 0.55f);
+				pose.rotate(Axis.YP.rotation((float) (-a + t * 0.25)));
+				pose.scale(0.42f, 0.42f, 0.42f);
+				item.submit(pose, out, BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+				pose.popPose();
+			}
+		}
+
+		/** 머리 둘레에서 퐁퐁 올라오는 거품 (자리는 번호와 몇 번째 거품인지로 정함) */
+		private static void bubbles(PoseStack pose, SubmitNodeCollector out, ItemStackRenderState item, float t, int seed) {
+			for (int i = 0; i < 5; i++) {
+				float life = t / 34f + i / 5f;
+				int n = (int) Math.floor(life);
+				float u = life - n;
+				java.util.Random r = new java.util.Random(seed * 31L + n * 97L + i);
+				r.nextInt();
+				float x = r.nextFloat() * 0.8f - 0.4f, z = r.nextFloat() * 0.8f - 0.4f, size = (0.18f + r.nextFloat() * 0.14f) * (1 + 0.4f * u);
+				if (u > 0.9f) size *= (1 - u) * 10;   // 끝에서 톡 작아짐
+				pose.pushPose();
+				pose.translate(x, 0.45f + u * 1.2f, z);
+				pose.rotate(Axis.YP.rotation(t * 0.05f + i));
+				pose.scale(size, size, size);
+				item.submit(pose, out, BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+				pose.popPose();
+			}
+		}
+	}
+
+	private BodyFx() { }
+}
