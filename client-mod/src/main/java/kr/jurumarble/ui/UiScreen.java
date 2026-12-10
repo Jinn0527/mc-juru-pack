@@ -3,6 +3,7 @@ package kr.jurumarble.ui;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -379,7 +380,11 @@ public class UiScreen extends Screen {
 			JuruUi.send(o);
 			return true;
 		}
-		if (inEdit(cx, cy) && (ev.button() == 0 || ev.button() == 1)) { grab = ev.button(); return true; }
+		int b = ev.button();   // 26.3 은 왼쪽 1, 가운데 2, 오른쪽 3
+		if (inEdit(cx, cy) && (b == InputConstants.MOUSE_BUTTON_LEFT || b == InputConstants.MOUSE_BUTTON_RIGHT)) {
+			grab = b == InputConstants.MOUSE_BUTTON_LEFT ? 0 : 1;
+			return true;
+		}
 		return super.mouseClicked(ev, dbl);
 	}
 
