@@ -32,6 +32,8 @@ tex("catnose", "FF8AA8", ["FFB0C4"], p=0.15, seed=56)
 tex("heart1", "E0183C", ["FF4A64"], p=0.12, seed=57)
 tex("heart2", "FF82AA", ["FFA8C4"], p=0.12, seed=58)
 tex("bstring", "F2F2F2", [], seed=59)
+tex("bearfur", "8A5A34", ["7A4C2A", "9A6A40"], p=0.3, seed=60)
+tex("bearin", "D8B080", ["E4C090"], p=0.15, seed=61)
 # gold 는 1차(make_cos.py) 것을 같이 씀
 
 HEAD_DISPLAY = {
@@ -80,3 +82,4 @@ write("cos_mask", bl("mask"), FACE_DISPLAY)
 write("cos_whiskers", bl("whiskers"), FACE_DISPLAY)
 write("cos_hearts", bl("hearts"), HEAD_DISPLAY)
 write("cos_heart_balloon", bl("balloon"), HAND_DISPLAY)
+write("cos_bear_ears", bl("bearears"), HEAD_DISPLAY)

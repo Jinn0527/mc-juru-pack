@@ -83,6 +83,13 @@
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_flower_crown"
       }
+     },
+     {
+      "when": "cos_bear_ears",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_bear_ears"
+      }
      }
     ],
     "fallback": {

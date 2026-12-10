@@ -112,11 +112,22 @@ def build_balloon():
     return {"heart1": ["h_"], "bstring": ["s_"]}, ["heart1", "bstring"]
 
 
+# ------------------------------------------------ 곰 귀 (곰돌이 옷 세트)
+def build_bearears():
+    reset()
+    fur, inner = M("bearfur", (.54, .35, .2, 1), .9), M("bearin", (.85, .69, .5, 1), .8)
+    for x in (3.6, 12.4):
+        sphere("f_%d" % x, 2.5, (x, 8.0, 15.6), fur, scale=(1, 0.55, 1))
+        sphere("i_%d" % x, 1.4, (x, 7.0, 15.5), inner, scale=(1, 0.3, 1))
+    return {"bearin": ["i_"], "bearfur": ["f_"]}, ["bearin", "bearfur"]
+
+
 JOBS = [
     ("heartglasses", build_heartglasses, 0.25, (0.25, -0.25, 4.75), (15.75, 9.25, 11.25), (8, 2, 8), 26, 10, 60),
     ("mask", build_mask, 0.3, (0.9, -0.3, 5.1), (16.5, 1.5, 15.3), (8, 1, 9), 26, 10, 70),
     ("whiskers", build_whiskers, 0.25, (0.0, -0.5, 3.0), (16.0, 1.0, 8.0), (8, 1, 6), 22, 5, 70),
     ("hearts", build_hearts, 0.35, (-2.1, -1.4, 13.0), (18.2, 16.4, 23.1), (8, 7, 18), 40, 20, 35),
+    ("bearears", build_bearears, 0.3, (0.8, 6.2, 12.8), (15.2, 9.6, 18.4), (8, 8, 15.5), 30, 15, 60),
     ("balloon", build_balloon, 0.4, (3.2, 6.0, 0.0), (12.8, 10.0, 21.2), (8, 8, 11), 40, 10, 50),
 ]
 for job in JOBS:

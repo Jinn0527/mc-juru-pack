@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "jurumarble:idol_stage"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "jurumarble:idol_stage"
+   }
+  ]
+ }
+}

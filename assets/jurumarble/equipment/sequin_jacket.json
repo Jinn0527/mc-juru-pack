@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "jurumarble:sequin_jacket"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "jurumarble:sequin_jacket"
+   }
+  ]
+ }
+}
