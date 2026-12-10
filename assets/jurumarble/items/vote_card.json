@@ -1,0 +1,230 @@
+{
+ "model": {
+  "type": "minecraft:select",
+  "property": "minecraft:custom_model_data",
+  "index": 0,
+  "cases": [
+   {
+    "when": "ANVIL_RAIN",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_anvil_rain",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "ARCHERY",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_archery",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "BOMB",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_bomb",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "CHICKENGAME",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_chickengame",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "CHOSUNG",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_chosung",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "COLOR_RUN",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_color_run",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "HIDE_SEEK",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_hide_seek",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "HOLE_WALL",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_hole_wall",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "LIAR",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_liar",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "MAFIA",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_mafia",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "MICRO",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_micro",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "MUGUNGHWA",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_mugunghwa",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "SPLEEF",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_spleef",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "TNT_RUN",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_tnt_run",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "TWENTY_Q",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_twenty_q",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   }
+  ],
+  "fallback": {
+   "type": "minecraft:model",
+   "model": "jurumarble:item/vote/card__unknown",
+   "tints": [
+    {
+     "type": "minecraft:custom_model_data",
+     "index": 0,
+     "default": 7349440
+    }
+   ]
+  }
+ }
+}
