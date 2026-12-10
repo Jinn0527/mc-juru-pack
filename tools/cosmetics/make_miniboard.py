@@ -107,15 +107,25 @@ def sel(idx, name):
             "fallback": {"type": "minecraft:empty"}}
 
 
+HAND = ["firstperson_righthand", "firstperson_lefthand", "thirdperson_righthand", "thirdperson_lefthand"]
+
+
+def hand_hide(m):
+    """서버가 flags[0] 을 켜면 (크게 보는 중) 손에 든 보드판은 안 그림. 인벤토리 칸 등은 그대로"""
+    return {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": 0,
+            "on_true": {"type": "minecraft:select", "property": "minecraft:display_context",
+                        "cases": [{"when": HAND, "model": {"type": "minecraft:empty"}}], "fallback": m},
+            "on_false": m}
+
+
 parts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}]
 parts += [sel(k, "p%d" % k) for k in range(8)] + [sel(8, "turn")]
-json.dump({"model": {"type": "minecraft:composite", "models": parts}}, open(os.path.join(ITM, "mini_board.json"), "w"))
+json.dump({"model": hand_hide({"type": "minecraft:composite", "models": parts})}, open(os.path.join(ITM, "mini_board.json"), "w"))
 print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
 
 
 # 머리 판: 칸마다 머리. 아이템 속 바닐라 머리는 원점 가운데에 그려짐 (테스트 서버에서 확인) → 칸 가운데로 옮기고 크기 HS 로 줄여 판 위에 세움
 HS = 0.2
-HK = 0.25  # 머리 두께 비율: 판에 납작하게 붙인 말 (1 이면 정육면체라 떠 보임)
 
 
 def head_sel(k):
@@ -126,14 +136,15 @@ def head_sel(k):
         cases.append({"when": "t%d" % t, "model": {
             "type": "minecraft:special", "base": "jurumarble:item/mini_board/base",
             "model": {"type": "jurumarble:board_head", "slot": k},
-            # x 축으로 90° 눕혀 얼굴이 하늘을 봄 (정수리는 남쪽 = 든 사람 쪽 → 위에서 보면 얼굴이 바로 보임). 눕히면 머리가 북쪽으로 반 칸 밀려서 되돌림
-            "transformation": {"translation": [round(x, 4), round(TOP / 16 + 0.25 * HS * HK + 0.002, 4), round(z + 0.25 * HS, 4)],
-                               "left_rotation": [0.70711, 0, 0, 0.70711], "scale": [HS, HS, round(HS * HK, 4)], "right_rotation": [0, 0, 0, 1]}}})
+            # x 축으로 90° 눕혀 얼굴이 하늘을 봄 (정수리는 남쪽 = 든 사람 쪽 → 위에서 보면 얼굴이 바로 보임). 눕히면 머리가 북쪽으로 반 칸 밀려서 되돌림.
+            # 높이: 머리를 판 속으로 내려 얼굴만 판 위로 0.4px 나오게 (그대로 올려두면 비스듬히 볼 때 떠 보임). 밑면은 판 바닥과 맞음
+            "transformation": {"translation": [round(x, 4), round(TOP / 16 - 0.12 * HS, 4), round(z + 0.25 * HS, 4)],
+                               "left_rotation": [0.70711, 0, 0, 0.70711], "scale": [HS, HS, HS], "right_rotation": [0, 0, 0, 1]}}})
     return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": k, "cases": cases,
             "fallback": {"type": "minecraft:empty"}}
 
 
 hparts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}]
 hparts += [head_sel(k) for k in range(8)] + [sel(8, "turn")]
-json.dump({"model": {"type": "minecraft:composite", "models": hparts}}, open(os.path.join(ITM, "mini_board_heads.json"), "w"))
+json.dump({"model": hand_hide({"type": "minecraft:composite", "models": hparts})}, open(os.path.join(ITM, "mini_board_heads.json"), "w"))
 print("mini_board_heads ok")
