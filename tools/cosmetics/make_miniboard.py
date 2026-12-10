@@ -1,6 +1,7 @@
 """3D 미니 보드판 아이템 (jurumarble:mini_board). python make_miniboard.py <assets/jurumarble> <블렌더 출력폴더>
 판 윗면 = tools/miniboard/board_top_src.png (보드판을 위에서 찍은 스크린샷, 위 = 북쪽). 판이 바뀌면 이 그림만 바꿔서 다시 돌리면 됨.
-custom_model_data strings: [0~7] = k번째 말(턴 순서) 이 서 있는 칸 "t<번호>" (없으면 ""), [8] = 현재 턴 칸 "t<번호>",
+custom_model_data strings: [0~7] = k번째 말(턴 순서) 이 서 있는 칸 "t<번호>" (없으면 ""), [8] = 현재 턴인 사람의 칸 (그 사람 칸 문자열과 같음),
+칸 문자열: 혼자면 "t<번호>", 여럿이면 "t<번호>_<자리>",
 [9~16] = k번째 사람 UUID (머리 판용).
 - mini_board       : 색깔 말 (모드 없거나 옛 모드)
 - mini_board_heads : 말 대신 플레이어 머리 (UI 모드 1.0.9 의 jurumarble:board_head 특수 모델) → 옛 모드는 이 정의를 못 읽으니 서버가 1.0.9 이상에게만 줌
@@ -128,6 +129,7 @@ print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
 
 # 머리 판: 칸마다 머리. 아이템 속 바닐라 머리는 원점 가운데에 그려짐 (테스트 서버에서 확인) → 칸 가운데로 옮기고 크기 HS 로 줄여 판 위에 세움
 HS = 0.22
+RISE = 0.25 * HS   # 얼굴이 판 위로 올라온 높이 (블록). 머리 높이(0.5*HS)의 절반 → 입체감 + 밑면은 판 속이라 떠 보이지 않음
 
 
 def head_sel(k):
@@ -141,14 +143,39 @@ def head_sel(k):
             "type": "minecraft:special", "base": "jurumarble:item/mini_board/base",
             "model": {"type": "jurumarble:board_head", "slot": k},
             # x 축으로 90° 눕혀 얼굴이 하늘을 봄 (정수리는 남쪽 = 든 사람 쪽 → 위에서 보면 얼굴이 바로 보임). 눕히면 머리가 북쪽으로 반 칸 밀려서 되돌림.
-            # 높이: 머리를 판 속으로 내려 얼굴만 판 위로 0.4px 나오게 (그대로 올려두면 비스듬히 볼 때 떠 보임). 밑면은 판 바닥과 맞음
-            "transformation": {"translation": [round(x, 4), round(TOP / 16 - 0.12 * HS, 4), round(z + 0.25 * HS, 4)],
+            # 높이: 머리 아래 절반은 판 속에 묻고 위 절반만 솟게 (RISE)
+            "transformation": {"translation": [round(x, 4), round(TOP / 16 + RISE - 0.25 * HS, 4), round(z + 0.25 * HS, 4)],
                                "left_rotation": [0.70711, 0, 0, 0.70711], "scale": [HS, HS, HS], "right_rotation": [0, 0, 0, 1]}}})
     return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": k, "cases": cases,
             "fallback": {"type": "minecraft:empty"}}
 
 
 hparts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}]
-hparts += [head_sel(k) for k in range(8)] + [sel(8, "turn")]
+# 지금 차례인 사람 머리 둘레에 빨간 테두리 (깜빡이는 애니메이션 텍스처 + 스스로 빛남). 화살표 대신
+im = Image.new("RGBA", (4, 8))
+for y in range(8): 
+    for x in range(4): im.putpixel((x, y), (255, 40, 40, 255) if y < 4 else (120, 10, 10, 90))
+im.save(os.path.join(TEX, "turn_glow.png"))
+json.dump({"animation": {"frametime": 7, "interpolate": True}}, open(os.path.join(TEX, "turn_glow.png.mcmeta"), "w"))
+HALF = 0.25 * HS * 16   # 머리 반 폭 (px)
+
+
+def ring(px, pz):
+    a, b, y0, y1 = HALF + 0.1, HALF + 0.32, TOP, TOP + RISE * 16 + 0.35
+    face = {f: {"uv": [0, 0, 4, 4], "texture": "#turn_glow"} for f in ("north", "south", "east", "west", "up", "down")}
+    boxes = [(-b, -b, b, -a), (-b, a, b, b), (-b, -a, -a, a), (a, -a, b, a)]
+    return [{"from": [round(px + x0, 3), y0, round(pz + z0, 3)], "to": [round(px + x1, 3), round(y1, 3), round(pz + z1, 3)],
+             "light_emission": 15, "faces": face} for x0, z0, x1, z1 in boxes]
+
+
+rcases = []
+for t, (cx, cz) in enumerate(tiles):
+    for j in [None] + list(range(8)):
+        ox, oz = (0, 0) if j is None else SLOT[j]
+        name = "mini_board/ring_t%d" % t + ("" if j is None else "_%d" % j)
+        model(name, ring(cx + ox, cz + oz), {"display": DISPLAY})
+        rcases.append({"when": "t%d" % t if j is None else "t%d_%d" % (t, j), "model": {"type": "minecraft:model", "model": "jurumarble:item/" + name}})
+hparts += [head_sel(k) for k in range(8)] + [{"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 8,
+                                             "cases": rcases, "fallback": {"type": "minecraft:empty"}}]
 json.dump({"model": hand_hide({"type": "minecraft:composite", "models": hparts})}, open(os.path.join(ITM, "mini_board_heads.json"), "w"))
 print("mini_board_heads ok")
