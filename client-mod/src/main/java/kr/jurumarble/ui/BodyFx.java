@@ -86,7 +86,7 @@ final class BodyFx {
 		}
 
 		/** 등(몸통)에 붙어 몸이 숙이면 같이 숙임. 한 짝 모델을 좌우로 뒤집어 두 번.
-		 *  매끈한 메시(WingMesh)가 있으면 그걸, 없으면 리소스팩의 상자 모델을 그림 */
+		 *  촘촘한 복셀(WingMesh)가 있으면 그걸, 없으면 리소스팩의 상자 모델을 그림 */
 		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, String fx, ItemStackRenderState item, float t, float[] tw) {
 			getParentModel().body.translateAndRotate(pose);
 			if (tw != null) Tweak.move(pose, tw);

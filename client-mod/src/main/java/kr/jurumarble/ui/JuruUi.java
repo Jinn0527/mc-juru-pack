@@ -47,7 +47,7 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
-				o.addProperty("ver", "1.0.13");
+				o.addProperty("ver", "1.0.14");
 				sender.sendPacket(new Msg(o.toString()));
 			}
 		});
