@@ -23,3 +23,26 @@ assets/jurumarble/textures/item/dice.png   텍스처
 - 소스는 `launcher/src/Launcher.cs`, 빌드는 `launcher/src/build.ps1` (→ `launcher/JuruLauncher.exe`).
 - 고치면 `Launcher.cs` 의 `VERSION` 과 `launcher/version.txt` 를 **같이** +1. push 하면 켜져 있는 런처에도 1~2분 안에 [업데이트] 버튼이 뜬다.
 - 공지는 `launcher/news.txt` (한 줄 = 공지 하나). 런처 빌드 없이 push 만 하면 바뀐다.
+- [업데이트]를 해도 **고른 셰이더는 그대로 남는다** (v5, `SaveShader` / `RestoreShader`).
+
+## UI 모드 (client-mod/)
+
+Fabric 모드 `jurumarble-ui` (지금 **1.0.17**, 모드팩 **1.8.18**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준.
+
+새 버전 내는 순서:
+1. `client-mod/gradle.properties` 의 `version` 과 `JuruUi.java` 의 `"ver"` 를 같이 올린다.
+2. `JAVA_HOME=<JDK25> ./gradlew clean build`
+3. 새 jar 를 `modpack/overrides/mods/` 에 **먼저 복사**한 다음 옛 jar 를 `git rm` 한다.
+4. `modpack/modrinth.index.json` 의 `versionId` 를 올리고 push.
+
+자세한 설명은 `mc-server` 저장소의 `docs/cosmetic-ui.md`, `docs/game-guide.md`.
+
+## 셰이더
+
+`modpack/overrides/shaderpacks/photon_v1.4_juru.zip` = Photon 1.4 를 `tools/photon_patch.py` 로 고친 것.
+어떤 그래픽카드에서 깨진 값이 이전 화면에 남아 점점 어두워지는 문제를 막으려고 만들었다 (아직 친구 확인 전).
+
+## 다시 만드는 도구 (tools/)
+
+- `cosmetics/` 치장 모델·아이콘·복셀 날개(`voxel_wings.py`)·복셀 튜브(`voxel_rings.py`)
+- `miniboard/` 미니 보드판 그림 · `vote/` 투표 카드 · `ui/` 상점 창 그림과 글꼴
