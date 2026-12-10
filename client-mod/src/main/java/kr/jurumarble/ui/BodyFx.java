@@ -48,6 +48,13 @@ final class BodyFx {
 		}
 	}
 
+	/** 날개를 단 사람 → 날개 이름 (WingTrail 이 씀) */
+	static Map<UUID, String> wings() {
+		Map<UUID, String> m = new HashMap<>();
+		WHO.forEach((id, fx) -> { if (fx.startsWith("cos_wing_")) m.put(id, fx); });
+		return m;
+	}
+
 	private static final class Layer extends RenderLayer<AvatarRenderState, PlayerModel> {
 		Layer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) { super(parent); }
 

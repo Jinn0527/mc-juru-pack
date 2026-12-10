@@ -51,7 +51,7 @@ class Launcher : Form
     }
 
     // ---- 런처 자동 업데이트: 공개 저장소 latest 릴리스의 version.txt 가 더 크면 exe 를 바꿔치고 재실행 ----
-    const int VERSION = 4; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
+    const int VERSION = 5; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
     const string REL = "https://github.com/Jinn0527/mc-juru-pack/releases/download/latest/";
 
     static byte[] Get(string url, int timeoutMs)
@@ -603,7 +603,7 @@ class Launcher : Form
         if (upd && !updShown && !waitPack) SetStatus("새 업데이트가 있어요! [업데이트]를 눌러주세요");
         updShown = upd;
         reinstall.Visible = pack > 0;
-        if (waitPack && pack == 2) { waitPack = false; CarryOptions(); SetStatus("모드팩 설치 완료! [플레이]를 누르면 바로 접속해요"); }
+        if (waitPack && pack == 2) { waitPack = false; CarryOptions(); RestoreShader(false); SetStatus("모드팩 설치 완료! [플레이]를 누르면 바로 접속해요"); }
     }
 
     /// 새로 가져온 인스턴스에 이전 인스턴스의 options.txt(키 설정·음량 등)를 이어받기
@@ -623,6 +623,57 @@ class Launcher : Form
             var merged = File.ReadAllLines(Path.Combine(src, "minecraft", "options.txt"))
                 .Where(l => neu.Count == 0 || !keys.Any(k => l.StartsWith(k))).Concat(neu).ToArray();
             File.WriteAllLines(dst, merged);
+        }
+        catch { }
+    }
+
+    // ----- 업데이트하면 모드팩에 든 iris.properties 가 고른 셰이더를 덮어써서, 누르기 직전 것을 보관해 뒀다가 되돌린다 -----
+    static readonly string KEEP_DIR = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JuruMarble", "keep-shader");
+
+    static void SaveShader()
+    {
+        try
+        {
+            var inst = FindInstance(false);
+            if (inst == null) return;
+            var mc = McDir(inst);
+            var iris = Path.Combine(mc, "config", "iris.properties");
+            if (!File.Exists(iris)) return;
+            Directory.CreateDirectory(KEEP_DIR);
+            foreach (var f in Directory.GetFiles(KEEP_DIR)) File.Delete(f);
+            var sp = Path.Combine(mc, "shaderpacks");
+            if (Directory.Exists(sp))
+                foreach (var f in Directory.GetFiles(sp, "*.txt")) File.Copy(f, Path.Combine(KEEP_DIR, Path.GetFileName(f)), true);   // 셰이더별 세부 설정
+            File.Copy(iris, Path.Combine(KEEP_DIR, "iris.properties"), true);
+        }
+        catch { }
+    }
+
+    /// 보관해 둔 셰이더 설정을 되돌림. done = 되돌린 뒤 보관한 것을 지움 (게임을 켤 때)
+    static void RestoreShader(bool done)
+    {
+        try
+        {
+            var keep = Path.Combine(KEEP_DIR, "iris.properties");
+            var inst = FindInstance(false);
+            if (inst == null || !File.Exists(keep)) return;
+            var mc = McDir(inst);
+            var sp = Path.Combine(mc, "shaderpacks");
+            var m = Regex.Match(File.ReadAllText(keep), @"^shaderPack=(.*?)\s*$", RegexOptions.Multiline);
+            var name = m.Success ? m.Groups[1].Value.Replace("\\", "") : "";
+            // 쓰던 셰이더가 새 모드팩에서 빠졌으면 그냥 새 기본값으로
+            if (name == "" || File.Exists(Path.Combine(sp, name)) || Directory.Exists(Path.Combine(sp, name)))
+            {
+                Directory.CreateDirectory(Path.Combine(mc, "config"));
+                File.Copy(keep, Path.Combine(mc, "config", "iris.properties"), true);
+            }
+            if (Directory.Exists(sp))
+                foreach (var f in Directory.GetFiles(KEEP_DIR, "*.txt"))
+                {
+                    var dst = Path.Combine(sp, Path.GetFileName(f));
+                    if (!File.Exists(dst)) File.Copy(f, dst);
+                }
+            if (done) foreach (var f in Directory.GetFiles(KEEP_DIR)) File.Delete(f);
         }
         catch { }
     }
@@ -702,6 +753,7 @@ class Launcher : Form
             EnsurePacks(inst, true);
         }
         catch { }
+        RestoreShader(true);
         Process.Start(PrismExe, "-l \"" + inst + "\" -s " + SERVER);
         if (HasAccount()) launchedAt = DateTime.Now;   // 처음 로그인할 땐 다시 눌러야 하니 안 잠금
         RefreshState();
@@ -758,6 +810,7 @@ class Launcher : Form
         {
             var file = Path.Combine(Path.GetTempPath(), "주루마블.mrpack");
             File.WriteAllBytes(file, latestPack ?? EmbeddedPack());
+            SaveShader();
             Process.Start(PrismExe, "-I \"" + file + "\"");
             waitPack = true;
             SetStatus(HasAccount() ? "Prism 창에서 [확인] (업데이트면 [기존 인스턴스 업데이트])를 눌러주세요"

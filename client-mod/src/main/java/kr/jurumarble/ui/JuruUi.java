@@ -38,6 +38,7 @@ public class JuruUi implements ClientModInitializer {
 		Afterimage.init();
 		BoardHead.register();
 		BodyFx.init();
+		WingTrail.init();
 		BoardHud.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
@@ -47,7 +48,7 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
-				o.addProperty("ver", "1.0.14");
+				o.addProperty("ver", "1.0.15");
 				sender.sendPacket(new Msg(o.toString()));
 			}
 		});
