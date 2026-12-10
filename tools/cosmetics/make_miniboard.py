@@ -115,6 +115,7 @@ print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
 
 # 머리 판: 칸마다 머리. 아이템 속 바닐라 머리는 원점 가운데에 그려짐 (테스트 서버에서 확인) → 칸 가운데로 옮기고 크기 HS 로 줄여 판 위에 세움
 HS = 0.2
+HK = 0.25  # 머리 두께 비율: 판에 납작하게 붙인 말 (1 이면 정육면체라 떠 보임)
 
 
 def head_sel(k):
@@ -126,8 +127,8 @@ def head_sel(k):
             "type": "minecraft:special", "base": "jurumarble:item/mini_board/base",
             "model": {"type": "jurumarble:board_head", "slot": k},
             # x 축으로 90° 눕혀 얼굴이 하늘을 봄 (정수리는 남쪽 = 든 사람 쪽 → 위에서 보면 얼굴이 바로 보임). 눕히면 머리가 북쪽으로 반 칸 밀려서 되돌림
-            "transformation": {"translation": [round(x, 4), round(TOP / 16 + 0.25 * HS, 4), round(z + 0.25 * HS, 4)],
-                               "left_rotation": [0.70711, 0, 0, 0.70711], "scale": [HS, HS, HS], "right_rotation": [0, 0, 0, 1]}}})
+            "transformation": {"translation": [round(x, 4), round(TOP / 16 + 0.25 * HS * HK + 0.002, 4), round(z + 0.25 * HS, 4)],
+                               "left_rotation": [0.70711, 0, 0, 0.70711], "scale": [HS, HS, round(HS * HK, 4)], "right_rotation": [0, 0, 0, 1]}}})
     return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": k, "cases": cases,
             "fallback": {"type": "minecraft:empty"}}
 
