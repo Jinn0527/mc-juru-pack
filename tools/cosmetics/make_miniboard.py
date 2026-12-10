@@ -1,0 +1,111 @@
+"""3D 미니 보드판 아이템 (jurumarble:mini_board). python make_miniboard.py <assets/jurumarble> <블렌더 출력폴더>
+판 윗면 = tools/miniboard/board_top_src.png (보드판을 위에서 찍은 스크린샷, 위 = 북쪽). 판이 바뀌면 이 그림만 바꿔서 다시 돌리면 됨.
+custom_model_data strings: [0~7] = k번째 말(턴 순서) 이 서 있는 칸 "t<번호>" (없으면 ""), [8] = 현재 턴 칸 "t<번호>".
+칸 위치는 플러그인 BoardData 와 같은 계산 (START 2056,-393 / 간격 9 / 한 변 8칸 / 서→북→동→남)."""
+import copy, json, os, random, sys
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+src = open(os.path.join(HERE, "make_cos3.py"), encoding="utf-8").read()
+ROOT, BL = sys.argv[1], sys.argv[2]
+exec(src[src.index("TEX = "):src.index('tex("lens2"')])   # 폴더 + hx/tex 도우미
+exec(src[src.index("def bl(n):"):src.index("def write(")])
+MB = os.path.join(MOD, "mini_board"); os.makedirs(MB, exist_ok=True)
+
+tex("mwood", "7A4A22", ["8C5A2C", "6A3E1A"], p=0.3, seed=101, grad=0.3)
+tex("mwood2", "52301A", ["603A20"], p=0.2, seed=102)
+tex("mdice", "F6F6F2", [], seed=103)
+tex("mpip", "D8182A", [], seed=104)
+COLORS = ["E83A3A", "3A7AF0", "3AC85A", "F5D03A", "A052E8", "30D0D8", "F5922A", "FF7AC0"]   # 빨 파 초 노 보 하늘 주황 분홍
+for k, c in enumerate(COLORS): tex("pawn%d" % k, c, [], seed=110 + k, grad=0.5)
+
+# 판 윗면 그림 (가장자리 조금 잘라 256x256)
+im = Image.open(os.path.join(HERE, "../miniboard/board_top_src.png")).convert("RGBA")
+w, h = im.size
+im = im.crop((6, 6, w - 6, h - 6)).resize((256, 256), Image.LANCZOS)
+im.save(os.path.join(TEX, "board_top.png"))
+
+# 칸 가운데 (모델 좌표 0~16)
+START_X, START_Z, STEP, PER = 2056, -393, 9, 8
+span = STEP * (PER - 1)
+MINX, MINZ, SIZE = START_X - span - 4, START_Z - span - 4, span + 8
+tiles, x, z = [], START_X, START_Z
+for dx, dz in ((-1, 0), (0, -1), (1, 0), (0, 1)):
+    for _ in range(PER - 1):
+        tiles.append(((x - MINX) / SIZE * 16, (z - MINZ) / SIZE * 16))
+        x += dx * STEP; z += dz * STEP
+TOP = 1.2
+SLOT = [(-.6, -.6), (0, -.6), (.6, -.6), (-.6, 0), (.6, 0), (-.6, .6), (0, .6), (.6, .6)]
+
+
+def moved(els, dx, dy, dz, tex_key=None):
+    out = []
+    for e in els:
+        e = copy.deepcopy(e)
+        e["from"] = [round(e["from"][0] + dx, 3), round(e["from"][1] + dy, 3), round(e["from"][2] + dz, 3)]
+        e["to"] = [round(e["to"][0] + dx, 3), round(e["to"][1] + dy, 3), round(e["to"][2] + dz, 3)]
+        if tex_key:
+            for f in e["faces"].values(): f["texture"] = "#" + tex_key
+        out.append(e)
+    return out
+
+
+def textures(els):
+    ks = []
+    for e in els:
+        for f in e["faces"].values():
+            k = f["texture"][1:]
+            if k not in ks: ks.append(k)
+    t = {k: "jurumarble:item/cos/" + k for k in ks}
+    t["particle"] = t[ks[0]]
+    return t
+
+
+def model(path, els, extra=None):
+    m = {"textures": textures(els), "elements": els}
+    if extra: m.update(extra)
+    json.dump(m, open(os.path.join(MOD, path + ".json"), "w"))
+
+
+# 받침 + 판 윗면 (그림) + 테두리/장식
+top = {"from": [0, 1.0, 0], "to": [16, TOP, 16], "faces": {
+    "up": {"uv": [0, 0, 16, 16], "texture": "#board_top"},
+    **{f: {"uv": [0, 0, 16, 1], "texture": "#mwood"} for f in ("north", "south", "east", "west")}}}
+DISPLAY = {   # 손 위치는 테스트 서버에서 여러 값 찍어 보고 고름 (왼손: x 가 + 면 화면 밖 왼쪽으로)
+    "gui": {"rotation": [40, 0, 0], "translation": [0, 0, 0], "scale": [0.52, 0.52, 0.52]},
+    "ground": {"translation": [0, 2, 0], "scale": [0.3, 0.3, 0.3]},
+    "fixed": {"rotation": [-90, 0, 0], "scale": [0.85, 0.85, 0.85]},
+    "firstperson_lefthand": {"rotation": [35, -12, 0], "translation": [-3, 7, 0], "scale": [0.42, 0.42, 0.42]},
+    "firstperson_righthand": {"rotation": [35, 12, 0], "translation": [-3, 7, 0], "scale": [0.42, 0.42, 0.42]},
+    "thirdperson_lefthand": {"rotation": [-90, 0, 0], "translation": [0, 4, -1], "scale": [0.45, 0.45, 0.45]},
+    "thirdperson_righthand": {"rotation": [-90, 0, 0], "translation": [0, 4, -1], "scale": [0.45, 0.45, 0.45]},
+}
+model("mini_board/base", [top] + bl("frame"), {"gui_light": "front", "display": DISPLAY})
+
+def scaled(els, k):
+    """(8, 0, 8) 기준으로 k 배 (손에 든 크기에서도 잘 보이게)"""
+    out = copy.deepcopy(els)
+    for e in out:
+        for key in ("from", "to"):
+            e[key] = [round(8 + (e[key][0] - 8) * k, 3), round(e[key][1] * k, 3), round(8 + (e[key][2] - 8) * k, 3)]
+    return out
+
+
+pawn, marker = scaled(bl("pawn"), 1.4), scaled(bl("marker"), 1.3)
+for t, (cx, cz) in enumerate(tiles):
+    for k, (ox, oz) in enumerate(SLOT):
+        model("mini_board/p%d_t%d" % (k, t), moved(pawn, cx + ox - 8, TOP, cz + oz - 8, "pawn%d" % k), {"display": DISPLAY})
+    model("mini_board/turn_t%d" % t, moved(marker, cx - 8, TOP + 2.3, cz - 8), {"display": DISPLAY})
+
+
+def sel(idx, name):
+    return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": idx,
+            "cases": [{"when": "t%d" % t, "model": {"type": "minecraft:model", "model": "jurumarble:item/mini_board/%s_t%d" % (name, t)}}
+                      for t in range(len(tiles))],
+            "fallback": {"type": "minecraft:empty"}}
+
+
+parts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}]
+parts += [sel(k, "p%d" % k) for k in range(8)] + [sel(8, "turn")]
+json.dump({"model": {"type": "minecraft:composite", "models": parts}}, open(os.path.join(ITM, "mini_board.json"), "w"))
+print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
