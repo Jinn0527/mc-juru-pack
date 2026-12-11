@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "jurumarble:pirate"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "jurumarble:pirate"
+   }
+  ]
+ }
+}

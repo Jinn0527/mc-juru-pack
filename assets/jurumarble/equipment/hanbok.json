@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "jurumarble:hanbok"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "jurumarble:hanbok"
+   }
+  ]
+ }
+}

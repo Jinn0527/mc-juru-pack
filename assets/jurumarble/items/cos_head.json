@@ -90,6 +90,55 @@
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_bear_ears"
       }
+     },
+     {
+      "when": "cos_chef_hat",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_chef_hat"
+      }
+     },
+     {
+      "when": "cos_bunny_ears",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_bunny_ears"
+      }
+     },
+     {
+      "when": "cos_antlers",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_antlers"
+      }
+     },
+     {
+      "when": "cos_cowboy_hat",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_cowboy_hat"
+      }
+     },
+     {
+      "when": "cos_wizard_hat",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_wizard_hat"
+      }
+     },
+     {
+      "when": "cos_headphones",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_headphones"
+      }
+     },
+     {
+      "when": "cos_chick",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_chick"
+      }
      }
     ],
     "fallback": {
@@ -149,6 +198,48 @@
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_whiskers"
       }
+     },
+     {
+      "when": "cos_round_glasses",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_round_glasses"
+      }
+     },
+     {
+      "when": "cos_eyepatch",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_eyepatch"
+      }
+     },
+     {
+      "when": "cos_santa_beard",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_santa_beard"
+      }
+     },
+     {
+      "when": "cos_glasses_3d",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_glasses_3d"
+      }
+     },
+     {
+      "when": "cos_monocle",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_monocle"
+      }
+     },
+     {
+      "when": "cos_tears",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_tears"
+      }
      }
     ],
     "fallback": {
@@ -186,6 +277,41 @@
       "model": {
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_hearts"
+      }
+     },
+     {
+      "when": "cos_notes",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_notes"
+      }
+     },
+     {
+      "when": "cos_question",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_question"
+      }
+     },
+     {
+      "when": "cos_sun",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_sun"
+      }
+     },
+     {
+      "when": "cos_zzz",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_zzz"
+      }
+     },
+     {
+      "when": "cos_rainbow",
+      "model": {
+       "type": "minecraft:model",
+       "model": "jurumarble:item/cos_rainbow"
       }
      }
     ],

@@ -3,9 +3,11 @@ import json, os, random, sys
 from PIL import Image
 
 A = sys.argv[1]
-HAT = ["santa_hat", "cos_beanie", "cos_cat_ears", "cos_party_hat", "drunk_bottle", "drunk_tie", "drunk_bottle_tie", "cos_devil_horns", "cos_crown", "cos_top_hat", "cos_flower_crown", "cos_bear_ears"]
-FACE = ["cos_sunglasses", "drunk_blush", "drunk_nose", "cos_mustache", "cos_heart_glasses", "cos_mask", "cos_whiskers"]
-AURA = ["cos_halo", "drunk_dizzy", "cos_rain_cloud", "cos_hearts"]
+HAT = ["santa_hat", "cos_beanie", "cos_cat_ears", "cos_party_hat", "drunk_bottle", "drunk_tie", "drunk_bottle_tie", "cos_devil_horns", "cos_crown", "cos_top_hat", "cos_flower_crown", "cos_bear_ears",
+       "cos_chef_hat", "cos_bunny_ears", "cos_antlers", "cos_cowboy_hat", "cos_wizard_hat", "cos_headphones", "cos_chick"]
+FACE = ["cos_sunglasses", "drunk_blush", "drunk_nose", "cos_mustache", "cos_heart_glasses", "cos_mask", "cos_whiskers",
+        "cos_round_glasses", "cos_eyepatch", "cos_santa_beard", "cos_glasses_3d", "cos_monocle", "cos_tears"]
+AURA = ["cos_halo", "drunk_dizzy", "cos_rain_cloud", "cos_hearts", "cos_notes", "cos_question", "cos_sun", "cos_zzz", "cos_rainbow"]
 
 
 def sel(idx, names):
