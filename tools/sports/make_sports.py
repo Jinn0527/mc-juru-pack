@@ -5,12 +5,11 @@
 - golf_ball     : 골프공 (colors[0] = 가운데 띠 색)
 - golf_putter   : 퍼터 (활 아이템에 씌움 → 활처럼 당겨서 힘 조절)
 - golf_flag     : 깃발 / golf_cup : 컵 구멍 (바닥에 눕힌 판)
-후처리 (shaders/post/xten_fx.fsh 를 그대로 쓰고 값만 다른 프레임):
-- sport_hit/f00~f19   : 부딪힘 (번쩍 + 충격파 + 흔들림)
-- sport_ace/f00~f39   : 홀인원 · 버튼 정중앙 (번쩍 + 금빛 + 빛줄기)
-- sport_near/f00~f19  : 아깝다 / 가까이 섬 (부드러운 금빛)
-- sport_splash/f00~f15: 물에 빠짐 (푸른빛 + 흔들림)
-- sport_tension       : 마지막 한 수 긴장 (레터박스 + 흑백기 + 터널) — 켜고 끄기만
+후처리 (전용 셰이더 shaders/post/curling_fx.fsh · golf_fx.fsh, 값만 다른 프레임은 아래에서 만듦):
+- 컬링 curl_hit(얼음 금 + 서리 + 흔들림) · curl_button(하우스 고리 물결 금빛) · curl_near(물결 한 번)
+        curl_tension(가장자리 서리, 반복) · curl_lose(화면이 꽁꽁 얼어붙음)
+- 골프 golf_ace(꽃가루 + 햇살 + 빛 번짐) · golf_birdie · golf_lip(화면 출렁 + 빨간 테두리) · golf_splash(물결 + 렌즈 물방울)
+        golf_tension(미니어처처럼 위아래 흐림 + 심장 박동, 반복) · golf_lose(흑백 + 비, 반복)
 """
 import json, os, sys, math, random
 from PIL import Image, ImageDraw, ImageFilter
@@ -92,8 +91,9 @@ item("golf_ball", "ball", 0xE03030)
 # 퍼터: 손에 쥐면 헤드가 발 쪽으로 (활 대신 들고 당김)
 model("putter", els_of("putter"), (), {
     "gui": {"rotation": [0, 0, -45], "translation": [0, 0, 0], "scale": [0.55, 0.55, 0.55]},
-    "firstperson_righthand": {"rotation": [-25, -90, 0], "translation": [1, -9, -2], "scale": [0.7, 0.7, 0.7]},
-    "firstperson_lefthand": {"rotation": [-25, 90, 0], "translation": [1, -9, -2], "scale": [0.7, 0.7, 0.7]},
+    # 1인칭은 안 그림: 화면은 공 뒤 카메라, 채는 옆의 골퍼 마네킹이 들고 있음
+    "firstperson_righthand": {"scale": [0, 0, 0]},
+    "firstperson_lefthand": {"scale": [0, 0, 0]},
     "thirdperson_righthand": {"rotation": [180, 0, 0], "translation": [0, -6, 1.5], "scale": [0.85, 0.85, 0.85]},
     "thirdperson_lefthand": {"rotation": [180, 0, 0], "translation": [0, -6, 1.5], "scale": [0.85, 0.85, 0.85]}})
 item("golf_putter", "putter")
@@ -133,61 +133,97 @@ im.resize((64, 64), Image.LANCZOS).save(os.path.join(TEX, "cup.png"))
 flat("cup", "cup")
 item("golf_cup", "cup")
 
-# ---- 후처리 프레임 (xten_fx 셰이더: A=(줌블러, 색번짐, 채도빼기, 레터박스) B=(번쩍, 충격파반지름, 충격파세기, 빛줄기)
-#                                       C=(흔들x, 흔들y, 금빛+/푸른-, 빛줄기회전) D=(확대, 터널, -, -))
-def fx_json(A, B, C, D=(1, 0, 0, 0)):
-    r4 = lambda v: [round(x, 5) for x in v]
+# ---- 후처리 프레임: 게임마다 전용 셰이더 (shaders/post/curling_fx.fsh, golf_fx.fsh). 후처리 셰이더는 시간을 못 받아서
+#      틱마다 값이 다른 json 을 서버가 갈아 끼움 (post_effect/<이름>/fNN.json)
+import shutil
+for old in ("sport_hit", "sport_ace", "sport_near", "sport_splash"):   # 예전(양궁 셰이더 재활용) 지움
+    shutil.rmtree(os.path.join(PFX, old), ignore_errors=True)
+if os.path.exists(os.path.join(PFX, "sport_tension.json")): os.remove(os.path.join(PFX, "sport_tension.json"))
+
+
+def fx_json(shader, block, vecs):
+    r4 = lambda v: [round(float(x), 5) for x in v]
+    names = "ABCDE"
     return {"targets": {"swap": {}}, "passes": [
-        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/xten_fx",
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/" + shader,
          "inputs": [{"sampler_name": "In", "target": "minecraft:main", "bilinear": True}], "output": "swap",
-         "uniforms": {"XtenConfig": [{"name": "A", "type": "vec4", "value": r4(A)}, {"name": "B", "type": "vec4", "value": r4(B)},
-                                     {"name": "C", "type": "vec4", "value": r4(C)}, {"name": "D", "type": "vec4", "value": r4(D)}]}},
+         "uniforms": {block: [{"name": names[i], "type": "vec4", "value": r4(v)} for i, v in enumerate(vecs)]}},
         {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "minecraft:post/blit",
          "inputs": [{"sampler_name": "In", "target": "swap"}], "output": "minecraft:main",
          "uniforms": {"BlitConfig": [{"name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0]}]}}]}
 
 
-def frames(name, n, fn):
-    os.makedirs(os.path.join(PFX, name), exist_ok=True)
-    rr = random.Random(hash(name) & 0xffff)
+def frames(name, n, shader, block, fn):
+    shutil.rmtree(os.path.join(PFX, name), ignore_errors=True)
+    os.makedirs(os.path.join(PFX, name))
+    rr = random.Random(sum(map(ord, name)))
     for i in range(n):
         t = i / (n - 1)
-        A, B, C, D = fn(i, t, rr)
-        json.dump(fx_json(A, B, C, D), open(os.path.join(PFX, name, "f%02d.json" % i), "w"))
+        json.dump(fx_json(shader, block, fn(i, t, rr)), open(os.path.join(PFX, name, "f%02d.json" % i), "w"))
 
 
 ease = lambda t: 1 - (1 - t) ** 3
+fade_out = lambda t, a=0.7: 1.0 if t < a else max(0.0, 1 - (t - a) / (1 - a))
 
-
-def hit(i, t, r):
+# ===== 컬링 (CurlConfig: A=(서리, 금반지름, 금세기, 번쩍) B=(흔들x, 흔들y, 차가운색, 물결) C=(물결반지름, 씨앗, 비네트, 흑백)) =====
+SEED = 3.7
+def curl_hit(i, t, r):      # 세게 부딪힘: 화면에 얼음 금이 쩍 + 가장자리 서리 + 흔들림
     k = (1 - t) ** 2
-    return ((0.16 * k, 0.018 * k, 0.0, 0.0), (0.55 * max(0, 1 - i / 3), 0.04 + 1.1 * ease(t), 0.09 * k, 0.0),
-            ((r.random() - .5) * 0.03 * k, (r.random() - .5) * 0.03 * k, 0.25 * k, 0.0), (1 - 0.04 * k, 0, 0, 0))
-frames("sport_hit", 20, hit)
+    return ((0.42 * fade_out(t, 0.5), 0.12 + 1.0 * ease(min(1, i / 6)), 1.0 * fade_out(t, 0.55), 0.45 * max(0, 1 - i / 3)),
+            ((r.random() - .5) * 0.035 * k, (r.random() - .5) * 0.035 * k, 0.55 * fade_out(t, 0.4), 0.0),
+            (0.0, SEED, 0.35 * k, 0.15 * k))
+frames("curl_hit", 22, "curling_fx", "CurlConfig", curl_hit)
 
+def curl_button(i, t, r):   # 버튼 정중앙: 하우스 고리 물결이 세 번 퍼지며 금빛
+    return ((0.0, 0.0, 0.0, 0.55 * max(0, 1 - i / 4)),
+            (0, 0, 0.0, 1.0 * fade_out(t, 0.75)),
+            ((i % 22) / 22 * 1.5, SEED, 0.25, 0.0))
+frames("curl_button", 44, "curling_fx", "CurlConfig", curl_button)
 
-def ace(i, t, r):
+def curl_near(i, t, r):     # 1위 스톤: 물결 한 번
+    return ((0.0, 0.0, 0.0, 0.18 * max(0, 1 - i / 3)), (0, 0, 0.0, 0.7 * fade_out(t, 0.6)), (ease(t) * 1.3, SEED, 0.15, 0.0))
+frames("curl_near", 24, "curling_fx", "CurlConfig", curl_near)
+
+def curl_tension(i, t, r):  # 마지막 스톤 (반복): 가장자리 서리가 숨 쉬듯
+    s = 0.5 + 0.5 * math.sin(t * math.pi * 2)
+    return ((0.3 + 0.08 * s, 0, 0, 0), (0, 0, 0.35, 0), (0, SEED, 0.55, 0.3))
+frames("curl_tension", 32, "curling_fx", "CurlConfig", curl_tension)
+
+def curl_lose(i, t, r):     # 꼴찌: 화면이 서서히 꽁꽁 얼어붙음 (끝에 잔금)
+    return ((0.15 + 0.8 * ease(t), 0.5 * max(0, t - 0.7) / 0.3, 0.6 * max(0, t - 0.7) / 0.3, 0),
+            (0, 0, 0.85 * ease(min(1, t * 2)), 0), (0, SEED + 1, 0.5, 0.55 * ease(t)))
+frames("curl_lose", 60, "curling_fx", "CurlConfig", curl_lose)
+
+# ===== 골프 (GolfConfig: A=(꽃가루, 시간, 햇살, 빛번짐) B=(물결, 물결반지름, 물빛, 물방울) C=(틸트시프트, 초점y, 비네트, 확대)
+#                         D=(출렁임, 위상, 빨간테두리, 번쩍) E=(흑백, 비, 비시간, -)) =====
+Z = (0, 0, 0, 0)
+def golf_ace(i, t, r):      # 홀인원: 꽃가루 + 햇살 + 빛 번짐 + 번쩍, 살짝 당겼다 놓음
+    f = fade_out(t, 0.75)
+    return ((min(1, i / 4) * f, t * 3.2, 1.0 * f, 0.8 * f), Z, (0, 0.5, 0.2 * f, 1 - 0.06 * (1 - ease(min(1, i / 12)))),
+            (0, 0, 0, 1.0 * max(0, 1 - i / 5)), Z)
+frames("golf_ace", 50, "golf_fx", "GolfConfig", golf_ace)
+
+def golf_birdie(i, t, r):   # 버디·이글: 꽃가루 조금 + 빛 번짐
+    f = fade_out(t, 0.6)
+    return ((0.45 * min(1, i / 4) * f, t * 2.4, 0.45 * f, 0.5 * f), Z, (0, 0.5, 0, 1), (0, 0, 0, 0.35 * max(0, 1 - i / 4)), Z)
+frames("golf_birdie", 36, "golf_fx", "GolfConfig", golf_birdie)
+
+def golf_lip(i, t, r):      # 컵 맞고 튕김: 화면이 출렁 + 빨간 테두리
     k = (1 - t) ** 1.5
-    fade = 1 if t < 0.7 else (1 - (t - 0.7) / 0.3)
-    return ((0.2 * max(0, 1 - i / 8), 0.02 * max(0, 1 - i / 6), -0.3 * fade, 0.0),
-            (1.0 * max(0, 1 - i / 5), 0.03 + 1.3 * ease(min(1, i / 16)), 0.1 * max(0, 1 - i / 16), 1.6 * fade),
-            ((r.random() - .5) * 0.025 * max(0, 1 - i / 10), (r.random() - .5) * 0.025 * max(0, 1 - i / 10), 0.85 * fade, i * 0.06),
-            (1 - 0.05 * k, 0, 0, 0))
-frames("sport_ace", 40, ace)
+    return (Z, Z, (0, 0.5, 0.25 * k, 1), (0.011 * k, i * 0.9, 0.85 * k, 0.0), (0.3 * k, 0, 0, 0))
+frames("golf_lip", 18, "golf_fx", "GolfConfig", golf_lip)
 
+def golf_splash(i, t, r):   # 물에 빠짐: 물결 + 물빛 + 렌즈에 물방울
+    k = (1 - t) ** 1.5
+    return (Z, (1.0 * k, 0.05 + 1.2 * ease(t), 0.75 * k, 1.0 - 0.6 * t), (0, 0.5, 0.2 * k, 1), (0, 0, 0, 0.3 * max(0, 1 - i / 3)), Z)
+frames("golf_splash", 26, "golf_fx", "GolfConfig", golf_splash)
 
-def near(i, t, r):
-    s = math.sin(math.pi * t)
-    return ((0.03 * s, 0.003 * s, -0.1 * s, 0.0), (0.12 * max(0, 1 - i / 4), 0, 0, 0.5 * s),
-            (0, 0, 0.45 * s, i * 0.05), (1 - 0.02 * s, 0, 0, 0))
-frames("sport_near", 20, near)
+def golf_tension(i, t, r):  # 마지막 퍼팅 (반복): 미니어처처럼 위아래 흐림 + 심장 박동처럼 살짝 당김
+    beat = math.exp(-((t - 0.1) * 14) ** 2) + 0.6 * math.exp(-((t - 0.3) * 14) ** 2)
+    return (Z, Z, (0.011, 0.42, 0.55, 1 - 0.012 * beat), Z, (0.25, 0, 0, 0))
+frames("golf_tension", 32, "golf_fx", "GolfConfig", golf_tension)
 
-
-def splash(i, t, r):
-    k = (1 - t) ** 2
-    return ((0.06 * k, 0.012 * k, 0.2 * k, 0.0), (0.25 * max(0, 1 - i / 3), 0.05 + 0.9 * ease(t), 0.05 * k, 0),
-            ((r.random() - .5) * 0.035 * k, (r.random() - .5) * 0.035 * k, -0.9 * k, 0), (1, 0.25 * k, 0, 0))
-frames("sport_splash", 16, splash)
-
-json.dump(fx_json((0.015, 0.002, 0.35, 0.085), (0, 0, 0, 0), (0, 0, -0.18, 0), (1, 0.28, 0, 0)), open(os.path.join(PFX, "sport_tension.json"), "w"))
+def golf_lose(i, t, r):     # 꼴찌: 흑백 + 비 + 렌즈 물방울 (반복)
+    return (Z, (0, 0, 0.15, 0.6), (0, 0.5, 0.5, 1), Z, (0.8, 1.0, t * 1.0, 0))
+frames("golf_lose", 30, "golf_fx", "GolfConfig", golf_lose)
 print("sports ok")
