@@ -4,6 +4,7 @@
 - curling_house : 하우스(과녁) 원판 — 바닥에 눕힌 얇은 판, 서버가 크기를 키움
 - golf_ball     : 골프공 (colors[0] = 가운데 띠 색)
 - golf_putter   : 퍼터 (활 아이템에 씌움 → 활처럼 당겨서 힘 조절)
+- golf_driver · golf_iron · golf_wedge : 필드 골프 클럽 (퍼터처럼 활에 씌움)
 - golf_flag     : 깃발 / golf_cup : 컵 구멍 (바닥에 눕힌 판)
 후처리 (전용 셰이더 shaders/post/curling_fx.fsh · golf_fx.fsh, 값만 다른 프레임은 아래에서 만듦):
 - 컬링 curl_hit(얼음 금 + 서리 + 흔들림) · curl_button(하우스 고리 물결 금빛) · curl_near(물결 한 번)
@@ -46,6 +47,11 @@ tex("pshaft", "C9CDD4", ["EEF1F5", "A8ADB6"], p=0.3, seed=321, grad=0.3)
 tex("pgrip", "17181B", ["24262A", "0E0F11"], p=0.4, seed=322)
 tex("phead", "5A5E68", ["70747E", "474A52"], p=0.3, seed=323)
 tex("pface", "E8B830", ["FFD860"], p=0.2, seed=324)
+tex("dhead", "16171A", ["24252A", "0C0C0E"], p=0.35, seed=341, grad=0.3)
+tex("dcrown", "BFC3CA", ["E2E5EA", "9EA3AC"], p=0.3, seed=342)
+tex("dface", "3E414A", ["565A64", "2C2E35"], p=0.35, seed=343)
+tex("ihead", "C8CCD3", ["EEF1F5", "A3A8B2"], p=0.35, seed=344, grad=0.35)
+tex("igroove", "565A63", ["6C7079"], p=0.2, seed=345)
 tex("fpole", "F4F4F4", ["FFFFFF", "DDDDDD"], p=0.2, seed=331)
 tex("fflag", "D81C24", ["F03A40", "B0141C"], p=0.25, seed=332, grad=0.3)
 tex("fknob", "F5C232", ["FFD860"], p=0.2, seed=333)
@@ -97,6 +103,10 @@ model("putter", els_of("putter"), (), {
     "thirdperson_righthand": {"rotation": [180, 0, 0], "translation": [0, -6, 1.5], "scale": [0.85, 0.85, 0.85]},
     "thirdperson_lefthand": {"rotation": [180, 0, 0], "translation": [0, -6, 1.5], "scale": [0.85, 0.85, 0.85]}})
 item("golf_putter", "putter")
+# 필드 골프 클럽 (퍼터와 같은 손 자세)
+for _c in ("driver", "iron", "wedge"):
+    model(_c, els_of(_c), (), json.loads(json.dumps(json.load(open(os.path.join(MOD, "putter.json")))["display"])))
+    item("golf_" + _c, _c)
 model("flag", els_of("flag"))
 item("golf_flag", "flag")
 

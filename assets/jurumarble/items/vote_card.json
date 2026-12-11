@@ -241,6 +241,20 @@
       }
      ]
     }
+   },
+   {
+    "when": "GOLF",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_golf",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
    }
   ],
   "fallback": {
