@@ -17,6 +17,7 @@ GAMES = {   # 서버 MiniGameVote.INFO 와 같은 ID
     "CHOSUNG": "초성 퀴즈", "COLOR_RUN": "컬러런", "HIDE_SEEK": "숨바꼭질", "HOLE_WALL": "벽 통과",
     "LIAR": "AI 라이어 게임", "MAFIA": "마피아 게임", "MICRO": "산타가 말하길", "MUGUNGHWA": "무궁화 꽃이 피었습니다",
     "SPLEEF": "스플리프", "TNT_RUN": "TNT 런", "TWENTY_Q": "AI 스무고개",
+    "CURLING": "얼음 컬링", "MINI_GOLF": "미니골프",
 }
 
 # ---- 카드 텍스처 (몸통은 밝은 무늬 → 서버가 색을 입힘)

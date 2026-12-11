@@ -213,6 +213,34 @@
       }
      ]
     }
+   },
+   {
+    "when": "CURLING",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_curling",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
+   },
+   {
+    "when": "MINI_GOLF",
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/vote/card_mini_golf",
+     "tints": [
+      {
+       "type": "minecraft:custom_model_data",
+       "index": 0,
+       "default": 7349440
+      }
+     ]
+    }
    }
   ],
   "fallback": {
