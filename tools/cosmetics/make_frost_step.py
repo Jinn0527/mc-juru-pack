@@ -41,25 +41,35 @@ def flake(d, w_main, col):
     d.polygon([pt(R * 0.17, k * math.pi / 3 - math.pi / 2) for k in range(6)], fill=col)
     d.polygon([pt(R * 0.27, k * math.pi / 3) for k in range(6)], outline=col, width=max(2, w_main // 2))
 
-# 1) 번짐(하늘빛) 층
-glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-flake(ImageDraw.Draw(glow), 34, (120, 205, 255, 190))
-glow = glow.filter(ImageFilter.GaussianBlur(22))
-# 2) 결정 몸통(연한 하늘) 층
-body = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-flake(ImageDraw.Draw(body), 16, (190, 235, 255, 235))
-body = body.filter(ImageFilter.GaussianBlur(2))
-# 3) 하얀 심 층
-core = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-flake(ImageDraw.Draw(core), 6, (255, 255, 255, 255))
-
-out = Image.alpha_composite(Image.alpha_composite(glow, body), core)
-# 바깥 바닥 서리 (아주 옅은 육각 고리)
-frost = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-ImageDraw.Draw(frost).polygon([pt(R * 0.62, k * math.pi / 3) for k in range(6)], outline=(200, 240, 255, 90), width=8)
-frost = frost.filter(ImageFilter.GaussianBlur(4))
-out = Image.alpha_composite(frost, out)
-out = out.resize((256, 256), Image.LANCZOS)
+# 마인크래프트 느낌 픽셀 그림: 64px 에 1픽셀 선으로 직접 찍음 (흐림 없음). 색은 흰 심 / 연하늘 / 하늘 테두리 셋
+P = 64
+c0 = (P - 1) / 2
+core = Image.new("L", (P, P), 0)
+cd = ImageDraw.Draw(core)
+def q(r, a): return (round(c0 + math.cos(a) * r), round(c0 + math.sin(a) * r))
+ARM = 29
+for k in range(6):
+    a = k * math.pi / 3 - math.pi / 2
+    cd.line([q(3, a), q(ARM, a)], fill=255, width=1)
+    for f, L in ((0.34, 9), (0.58, 7), (0.80, 4)):   # 60도 잔가지 세 쌍
+        b0 = q(ARM * f, a)
+        for sgn in (-1, 1):
+            b = a + sgn * math.pi / 3
+            cd.line([b0, (round(b0[0] + math.cos(b) * L), round(b0[1] + math.sin(b) * L))], fill=255, width=1)
+    # 끝 작은 마름모
+    t = q(ARM, a); cd.point([q(ARM - 1, a + 0.07), q(ARM - 1, a - 0.07), q(ARM + 1, a)], fill=255)
+# 가운데: 작은 육각판 + 바깥 육각 고리
+cd.polygon([q(3.2, k * math.pi / 3 - math.pi / 2) for k in range(6)], fill=255)
+ring = [q(7, k * math.pi / 3) for k in range(6)]
+cd.line(ring + [ring[0]], fill=255, width=1)
+grow = core.filter(ImageFilter.MaxFilter(3))           # 선 둘레 1칸
+out = Image.new("RGBA", (P, P), (0, 0, 0, 0))
+px = out.load(); c_, g_ = core.load(), grow.load()
+for y in range(P):
+    for x in range(P):
+        r = math.hypot(x - c0, y - c0)
+        if c_[x, y]: px[x, y] = (255, 255, 255, 255) if r < 10 or (x * 7 + y * 3) % 6 == 0 else (205, 242, 255, 255)
+        elif g_[x, y]: px[x, y] = (90, 180, 240, 150)
 out.save(os.path.join(TEX, "frost_step.png"))
 
 json.dump({"textures": {"t": "jurumarble:item/aura/frost_step", "particle": "jurumarble:item/aura/frost_step"},
