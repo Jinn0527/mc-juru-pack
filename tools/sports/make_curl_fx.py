@@ -27,12 +27,12 @@ def vecs(A=(0, 0, 0, 0), B=(0, 0, 0, 0), C=(0, SEED, 0, 0), D=(0, 1, 0, 0), E=(0
     return [A, B, C, D, E, F, G]
 
 
-def fx_json(vs):
+def fx_json(vs, shader="curling_fx", block="CurlConfig"):
     r4 = lambda v: [round(float(x), 5) for x in v]
     return {"targets": {"swap": {}}, "passes": [
-        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/curling_fx",
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/" + shader,
          "inputs": [{"sampler_name": "In", "target": "minecraft:main", "bilinear": True}], "output": "swap",
-         "uniforms": {"CurlConfig": [{"name": "ABCDEFG"[i], "type": "vec4", "value": r4(v)} for i, v in enumerate(vs)]}},
+         "uniforms": {block: [{"name": "ABCDEFG"[i], "type": "vec4", "value": r4(v)} for i, v in enumerate(vs)]}},
         {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "minecraft:post/blit",
          "inputs": [{"sampler_name": "In", "target": "swap"}], "output": "minecraft:main",
          "uniforms": {"BlitConfig": [{"name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0]}]}}]}
@@ -43,11 +43,11 @@ def fresh(name):
     os.makedirs(os.path.join(PFX, name))
 
 
-def frames(name, n, fn):
+def frames(name, n, fn, shader="curling_fx", block="CurlConfig"):
     fresh(name)
     for i in range(n):
         t = i / max(1, n - 1)
-        json.dump(fx_json(fn(i, t)), open(os.path.join(PFX, name, "f%02d.json" % i), "w"))
+        json.dump(fx_json(fn(i, t), shader, block), open(os.path.join(PFX, name, "f%02d.json" % i), "w"))
 
 
 ease = lambda t: 1 - (1 - t) ** 3
@@ -101,4 +101,16 @@ for tag, c in (("r", RED), ("b", BLUE)):
 # 버튼 / 1위 (예전 그대로)
 frames("curl_button", 44, lambda i, t: vecs(A=(0, 0, 0, 0.55 * max(0, 1 - i / 4)), B=(0, 0, 0, 1.0 * fade_out(t, 0.75)), C=((i % 22) / 22 * 1.5, SEED, 0.25, 0)))
 frames("curl_near", 24, lambda i, t: vecs(A=(0, 0, 0, 0.18 * max(0, 1 - i / 3)), B=(0, 0, 0, 0.7 * fade_out(t, 0.6)), C=(ease(t) * 1.3, SEED, 0.15, 0)))
+# ===== 패배 (curl_end.fsh, EndConfig: A=(확대, 색빠짐, 소용돌이, 소용돌이반지름) B=(아이리스반지름, 바깥어둡기, 비네트, 배경늘어짐)) =====
+# 서버 카메라가 VD0 → VD1 로 물러나는 동안 화면은 같은 비율로 당겨서 사람 크기는 그대로, 배경만 늘어남 (서버 CurlingGame 과 숫자 맞춤)
+VD0, VD1, VN = 2.6, 7.0, 40
+frames("curl_vertigo", VN, lambda i, t: [(VD0 / (VD0 + (VD1 - VD0) * t), 0.55 * t, 0, 1), (9, 0, 0.35 * t, 0.12 * t)], "curl_end", "EndConfig")
+
+def drain(i, t):   # 위로 솟으며 하우스가 배수구처럼 돌고, 검은 원이 진 팀 쪽으로 조여 옴 (마지막 장 유지 = 깜깜)
+    if t < 0.25: iris = 1.3
+    elif t < 0.7: iris = 1.3 - (1.3 - 0.24) * ease((t - 0.25) / 0.45)
+    elif t < 0.85: iris = 0.24
+    else: iris = 0.24 * (1 - ease((t - 0.85) / 0.15))
+    return [(1, 0.55 + 0.35 * t, 5.5 * ease(t), 0.95), (iris, 1, 0.4, 0)]
+frames("curl_drain", 56, drain, "curl_end", "EndConfig")
 print("curl fx ok")
