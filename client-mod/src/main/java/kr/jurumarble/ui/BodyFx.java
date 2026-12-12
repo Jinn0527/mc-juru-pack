@@ -69,13 +69,15 @@ final class BodyFx {
 			Minecraft mc = Minecraft.getInstance();
 			if (Afterimage.tint != 0 || mc.level == null) return;
 			Tweak.Preview pv = Tweak.preview(st);
-			String fx, ring;
-			if (pv != null) { fx = pv.fx(); ring = pv.waist(); }
+			String fx, ring, aura = null;
+			if (pv != null) { fx = pv.fx(); ring = pv.waist(); if (Aura.has(fx)) { aura = fx; fx = null; } }
 			else {
-				if (WHO.isEmpty() && WAIST.isEmpty() || st.isInvisible || st.isSpectator || !(mc.level.getEntity(st.id) instanceof Player p)) return;
+				if (WHO.isEmpty() && WAIST.isEmpty() && Aura.WHO.isEmpty() || st.isInvisible || st.isSpectator || !(mc.level.getEntity(st.id) instanceof Player p)) return;
 				fx = WHO.get(p.getUUID());
 				ring = WAIST.get(p.getUUID());
+				aura = Aura.WHO.get(p.getUUID());
 			}
+			if (aura != null) Aura.submit(pose, out, getParentModel(), aura, st.ageInTicks, st.id, pv != null);
 			if (ring != null) ring(pose, out, light, st, ring);
 			if (fx == null) return;
 			float[] tw = Tweak.of(st, fx);
