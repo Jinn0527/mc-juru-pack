@@ -113,4 +113,33 @@ def drain(i, t):   # 위로 솟으며 하우스가 배수구처럼 돌고, 검�
     else: iris = 0.24 * (1 - ease((t - 0.85) / 0.15))
     return [(1, 0.55 + 0.35 * t, 5.5 * ease(t), 0.95), (iris, 1, 0.4, 0)]
 frames("curl_drain", 56, drain, "curl_end", "EndConfig")
+# ===== 결정적 순간 (curl_show.fsh, ShowConfig: A=(만화경, 조각, 회전, 확대) B=(집중선, 안쪽반지름, 씨앗, 망점) C=(베기, 각도, 번쩍, 색빠짐) D=(빛줄기, 위상, 플레어, 반짝이) E=(색rgb, 물들이기)) =====
+GOLD = (1.0, 0.78, 0.3)
+Z4 = (0, 0, 0, 0)
+def show(name, n, fn): frames(name, n, fn, "curl_show", "ShowConfig")
+
+def kaleido(i, t):   # 버튼: 화면이 금빛 만화경으로 쪼개졌다가 돌면서 풀림
+    m = 1.0 if t < 0.35 else max(0.0, 1 - ease((t - 0.35) / 0.65))
+    return [(m, 6, t * 2.4, 1 - 0.05 * m), Z4, (0, 0, 0.3 * max(0, 1 - i / 3), 0), (0, t * 4, 0, 0.35 * m), (GOLD[0], GOLD[1], GOLD[2], 0.22 * m)]
+show("curl_kaleido", 34, kaleido)
+
+def manga(i, t):     # 1위 스톤: 만화 집중선 + 망점, 쾅 하고 살짝 당김
+    f = fade_out(t, 0.6)
+    return [(0, 6, 0, 1 - 0.07 * (1 - ease(min(1, t * 3)))), (0.85 * f, 0.22 + 0.08 * ease(t), float(i // 2), 0.35 * f), (0, 0, 0.35 * max(0, 1 - i / 2), 0), Z4, (1, 1, 1, 0)]
+show("curl_manga", 26, manga)
+
+for tag, c in (("r", RED), ("b", BLUE)):   # 역전: 화면이 비스듬히 베여 엇갈렸다가 붙음, 틈은 팀 색
+    def slash(i, t, c=c):
+        o = ease(min(1, t / 0.18)) if t < 0.18 else (1.0 if t < 0.55 else 1 - ease((t - 0.55) / 0.45))
+        return [Z4, Z4, (o, 0.55, 0.45 * max(0, 1 - i / 2), 0.25 * o), Z4, (c[0], c[1], c[2], 0.15 * o)]
+    show("curl_slash_" + tag, 22, slash)
+
+for tag, c in (("r", RED), ("b", BLUE)):   # 승리: 위에서 쏟아지는 빛줄기 + 가로 플레어 + 반짝이 + 팀 색
+    def win(i, t, c=c):
+        f = fade_out(t, 0.8)
+        return [Z4, Z4, (0, 0, 0.7 * max(0, 1 - i / 4), 0), (1.0 * f, t * 5, (0.5 + 0.25 * math.sin(t * 20)) * f, 0.9 * f), (c[0], c[1], c[2], 0.3 * f)]
+    show("curl_glory_" + tag, 70, win)
+
+for old in ("curl_wipe_r", "curl_wipe_b", "curl_win_r", "curl_win_b"):   # 예전 것 지움
+    shutil.rmtree(os.path.join(PFX, old), ignore_errors=True)
 print("curl fx ok")
