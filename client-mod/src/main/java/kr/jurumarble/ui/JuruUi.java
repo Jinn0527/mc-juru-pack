@@ -79,6 +79,7 @@ public class JuruUi implements ClientModInitializer {
 			case "tweak" -> Tweak.set(o.getAsJsonObject("players"));
 			case "board" -> BoardHud.set(o.get("text").getAsString());
 			case "afterimage" -> Afterimage.set(o.getAsJsonArray("players"));
+			case "title" -> TitleFx.set(o.getAsJsonObject("players"));
 			default -> { }
 		}
 	}

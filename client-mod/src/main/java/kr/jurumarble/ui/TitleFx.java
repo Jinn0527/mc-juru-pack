@@ -1,0 +1,192 @@
+package kr.jurumarble.ui;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
+import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
+
+/**
+ * 머리 위 칭호 + 신화 칭호 연출을 모드가 직접 그림 (서버 엔티티는 늦게 따라와서).
+ * 몸이 안 그려지는 1인칭에선 내 칭호도 안 보임. 웅크리면(이름표처럼) 숨김.
+ * 서버 메시지: {"op":"title","players":{"uuid":{"t":<칭호 컴포넌트 JSON>,"fx":"jumong"|"creator"|""}, ...}} (목록 전체)
+ */
+public final class TitleFx {
+	private static final int BRIGHT = 0xF000F0;
+	private static final float TEXT_SCALE = 0.025f * 0.85f;   // 서버 TextDisplay 0.85배와 같게
+	private static final double TITLE_Y = 0.62;               // 칭호 글자 바닥 = 키 + 0.62
+
+	private record Entry(Component text, String fx) {}
+	private static volatile Map<UUID, Entry> WHO = Map.of();
+
+	static void set(JsonObject players) {
+		Map<UUID, Entry> m = new HashMap<>();
+		Minecraft mc = Minecraft.getInstance();
+		for (Map.Entry<String, JsonElement> e : players.entrySet()) {
+			try {
+				JsonObject v = e.getValue().getAsJsonObject();
+				var ops = mc.level != null ? mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE) : JsonOps.INSTANCE;
+				Component c = ComponentSerialization.CODEC.parse(ops, v.get("t")).getOrThrow();
+				m.put(UUID.fromString(e.getKey()), new Entry(c, v.has("fx") ? v.get("fx").getAsString() : ""));
+			} catch (Exception ignored) { }
+		}
+		WHO = m;
+	}
+
+	/** EntityRenderer.submit 끝에서 (pose = 엔티티 발 위치, 월드 축) */
+	public static void submit(EntityRenderState s, PoseStack pose, SubmitNodeCollector out, CameraRenderState cam) {
+		if (WHO.isEmpty() || !(s instanceof AvatarRenderState st)) return;
+		if (st.isInvisible || st.isSpectator || st.isDiscrete) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || !(mc.level.getEntity(st.id) instanceof Player p)) return;
+		Entry en = WHO.get(p.getUUID());
+		if (en == null) return;
+		Font font = mc.font;
+		float bottom = (float) (st.boundingBoxHeight + TITLE_Y);
+		float halfW = font.width(en.text) * TEXT_SCALE / 2;
+		float midY = bottom + 4.5f * TEXT_SCALE;
+
+		// 칭호 글자 (늘 카메라를 봄)
+		pose.pushPose();
+		pose.translate(0, bottom, 0);
+		pose.rotate(cam.orientation);
+		pose.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
+		out.submitText(pose, -font.width(en.text) / 2f, -9, en.text.getVisualOrderText(), true, Font.DisplayMode.NORMAL, st.lightCoords, 0xFFFFFFFF, 0, 0);
+		pose.popPose();
+
+		float t = st.ageInTicks;
+		int seed = p.getUUID().hashCode();
+		switch (en.fx) {
+			case "jumong" -> arrow(pose, out, cam, t, seed, midY, halfW);
+			case "creator" -> blocks(pose, out, t, seed, bottom);
+			default -> { }
+		}
+	}
+
+	// ───────────── 주몽: 화살이 옆에서 날아와 칭호 글자에 꽂힘 ─────────────
+
+	private static final RenderType ARROW = RenderTypes.entityCutout(Identifier.withDefaultNamespace("textures/item/arrow.png"), true);
+	private static final int CYCLE = 50;
+
+	private static void arrow(PoseStack pose, SubmitNodeCollector out, CameraRenderState cam, float t, int seed, float midY, float halfW) {
+		int n = (int) Math.floor(t / CYCLE);
+		float f = t - n * CYCLE;
+		if (f > 38) return;
+		Random r = new Random(seed * 31L + n);
+		float side = r.nextBoolean() ? 1 : -1;
+		// 화면 기준 오른쪽·위 (누가 봐도 칭호 옆에서 날아와 박힘)
+		Vector3f right = cam.orientation.transform(new Vector3f(1, 0, 0)), up = cam.orientation.transform(new Vector3f(0, 1, 0));
+		float size = 0.38f;
+		float len = size * 1.25f;                  // 그림 대각선 중 화살 몸 길이쯤
+		float tipStuck = halfW - 0.06f;            // 촉이 글자 안쪽으로 살짝
+		// 촉 위치 (칭호 가운데 기준, side 쪽 거리) 와 높이
+		float dist, lift, wob = 0, scale = 1;
+		if (f < 4) {                               // 휙 날아옴 (빨라졌다가 꽂힘)
+			float k = f / 4f;
+			k = k * k;
+			dist = 2.4f + (tipStuck - 2.4f) * k;
+			lift = 0.35f * (1 - k);
+		} else {
+			dist = tipStuck; lift = 0;
+			if (f < 9) wob = (float) Math.sin((f - 4) * 3.2f) * 0.2f * (9 - f) / 5f;   // 부르르
+			if (f > 32) scale = Math.max(0, 1 - (f - 32) / 6f);                      // 사라짐
+		}
+		// 날아가는 방향 d = -side·right (살짝 아래로), 촉 = 가운데 + side·dist·right
+		float dx = -side, dy = -0.12f + wob;       // (right, up) 평면 성분
+		float dl = (float) Math.sqrt(dx * dx + dy * dy);
+		dx /= dl; dy /= dl;
+		float tipR = side * dist, tipU = lift;
+		float cR = tipR - dx * len / 2 * scale, cU = tipU - dy * len / 2 * scale;
+		Vector3f c = new Vector3f(right).mul(cR).add(new Vector3f(up).mul(cU)).add(0, midY, 0);
+		Vector3f dir = new Vector3f(right).mul(dx).add(new Vector3f(up).mul(dy));
+		Vector3f nrm = new Vector3f(dir).cross(right.cross(up, new Vector3f())).normalize();   // 판 안에서 화살에 수직
+		float h = size * scale;
+		Vector3f face = right.cross(up, new Vector3f()).normalize();   // 카메라 쪽 (빛을 정면으로 받게)
+		out.submitCustomGeometry(pose, ARROW, (p, vc) -> {
+			// 그림 (u,v): 촉은 오른쪽 위 → 화면 좌표 (u-0.5, 0.5-v) 를 -45° 돌리면 촉 = +dir
+			float[][] uv = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+			for (float[] q : uv) {
+				float x = q[0] - 0.5f, y = 0.5f - q[1];
+				float a = (x + y) * 0.7071f, b = (y - x) * 0.7071f;
+				Vector3f v = new Vector3f(c).add(new Vector3f(dir).mul(a * h * 1.414f)).add(new Vector3f(nrm).mul(b * h * 1.414f));
+				vc.addVertex(p, v.x, v.y, v.z).setColor(0xFFFFFFFF).setUv(q[0], q[1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, face.x, face.y, face.z);
+			}
+		});
+	}
+
+	// ───────────── 창조주: 칭호 둘레 네 군데에 작은 블록이 톡톡 쌓였다 사라짐 ─────────────
+
+	private static final String[] BLOCK_TEX = {"gold_block", "diamond_block", "emerald_block", "amethyst_block", "quartz_block_side", "lapis_block", "redstone_block"};
+	private static final RenderType[] BLOCK_RT = new RenderType[BLOCK_TEX.length];
+	static {
+		for (int i = 0; i < BLOCK_TEX.length; i++)
+			BLOCK_RT[i] = RenderTypes.entityCutoutCull(Identifier.withDefaultNamespace("textures/block/" + BLOCK_TEX[i] + ".png"));
+	}
+	private static final int PILLARS = 4, STACK = 4, EVERY = 24, CYCLE_B = EVERY * (STACK + 1);
+	private static final float CUBE = 0.1f, RING = 0.5f;
+
+	private static void blocks(PoseStack pose, SubmitNodeCollector out, float t, int seed, float bottom) {
+		for (int j = 0; j < PILLARS; j++) {
+			float lt = t + j * 6 + 1000;
+			int n = (int) Math.floor(lt / CYCLE_B);
+			float f = lt - n * CYCLE_B;
+			double ang = t * 0.03 + j * Math.PI * 2 / PILLARS;
+			float px = (float) Math.cos(ang) * RING, pz = (float) Math.sin(ang) * RING;
+			float shrink = f >= STACK * EVERY ? Math.max(0, 1 - (f - STACK * EVERY) / 8f) : 1;
+			if (shrink <= 0) continue;
+			for (int i = 0; i < STACK; i++) {
+				float born = i * EVERY;
+				if (f < born) break;
+				float drop = Math.min(1, (f - born) / 5f);
+				float lift = 0.35f * (1 - drop * drop);
+				Random r = new Random(seed * 17L + n * 131L + j * 7L + i);
+				int tex = r.nextInt(BLOCK_RT.length);
+				float s = CUBE * shrink;
+				float cy = bottom - 0.06f + i * CUBE + CUBE / 2 + lift;
+				float fx = px, fz = pz;
+				out.submitCustomGeometry(pose, BLOCK_RT[tex], (p, vc) -> cube(p, vc, fx, cy, fz, s / 2));
+			}
+		}
+	}
+
+	/** 가운데 (x,y,z), 반 크기 h 정육면체 (면마다 그림 한 장) */
+	private static void cube(PoseStack.Pose p, VertexConsumer vc, float x, float y, float z, float h) {
+		float x0 = x - h, x1 = x + h, y0 = y - h, y1 = y + h, z0 = z - h, z1 = z + h;
+		face(p, vc, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1);    // 남
+		face(p, vc, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1);   // 북
+		face(p, vc, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0);    // 동
+		face(p, vc, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0);   // 서
+		face(p, vc, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0, 1, 0);    // 위
+		face(p, vc, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0);   // 아래
+	}
+
+	/** 반시계(바깥에서 볼 때) 네 점: 왼아래, 오른아래, 오른위, 왼위 */
+	private static void face(PoseStack.Pose p, VertexConsumer vc, float ax, float ay, float az, float bx, float by, float bz,
+							 float cx, float cy, float cz, float dx, float dy, float dz, float nx, float ny, float nz) {
+		vc.addVertex(p, ax, ay, az).setColor(0xFFFFFFFF).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, nx, ny, nz);
+		vc.addVertex(p, bx, by, bz).setColor(0xFFFFFFFF).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, nx, ny, nz);
+		vc.addVertex(p, cx, cy, cz).setColor(0xFFFFFFFF).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, nx, ny, nz);
+		vc.addVertex(p, dx, dy, dz).setColor(0xFFFFFFFF).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, nx, ny, nz);
+	}
+
+	private TitleFx() { }
+}
