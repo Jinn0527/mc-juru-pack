@@ -142,4 +142,18 @@ for tag, c in (("r", RED), ("b", BLUE)):   # 승리: 위에서 쏟아지는 빛�
 
 for old in ("curl_wipe_r", "curl_wipe_b", "curl_win_r", "curl_win_b"):   # 예전 것 지움
     shutil.rmtree(os.path.join(PFX, old), ignore_errors=True)
+# ===== 마지막 스톤 투구 (curl_deliver.fsh, DelConfig: A=(듀오톤, 색단계, 입자, 확대) B=(방향흐림, 각도, 선명반지름, 비네트) C=(셔터, 날개회전, 색빠짐, 번쩍) D=(팀색, 차가운색) E=(씨앗)) =====
+# 서버 CurlingGame.delivery 와 길이 맞춤: 준비 20 · 킥 22 · 릴리스 20 (릴리스 12번째 장에서 셔터가 다 닫힘)
+def deliver(name, n, fn): frames(name, n, fn, "curl_deliver", "DelConfig")
+for tag, c in (("r", RED), ("b", BLUE)):
+    deliver("curl_del_a_" + tag, 20, lambda i, t, c=c: [(min(1, i / 3), 5, 0.14, 1 - 0.07 * ease(t)), (0, 0, 0, 0.55), (0, 0, 0, 0.9 * max(0, 1 - i / 2)), (c[0], c[1], c[2], 0), (i, 0, 0, 0)])
+    deliver("curl_del_b_" + tag, 22, lambda i, t, c=c: [(1 - ease(t) * 0.85, 5 if t < 0.5 else 0, 0.1 * (1 - t), 0.93 + 0.07 * ease(t)), (0.012 + 0.07 * t * t, 3.14159, 0.16, 0.4), Z4, (c[0], c[1], c[2], 0), (i + 40, 0, 0, 0)])
+def rel(i, t):
+    sh = 0.0
+    if 6 <= i <= 12: sh = ease((i - 6) / 6)
+    elif 12 < i <= 16: sh = 1 - ease((i - 12) / 4)
+    flash = 0.7 if i == 13 else (0.3 if i == 14 else 0)
+    cold = 0.55 if i < 12 else 0.0
+    return [(0, 0, 0.06 if i < 12 else 0, 1), (0, 0, 0, 0.5 if i < 12 else 0.2 * (1 - t)), (sh, 0.3 + i * 0.05, 0.35 if i < 12 else 0, flash), (1, 1, 1, cold), (i + 80, 0, 0, 0)]
+deliver("curl_del_c", 20, rel)
 print("curl fx ok")
