@@ -6,6 +6,8 @@
 // 주루마블 칭호 글자 효과 (플러그인 title/Grade.java 와 색을 맞춤)
 //   전설 표시색 #FFC201 → 흐르는 무지개
 //   영웅 표시색 #B45CFD → 보라 + 하얀 빛줄기
+//   신화 "창조주" #E6E6FB → 오색 빛 + 반짝이 + 둥실 떠다님
+//   신화 "주몽"   #C81E05 → 진홍→금빛, 화살 빛줄기가 지나가며 글자를 튕김
 // 글자 그림자는 원래 색의 1/4 이라 그것도 같이 알아본다.
 
 vec3 juru_hsv(float h, float s, float v) {
@@ -18,18 +20,27 @@ bool juru_is(ivec3 c, ivec3 m) {
     return d.x <= 1 && d.y <= 1 && d.z <= 1;
 }
 
-// 0 = 보통, 1 = 전설, 2 = 영웅. shadow 는 그림자면 true
+// 0 = 보통, 1 = 전설, 2 = 영웅, 3 = 창조주, 4 = 주몽. shadow 는 그림자면 true
 int juru_kind(vec3 rgb, out bool shadow) {
     ivec3 c = ivec3(round(rgb * 255.0));
     shadow = false;
     if (juru_is(c, ivec3(255, 194, 1))) return 1;
     if (juru_is(c, ivec3(180, 92, 253))) return 2;
+    if (juru_is(c, ivec3(230, 230, 251))) return 3;
+    if (juru_is(c, ivec3(200, 30, 5))) return 4;
     shadow = true;
     if (juru_is(c, ivec3(63, 48, 0))) return 1;
     if (juru_is(c, ivec3(45, 23, 63))) return 2;
+    if (juru_is(c, ivec3(57, 57, 62))) return 3;
+    if (juru_is(c, ivec3(50, 7, 1))) return 4;
     shadow = false;
     return 0;
 }
+
+float juru_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// 주몽 화살: 0..1 위치값 (0.5 = 화살촉). 400px 마다 1.2초에 한 번 지나감
+float juru_arrow(float px, float t) { return fract(px / 400.0 - t / 1.2); }
 
 // 표시색이면 효과 색으로 바꿔서 돌려줌. clip = gl_Position
 vec4 juru_title_color(vec4 color, vec4 clip) {
@@ -41,13 +52,45 @@ vec4 juru_title_color(vec4 color, vec4 clip) {
     vec3 rgb;
     if (kind == 1) {
         rgb = juru_hsv(fract(px / 240.0 - t * 0.3), 0.62, 1.0);
-    } else {
+    } else if (kind == 2) {
         float ph = fract(px / 300.0 - t * 0.45);
         float k = max(0.0, 1.0 - abs(ph - 0.5) * 6.0);
         rgb = mix(vec3(0.706, 0.361, 1.0), vec3(1.0, 0.96, 1.0), k * k);
+    } else if (kind == 3) {
+        // 창조주: 옅은 오색 빛이 천천히 돌고, 금빛 물결이 지나가고, 가끔 하얗게 반짝
+        rgb = juru_hsv(fract(px / 320.0 + t * 0.12), 0.4, 1.0);
+        float gold = 0.5 + 0.5 * sin(px / 45.0 - t * 2.2);
+        rgb = mix(rgb, vec3(1.0, 0.86, 0.45), gold * gold * 0.55);
+        float tw = juru_hash(vec2(floor(px / 7.0), floor(t * 7.0)));
+        if (tw > 0.9) rgb = vec3(1.0);
+    } else {
+        // 주몽: 진홍 ↔ 금빛, 화살 빛줄기(앞은 날카롭고 뒤로 꼬리)
+        float g = 0.5 + 0.5 * sin(px / 70.0 + t * 1.5);
+        rgb = mix(vec3(0.78, 0.07, 0.04), vec3(1.0, 0.75, 0.18), g);
+        float a = juru_arrow(px, t);
+        float tail = a < 0.5 ? smoothstep(0.30, 0.5, a) : max(0.0, 1.0 - (a - 0.5) * 40.0);
+        rgb = mix(rgb, vec3(1.0, 0.97, 0.85), tail);
     }
     if (shadow) rgb *= 0.25;
     return vec4(rgb, color.a);
+}
+
+// 글자 위아래 움직임 (클립 좌표 y 에 더할 값). 창조주 = 둥실, 주몽 = 화살 지나갈 때 튕김
+float juru_title_dy(vec3 color, vec4 clip) {
+    bool shadow;
+    int kind = juru_kind(color, shadow);
+    if (kind < 3) return 0.0;
+    float px = (clip.x / clip.w * 0.5 + 0.5) * ScreenSize.x;
+    float t = GameTime * 1200.0;
+    float unit = ScreenSize.y / 540.0;   // 대충 "GUI 한 칸"
+    float dy;
+    if (kind == 3) {
+        dy = sin(t * 2.0 + px / 60.0) * 1.2;
+    } else {
+        float a = juru_arrow(px, t);
+        dy = a < 0.5 ? smoothstep(0.38, 0.5, a) * 2.5 : max(0.0, 1.0 - (a - 0.5) * 12.0) * 2.5;
+    }
+    return dy * unit * 2.0 / ScreenSize.y * clip.w;
 }
 
 #endif

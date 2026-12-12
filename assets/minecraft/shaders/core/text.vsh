@@ -28,6 +28,7 @@ layout(location = 3) out vec2 texCoord0;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+    gl_Position.y += juru_title_dy(Color.rgb, gl_Position);
 
 #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
     sphericalVertexDistance = fog_spherical_distance(Position);
