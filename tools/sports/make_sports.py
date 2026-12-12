@@ -7,8 +7,7 @@
 - golf_driver · golf_iron · golf_wedge : 필드 골프 클럽 (퍼터처럼 활에 씌움)
 - golf_flag     : 깃발 / golf_cup : 컵 구멍 (바닥에 눕힌 판)
 후처리 (전용 셰이더 shaders/post/curling_fx.fsh · golf_fx.fsh, 값만 다른 프레임은 아래에서 만듦):
-- 컬링 curl_hit(얼음 금 + 서리 + 흔들림) · curl_button(하우스 고리 물결 금빛) · curl_near(물결 한 번)
-        curl_tension(가장자리 서리, 반복) · curl_lose(화면이 꽁꽁 얼어붙음)
+- 컬링 후처리는 make_curl_fx.py
 - 골프 golf_ace(꽃가루 + 햇살 + 빛 번짐) · golf_birdie · golf_lip(화면 출렁 + 빨간 테두리) · golf_splash(물결 + 렌즈 물방울)
         golf_tension(미니어처처럼 위아래 흐림 + 심장 박동, 반복) · golf_lose(흑백 + 비, 반복)
 """
@@ -175,34 +174,7 @@ def frames(name, n, shader, block, fn):
 ease = lambda t: 1 - (1 - t) ** 3
 fade_out = lambda t, a=0.7: 1.0 if t < a else max(0.0, 1 - (t - a) / (1 - a))
 
-# ===== 컬링 (CurlConfig: A=(서리, 금반지름, 금세기, 번쩍) B=(흔들x, 흔들y, 차가운색, 물결) C=(물결반지름, 씨앗, 비네트, 흑백)) =====
-SEED = 3.7
-def curl_hit(i, t, r):      # 세게 부딪힘: 화면에 얼음 금이 쩍 + 가장자리 서리 + 흔들림
-    k = (1 - t) ** 2
-    return ((0.42 * fade_out(t, 0.5), 0.12 + 1.0 * ease(min(1, i / 6)), 1.0 * fade_out(t, 0.55), 0.45 * max(0, 1 - i / 3)),
-            ((r.random() - .5) * 0.035 * k, (r.random() - .5) * 0.035 * k, 0.55 * fade_out(t, 0.4), 0.0),
-            (0.0, SEED, 0.35 * k, 0.15 * k))
-frames("curl_hit", 22, "curling_fx", "CurlConfig", curl_hit)
-
-def curl_button(i, t, r):   # 버튼 정중앙: 하우스 고리 물결이 세 번 퍼지며 금빛
-    return ((0.0, 0.0, 0.0, 0.55 * max(0, 1 - i / 4)),
-            (0, 0, 0.0, 1.0 * fade_out(t, 0.75)),
-            ((i % 22) / 22 * 1.5, SEED, 0.25, 0.0))
-frames("curl_button", 44, "curling_fx", "CurlConfig", curl_button)
-
-def curl_near(i, t, r):     # 1위 스톤: 물결 한 번
-    return ((0.0, 0.0, 0.0, 0.18 * max(0, 1 - i / 3)), (0, 0, 0.0, 0.7 * fade_out(t, 0.6)), (ease(t) * 1.3, SEED, 0.15, 0.0))
-frames("curl_near", 24, "curling_fx", "CurlConfig", curl_near)
-
-def curl_tension(i, t, r):  # 마지막 스톤 (반복): 가장자리 서리가 숨 쉬듯
-    s = 0.5 + 0.5 * math.sin(t * math.pi * 2)
-    return ((0.3 + 0.08 * s, 0, 0, 0), (0, 0, 0.35, 0), (0, SEED, 0.55, 0.3))
-frames("curl_tension", 32, "curling_fx", "CurlConfig", curl_tension)
-
-def curl_lose(i, t, r):     # 꼴찌: 화면이 서서히 꽁꽁 얼어붙음 (끝에 잔금)
-    return ((0.15 + 0.8 * ease(t), 0.5 * max(0, t - 0.7) / 0.3, 0.6 * max(0, t - 0.7) / 0.3, 0),
-            (0, 0, 0.85 * ease(min(1, t * 2)), 0), (0, SEED + 1, 0.5, 0.55 * ease(t)))
-frames("curl_lose", 60, "curling_fx", "CurlConfig", curl_lose)
+# ===== 컬링 후처리 프레임은 make_curl_fx.py 가 만듦 (CurlConfig 7칸) =====
 
 # ===== 골프 (GolfConfig: A=(꽃가루, 시간, 햇살, 빛번짐) B=(물결, 물결반지름, 물빛, 물방울) C=(틸트시프트, 초점y, 비네트, 확대)
 #                         D=(출렁임, 위상, 빨간테두리, 번쩍) E=(흑백, 비, 비시간, -)) =====
