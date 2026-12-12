@@ -36,6 +36,7 @@ public class JuruUi implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Afterimage.init();
+		TrashDrag.init();
 		BoardHead.register();
 		BodyFx.init();
 		WingTrail.init();
@@ -48,7 +49,7 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
-				o.addProperty("ver", "1.0.18");
+				o.addProperty("ver", "1.0.19");
 				sender.sendPacket(new Msg(o.toString()));
 			}
 		});
