@@ -145,15 +145,20 @@ for old in ("curl_wipe_r", "curl_wipe_b", "curl_win_r", "curl_win_b"):   # 예�
 # ===== 마지막 스톤 투구 (curl_deliver.fsh, DelConfig: A=(듀오톤, 색단계, 입자, 확대) B=(방향흐림, 각도, 선명반지름, 비네트) C=(셔터, 날개회전, 색빠짐, 번쩍) D=(팀색, 차가운색) E=(씨앗)) =====
 # 서버 CurlingGame.delivery 와 길이 맞춤: 준비 20 · 킥 22 · 릴리스 20 (릴리스 12번째 장에서 셔터가 다 닫힘)
 def deliver(name, n, fn): frames(name, n, fn, "curl_deliver", "DelConfig")
-for tag, c in (("r", RED), ("b", BLUE)):
-    deliver("curl_del_a_" + tag, 20, lambda i, t, c=c: [(min(1, i / 3), 5, 0.14, 1 - 0.07 * ease(t)), (0, 0, 0, 0.55), (0, 0, 0, 0.9 * max(0, 1 - i / 2)), (c[0], c[1], c[2], 0), (i, 0, 0, 0)])
-    deliver("curl_del_b_" + tag, 22, lambda i, t, c=c: [(1 - ease(t) * 0.85, 5 if t < 0.5 else 0, 0.1 * (1 - t), 0.93 + 0.07 * ease(t)), (0.012 + 0.07 * t * t, 3.14159, 0.16, 0.4), Z4, (c[0], c[1], c[2], 0), (i + 40, 0, 0, 0)])
-def rel(i, t):
-    sh = 0.0
-    if 6 <= i <= 12: sh = ease((i - 6) / 6)
-    elif 12 < i <= 16: sh = 1 - ease((i - 12) / 4)
-    flash = 0.7 if i == 13 else (0.3 if i == 14 else 0)
+def foc(i, t):   # 준비: 터널 시야가 점점 좁아짐 + 심장 박동(0, 9번째 장)에 맞춰 살짝 당김
+    beat = math.exp(-(i - 1) ** 2 / 2.0) + math.exp(-(i - 10) ** 2 / 2.0)
+    return [(0, 0, 0.05, 1 - 0.05 * ease(t) - 0.02 * beat), (0, 0, 0, 0.55 + 0.25 * ease(t)), Z4, Z4,
+            (i, 0.05 * ease(min(1, i / 5)), 0.34 - 0.1 * ease(t), 0.65)]
+deliver("curl_del_a", 20, foc)
+def kick(i, t):  # 킥: 터널이 풀리며 옆으로 끌리는 흐림
+    return [(0, 0, 0.04 * (1 - t), 0.93 + 0.07 * ease(t)), (0.012 + 0.07 * t * t, 3.14159, 0.16, 0.8 - 0.4 * t), Z4, Z4, (i + 40, 0, 0, 0)]
+deliver("curl_del_b", 22, kick)
+def rel(i, t):   # 릴리스: 차갑게 멈춘 듯 → 손에서 떠나는 순간(12) 번쩍 + 툭 밀리는 줌 + 색 돌아옴
+    flash = {12: 0.55, 13: 0.25, 14: 0.1}.get(i, 0)
+    punch = 0.06 * (1 - ease((i - 12) / 6)) if 12 <= i <= 18 else 0
     cold = 0.55 if i < 12 else 0.0
-    return [(0, 0, 0.06 if i < 12 else 0, 1), (0, 0, 0, 0.5 if i < 12 else 0.2 * (1 - t)), (sh, 0.3 + i * 0.05, 0.35 if i < 12 else 0, flash), (1, 1, 1, cold), (i + 80, 0, 0, 0)]
+    return [(0, 0, 0.05 if i < 12 else 0, 1 - punch), (0, 0, 0, 0.5 if i < 12 else 0.2 * (1 - t)), (0, 0, 0.35 if i < 12 else 0, flash), (1, 1, 1, cold), (i + 80, 0, 0, 0)]
 deliver("curl_del_c", 20, rel)
+for old in ("curl_del_a_r", "curl_del_a_b", "curl_del_b_r", "curl_del_b_b"):
+    shutil.rmtree(os.path.join(PFX, old), ignore_errors=True)
 print("curl fx ok")

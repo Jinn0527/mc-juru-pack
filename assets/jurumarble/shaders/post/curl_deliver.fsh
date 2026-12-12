@@ -6,7 +6,7 @@
 // B = (방향 흐림 세기, 흐림 각도, 선명한 가운데 반지름, 비네트)
 // C = (셔터 닫힘 0~1, 날개 회전, 색 빠짐, 번쩍)
 // D = (팀 색 r, g, b, 차가운 색)
-// E = (입자 씨앗, -, -, -)
+// E = (입자 씨앗, 터널 흐림 세기, 터널 반지름(이 안은 선명), 바깥 색 빠짐)
 uniform sampler2D InSampler;
 
 layout(location = 0) in vec2 texCoord;
@@ -48,6 +48,14 @@ void main() {
             wsum += w;
         }
         col /= wsum;
+    } else if (E.y > 0.0) {
+        // 터널 시야: 가운데만 또렷, 바깥은 가운데로 빨려 들며 흐려짐
+        float m = smoothstep(E.z, E.z + 0.35, d);
+        col = vec3(0.0);
+        for (int i = 0; i < 12; i++) col += texture(InSampler, uv + (0.5 - uv) * E.y * m * float(i) / 11.0).rgb;
+        col /= 12.0;
+        float l0 = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(col, vec3(l0), m * E.w);
     } else {
         col = texture(InSampler, uv).rgb;
     }
