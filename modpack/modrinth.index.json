@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.19",
+    "versionId": "1.8.20",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (음성 채팅 + Fresh Animations + 셰이더)",
     "files": [
@@ -334,6 +334,21 @@
                 "https://cdn.modrinth.com/data/v3CYg2V9/versions/L82cDNN9/drippyloadingscreen_fabric_3.2.0_MC_26.3.jar"
             ],
             "fileSize": 866557
+        },
+        {
+            "path": "mods/MouseTweaks-fabric-mc26.3-2.31.jar",
+            "hashes": {
+                "sha1": "65c0f5588900e7ade476164ec4915bfab52c129a",
+                "sha512": "61c011308b5d1d0b2163473cbbc1ad0f1b3ac873b77e3e9ff67ccb437a946fbe5f34077281ebd2b91647324969d319f6499ac4b319cfcb9ea027bac47a52c081"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://cdn.modrinth.com/data/aC3cM3Vq/versions/LeMuMhLv/MouseTweaks-fabric-mc26.3-2.31.jar"
+            ],
+            "fileSize": 74569
         }
     ],
     "dependencies": {
