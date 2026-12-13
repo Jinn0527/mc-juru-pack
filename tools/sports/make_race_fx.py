@@ -3,6 +3,15 @@
 
 RaceConfig: A=(흔들x, 흔들y, 확대, 번쩍) B=(반전, RGB갈라짐, 레인띠, 띠위상) C=(그림자, 사진판독, 슬릿위치(<0 끔), 화면돌기)
             D=(좌우바꾸기, 겹쳐보임, 물결, 눈꺼풀) E=(색 r,g,b, 물들이기) F=(컷인 어둡기, 금빛 선, 띠 기울기, 띠 반높이)
+            G=(집중선, 집중선 위상, 모자이크 칸 px, 망점 만화) H=(열화상, 미니어처, 심장박동, TV 중계) I=(잔상 블러, 방향 x, 방향 y, TV 위상)
+- race_overtake : 역전. 만화 집중선 + 쿵 확대
+- race_comic    : 방해 특수기 맞은 직후 0.5초 정지. 망점 만화 한 컷
+- race_mosaic   : 순간이동. 화면이 네모 칸으로 부서졌다 다시 모임
+- race_sprint   : 막판 스퍼트. 망원 열화상
+- race_mini     : 출발 전 트랙 소개. 미니어처(틸트시프트)
+- race_heart    : 결승 앞 접전. 두근 박자로 붉은 테두리 + 쿵쿵
+- race_replay   : 사진 판독 전 다시보기. TV 중계 화면
+- race_iso      : 1등 골인. 1등과 같은 거리만 컬러, 나머지 흑백 (따로 셰이더 race_iso, 깊이 버퍼 씀)
 - race_cutin  : 특수기 컷인. 비스듬한 띠 바깥이 어두워지고 금빛 선 두 줄이 양쪽에서 그어짐 (서버 RaceGame.CUT 와 길이 맞춤)
 
 - race_start  : 출발 총성. 화면이 레인 8줄로 갈라져 어긋났다가 제자리로 + 번쩍
@@ -21,8 +30,8 @@ import json, math, os, shutil, sys
 PFX = os.path.join(sys.argv[1], "post_effect")
 
 
-def vecs(A=(0, 0, 1, 0), B=(0, 0, 0, 0), C=(0, 0, -1, 0), D=(0, 0, 0, 0), E=(1, 1, 1, 0), F=(0, 0, -0.12, 0.26)):
-    return [A, B, C, D, E, F]
+def vecs(A=(0, 0, 1, 0), B=(0, 0, 0, 0), C=(0, 0, -1, 0), D=(0, 0, 0, 0), E=(1, 1, 1, 0), F=(0, 0, -0.12, 0.26), G=(0, 0, 0, 0), H=(0, 0, 0, 0), I=(0, 1, 0, 0)):
+    return [A, B, C, D, E, F, G, H, I]
 
 
 def fx_json(vs):
@@ -30,7 +39,7 @@ def fx_json(vs):
     return {"targets": {"swap": {}}, "passes": [
         {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/race_fx",
          "inputs": [{"sampler_name": "In", "target": "minecraft:main", "bilinear": True}], "output": "swap",
-         "uniforms": {"RaceConfig": [{"name": "ABCDEF"[i], "type": "vec4", "value": r4(v)} for i, v in enumerate(vs)]}},
+         "uniforms": {"RaceConfig": [{"name": "ABCDEFGHI"[i], "type": "vec4", "value": r4(v)} for i, v in enumerate(vs)]}},
         {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "minecraft:post/blit",
          "inputs": [{"sampler_name": "In", "target": "swap"}], "output": "minecraft:main",
          "uniforms": {"BlitConfig": [{"name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0]}]}}]}
@@ -84,7 +93,8 @@ frames("race_slip", 22, slip)
 def rocket(i, t):
     f = fade(t, 0.75)
     return vecs(A=(0.003 * math.sin(i * 3.3) * f, 0.003 * math.cos(i * 2.1) * f, 1 - 0.05 * f, 0.3 if i == 0 else 0),
-                B=(0, 0.007 * f * (0.6 + 0.4 * math.sin(i * 1.7)), 0.012 * f, i * 1.3), E=(ORANGE[0], ORANGE[1], ORANGE[2], 0.25 * f))
+                B=(0, 0.007 * f * (0.6 + 0.4 * math.sin(i * 1.7)), 0.012 * f, i * 1.3), E=(ORANGE[0], ORANGE[1], ORANGE[2], 0.25 * f),
+                I=(0.07 * f, 1, 0, 0))   # 옆에서 따라가는 카메라: 배경이 옆으로 길게 끌림
 frames("race_rocket", 26, rocket)
 
 
@@ -150,11 +160,22 @@ def cannon(i, t):  # 대포: 펑! 화면이 확 밀려났다 돌아오며 충격
                 B=(0, 0.01 * k, 0, 0), D=(0, 0, 1.2 * k, 0))
 frames("race_cannon", 24, cannon)
 
-def energy(i, t):  # 에너지 드링크: 연두빛 심장 박동, 갈수록 RGB 가 벌어지고 레인 띠가 떨림
+
+def cannon_fly(i, t):  # 대포 비행 (펑 다음): 배경 잔상이 옆으로 길게 끌리다 착지에서 끝
     f = fade(t, 0.8)
-    beat = math.exp(-((i % 10) / 1.6) ** 2)
-    g = min(1, t * 1.6)
-    return vecs(A=(0, 0, 1 - 0.045 * beat * f, 0), B=(0, (0.002 + 0.008 * g) * f, 0.008 * g * f * beat, i * 1.1), E=(0.6, 1.0, 0.35, (0.15 + 0.25 * beat) * f))
+    k = math.exp(-i / 4.0)
+    return vecs(A=(0.02 * k * math.sin(i * 2.9), 0.015 * k * math.cos(i * 3.7), 1 + 0.14 * k, 0.6 if i == 0 else (0.25 if i == 1 else 0)),
+                B=(0, 0.01 * k, 0, 0), D=(0, 0, 1.2 * k, 0), I=(0.1 * f * min(1, i / 3.0), 1, 0.35, 0))
+frames("race_cannon_fly", 28, cannon_fly)
+
+def energy(i, t):  # 에너지 드링크: 꿀꺽(18틱) 동안 연두빛 → 망원 열화상으로 컷, 주자가 점점 뜨거워짐
+    if i < 18:
+        beat = math.exp(-((i % 10) / 1.6) ** 2)
+        return vecs(A=(0, 0, 1 - 0.03 * beat, 0), E=(0.6, 1.0, 0.35, 0.15 + 0.2 * beat))
+    j = i - 18
+    f = fade((j) / 41.0, 0.8)
+    beat = math.exp(-((j % 10) / 1.6) ** 2)
+    return vecs(A=(0, 0, 0.5 - 0.02 * beat * f, 0.35 if j == 0 else 0), H=(f * min(1, j / 3.0), 0, 0, 0), B=(0, 0.002 * f, 0, 0))
 frames("race_energy", 60, energy)
 
 def hole(i, t):    # 지름길: 땅속으로 빠지며 위에서 어둠이 화면을 덮었다가, 튀어나올 때 걷히며 쿵
@@ -178,5 +199,72 @@ def reverse(i, t):  # 거꾸로: 화면이 한 바퀴 통째로 뒤집히며(가
     tw = math.sin(min(1, i / 22.0) * math.pi)
     return vecs(A=(0, 0, 1 - 0.42 * tw, 0.5 if i == 0 else (0.35 if i == 23 else 0)), B=(0, 0.012 * tw, 0, 0), C=(0, 0, -1, a), E=(1.0, 0.6, 1.0, 0.25 * tw))
 frames("race_reverse", 30, reverse)
+
+
+def overtake(i, t):  # 역전: 집중선이 쫙 + 쿵 확대 후 서서히 풀림
+    f = fade(t, 0.65)
+    k = math.exp(-i / 3.0)
+    return vecs(A=(0, 0, 1 - 0.08 * k - 0.03 * f, 0.4 if i == 0 else 0), G=(f, i // 2, 0, 0), B=(0, 0.004 * k, 0, 0))
+frames("race_overtake", 28, overtake)
+
+
+def comic(i, t):  # 방해 맞은 직후 정지 한 컷: 망점 만화, 쿵 들어왔다 마지막에 풀림
+    s = 1.0 if i < 10 else max(0.0, 1 - (i - 9) / 3.0)
+    return vecs(A=(0, 0, 1 - 0.05 * math.exp(-i / 2.0), 0.5 if i == 0 else 0), G=(0, 0, 0, s))
+frames("race_comic", 13, comic)
+
+
+def mosaic(i, t):  # 순간이동: 9틱까지 칸이 커지며 부서짐 → 12틱 나타날 때 다시 모임
+    if i <= 9: px = 1 + 55 * ease(i / 9.0) ** 2
+    elif i <= 12: px = 56
+    else: px = max(0, 56 * (1 - ease((i - 12) / 6.0)))
+    return vecs(A=(0, 0, 1, 0.35 if i == 12 else 0), G=(0, 0, px if px > 1.5 else 0, 0), E=(0.75, 0.45, 1.0, 0.25 * min(1, px / 20.0)))
+frames("race_mosaic", 20, mosaic)
+
+
+def sprint_(i, t):  # 막판 스퍼트: 결승선에서 망원으로 당긴 열화상
+    f = min(1, i / 4.0) * fade(t, 0.82)
+    return vecs(A=(0.0015 * math.sin(i * 1.3), 0.001 * math.cos(i * 1.7), 0.48, 0.3 if i == 0 else 0), H=(f, 0, 0, 0))
+frames("race_sprint", 40, sprint_)
+
+
+def mini(i, t):  # 출발 전 트랙 소개: 미니어처
+    f = min(1, i / 6.0) * fade(t, 0.85)
+    return vecs(H=(0, f, 0, 0))
+frames("race_mini", 50, mini)
+
+
+def heart(i, t):  # 접전: 두근(쿵) 두근(쿵) 16틱 박자, 테두리가 조여 왔다 풀림
+    p = i % 16
+    beat = math.exp(-(p / 1.4) ** 2) + 0.7 * math.exp(-((p - 4) / 1.4) ** 2)
+    f = min(1, i / 6.0) * fade(t, 0.9)
+    return vecs(A=(0, 0, 1 - 0.035 * beat * f, 0), H=(0, 0, (0.35 + 0.65 * beat) * f, 0))
+frames("race_heart", 48, heart)
+
+
+def replay(i, t):  # 사진 판독 전 다시보기: TV 중계 화면
+    f = min(1, i / 3.0) * (1 if i < 57 else max(0, (59 - i) / 2.0))
+    return vecs(A=(0, 0, 1, 0.25 if i == 0 else 0), B=(0, 0.0025 * f, 0, 0), H=(0, 0, 0, f), I=(0, 1, 0, i))
+frames("race_replay", 60, replay)
+
+
+def iso_json(k):
+    r4 = lambda v: [round(float(x), 5) for x in v]
+    return {"targets": {"swap": {}}, "passes": [
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/race_iso",
+         "inputs": [{"sampler_name": "In", "target": "minecraft:main", "bilinear": True},
+                    {"sampler_name": "Depth", "target": "minecraft:main", "use_depth_buffer": True}], "output": "swap",
+         "uniforms": {"IsoConfig": [{"name": "K", "type": "vec4", "value": r4(k)}]}},
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "minecraft:post/blit",
+         "inputs": [{"sampler_name": "In", "target": "swap"}], "output": "minecraft:main",
+         "uniforms": {"BlitConfig": [{"name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0]}]}}]}
+
+
+d = os.path.join(PFX, "race_iso")
+shutil.rmtree(d, ignore_errors=True)
+os.makedirs(d)
+for i in range(44):   # 1등 골인: 1등과 같은 거리만 컬러 (서서히 빠지고, 끝에 돌아옴)
+    s = ease(min(1, i / 6.0)) * (1 if i < 38 else max(0, (43 - i) / 5.0))
+    json.dump(iso_json((s, 0.35, 0.62, s)), open(os.path.join(d, "f%02d.json" % i), "w"))
 
 print("race fx ok")
