@@ -169,4 +169,12 @@ def magnet(i, t):  # 자석: 화면이 앞으로 빨려 들며 잔상이 늘어�
     return vecs(A=(0, 0, 1 - 0.1 * pull, 0), B=(0, 0.006 * pull, 0, 0), D=(0, 0.03 * pull, 0, 0), E=(0.5, 0.75, 1.0, 0.25 * pull))
 frames("race_magnet", 30, magnet)
 
+
+def reverse(i, t):  # 거꾸로: 화면이 한 바퀴 통째로 뒤집히며(가운데서 거꾸로 섰다가) 돌아옴 + RGB 갈라짐
+    N = 30
+    a = 2 * math.pi * ease(min(1, i / 22.0))
+    tw = math.sin(min(1, i / 22.0) * math.pi)
+    return vecs(A=(0, 0, 1 - 0.42 * tw, 0.5 if i == 0 else (0.35 if i == 23 else 0)), B=(0, 0.012 * tw, 0, 0), C=(0, 0, -1, a), E=(1.0, 0.6, 1.0, 0.25 * tw))
+frames("race_reverse", 30, reverse)
+
 print("race fx ok")
