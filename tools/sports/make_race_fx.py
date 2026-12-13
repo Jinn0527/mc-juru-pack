@@ -1,0 +1,131 @@
+"""달리기 경주 후처리 프레임 (shaders/post/race_fx.fsh). 후처리 셰이더는 시간을 못 받아서 틱마다 값이 다른 json 을 서버가 갈아 끼움.
+사용: python make_race_fx.py <리소스팩>/assets/jurumarble
+
+RaceConfig: A=(흔들x, 흔들y, 확대, 번쩍) B=(반전, RGB갈라짐, 레인띠, 띠위상) C=(그림자, 사진판독, 슬릿위치(<0 끔), 화면돌기)
+            D=(좌우바꾸기, 겹쳐보임, 물결, 눈꺼풀) E=(색 r,g,b, 물들이기) F=(컷인 어둡기, 금빛 선, 띠 기울기, 띠 반높이)
+- race_cutin  : 특수기 컷인. 비스듬한 띠 바깥이 어두워지고 금빛 선 두 줄이 양쪽에서 그어짐 (서버 RaceGame.CUT 와 길이 맞춤)
+
+- race_start  : 출발 총성. 화면이 레인 8줄로 갈라져 어긋났다가 제자리로 + 번쩍
+- race_giant  : 정장 거인 등장. 위에서 그림자가 드리우고, 착지하는 순간 쿵 흔들림
+- race_zap    : 번개. 색 반전 깜빡 + RGB 갈라짐
+- race_slip   : 바나나. 화면이 휘청 돌았다가 돌아옴
+- race_rocket : 로켓. 주황빛 + RGB 떨림 + 레인 띠 떨림
+- race_nap    : 낮잠. 눈꺼풀이 위아래에서 스르르 감겼다 번쩍 뜸
+- race_swap   : 자리 바꾸기. 화면 왼쪽 반과 오른쪽 반이 밀려 자리를 바꾸고 보라 이음매
+- race_drunk  : 술. 겹쳐 보임 + 물결
+- race_photo  : 결승 사진 판독. 세피아 + 슬릿 스캔 + 빨간 판독선 (마지막 장 유지)
+- race_win    : 1등. 금빛 + 레인 띠가 물결치며 춤
+"""
+import json, math, os, shutil, sys
+
+PFX = os.path.join(sys.argv[1], "post_effect")
+
+
+def vecs(A=(0, 0, 1, 0), B=(0, 0, 0, 0), C=(0, 0, -1, 0), D=(0, 0, 0, 0), E=(1, 1, 1, 0), F=(0, 0, -0.12, 0.26)):
+    return [A, B, C, D, E, F]
+
+
+def fx_json(vs):
+    r4 = lambda v: [round(float(x), 5) for x in v]
+    return {"targets": {"swap": {}}, "passes": [
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/race_fx",
+         "inputs": [{"sampler_name": "In", "target": "minecraft:main", "bilinear": True}], "output": "swap",
+         "uniforms": {"RaceConfig": [{"name": "ABCDEF"[i], "type": "vec4", "value": r4(v)} for i, v in enumerate(vs)]}},
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "minecraft:post/blit",
+         "inputs": [{"sampler_name": "In", "target": "swap"}], "output": "minecraft:main",
+         "uniforms": {"BlitConfig": [{"name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0]}]}}]}
+
+
+def frames(name, n, fn):
+    d = os.path.join(PFX, name)
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    for i in range(n):
+        t = i / max(1, n - 1)
+        json.dump(fx_json(fn(i, t)), open(os.path.join(d, "f%02d.json" % i), "w"))
+
+
+ease = lambda t: 1 - (1 - t) ** 3
+fade = lambda t, a=0.7: 1.0 if t < a else max(0.0, 1 - (t - a) / (1 - a))
+ORANGE, GOLD, BLUE, AMBER = (1.0, 0.6, 0.25), (1.0, 0.82, 0.35), (0.6, 0.75, 1.0), (1.0, 0.8, 0.45)
+
+
+def start(i, t):
+    k = 1 - ease(t)
+    return vecs(A=(0, 0, 1 - 0.06 * k, 0.5 * max(0, 1 - i / 2)), B=(0, 0.004 * k, 0.09 * k * k, i * 0.9))
+frames("race_start", 14, start)
+
+
+def giant(i, t):
+    LAND = 14
+    sh = 0.85 * ease(min(1, i / LAND)) if i <= LAND else 0.85 * fade((i - LAND) / (40 - LAND), 0.55)
+    j = i - LAND
+    shake = 0.02 * math.exp(-j / 4.0) if j >= 0 else 0.0
+    sx = shake * math.sin(j * 2.3) if j >= 0 else 0
+    sy = shake * math.cos(j * 3.1) if j >= 0 else 0
+    return vecs(A=(sx, sy, 1 - (0.04 * math.exp(-j / 3.0) if j >= 0 else 0), 0.25 if j == 0 else 0), C=(sh, 0, -1, 0))
+frames("race_giant", 40, giant)
+
+
+def zap(i, t):
+    inv = 1.0 if i in (0, 1, 4) else 0.0
+    return vecs(A=(0.006 * math.sin(i * 2.7) * (1 - t), 0, 1, 0.6 if i == 0 else 0), B=(inv, 0.012 * (1 - ease(t)), 0, 0))
+frames("race_zap", 16, zap)
+
+
+def slip(i, t):
+    roll = 0.32 * math.sin(t * math.pi * 3) * (1 - t)
+    return vecs(A=(0, 0, 1 - 0.08 * math.sin(t * math.pi) , 0), C=(0, 0, -1, roll))
+frames("race_slip", 22, slip)
+
+
+def rocket(i, t):
+    f = fade(t, 0.75)
+    return vecs(A=(0.003 * math.sin(i * 3.3) * f, 0.003 * math.cos(i * 2.1) * f, 1 - 0.05 * f, 0.3 if i == 0 else 0),
+                B=(0, 0.007 * f * (0.6 + 0.4 * math.sin(i * 1.7)), 0.012 * f, i * 1.3), E=(ORANGE[0], ORANGE[1], ORANGE[2], 0.25 * f))
+frames("race_rocket", 26, rocket)
+
+
+def nap(i, t):
+    if t < 0.3: lid = 0.88 * ease(t / 0.3)
+    elif t < 0.85: lid = 0.88 + 0.06 * math.sin((t - 0.3) * 30)
+    else: lid = 0.88 * (1 - ease((t - 0.85) / 0.15))
+    return vecs(A=(0, 0, 1, 0.2 if i == 49 else 0), D=(0, 0, 0, max(0, lid)), E=(BLUE[0], BLUE[1], BLUE[2], 0.3 * min(1, t * 3) * fade(t, 0.85)))
+frames("race_nap", 50, nap)
+
+
+def swap(i, t):
+    if i < 10: s = ease(i / 9)
+    elif i < 14: s = 1.0
+    else: s = 0.0
+    return vecs(A=(0, 0, 1, 0.45 if i == 14 else (0.15 if i == 15 else 0)), B=(0, 0.005 * math.sin(s * math.pi), 0, 0), D=(s, 0, 0, 0))
+frames("race_swap", 18, swap)
+
+
+def drunk(i, t):
+    f = min(1, t * 4) * fade(t, 0.8)
+    return vecs(D=(0, 0.014 * f * (0.6 + 0.4 * math.sin(i * 0.35)), (0.6 + 0.4 * math.sin(i * 0.2)) * f, 0), E=(AMBER[0], AMBER[1], AMBER[2], 0.2 * f))
+frames("race_drunk", 60, drunk)
+
+
+def photo(i, t):
+    s = ease(min(1, i / 5))
+    return vecs(A=(0, 0, 1, 0.7 if i == 0 else (0.3 if i == 1 else 0)), C=(0, s, 0.5, 0))
+frames("race_photo", 12, photo)
+
+
+def win(i, t):
+    f = fade(t, 0.75)
+    return vecs(A=(0, 0, 1 - 0.03 * f, 0.45 * max(0, 1 - i / 3)), B=(0, 0.003 * f, 0.03 * f, i * 0.45), E=(GOLD[0], GOLD[1], GOLD[2], 0.35 * f))
+frames("race_win", 50, win)
+
+
+def cutin(i, t):
+    N = 36
+    dark = 0.62 * ease(min(1, i / 4)) * (1 if i < N - 5 else max(0, (N - 1 - i) / 4))
+    line = ease(min(1, i / 7))
+    glow = 1 if i < N - 5 else max(0, (N - 1 - i) / 4)
+    return vecs(A=(0, 0, 1 - 0.03 * (1 - ease(min(1, i / 6))), 0.35 if i == 0 else 0), F=(dark, line * glow, -0.12, 0.26))
+frames("race_cutin", 36, cutin)
+
+print("race fx ok")
