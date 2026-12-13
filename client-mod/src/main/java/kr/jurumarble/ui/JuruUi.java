@@ -41,6 +41,7 @@ public class JuruUi implements ClientModInitializer {
 		BodyFx.init();
 		WingTrail.init();
 		BoardHud.init();
+		PostWarm.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
 		ClientPlayNetworking.registerGlobalReceiver(Msg.TYPE, (msg, ctx) -> ctx.client().execute(() -> handle(msg.json())));
