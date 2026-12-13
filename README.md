@@ -27,10 +27,10 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 ## UI 모드 (client-mod/)
 
-Fabric 모드 `jurumarble-ui` (지금 **1.0.17**, 모드팩 **1.8.18**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준.
+Fabric 모드 `jurumarble-ui` (지금 **1.0.21**, 모드팩 **1.8.24**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준.
 
 새 버전 내는 순서:
-1. `client-mod/gradle.properties` 의 `version` 과 `JuruUi.java` 의 `"ver"` 를 같이 올린다.
+1. `client-mod/gradle.properties` 의 `version` 을 올린다 (서버에 보내는 버전은 1.0.21부터 빌드 버전을 그대로 씀).
 2. `JAVA_HOME=<JDK25> ./gradlew clean build`
 3. 새 jar 를 `modpack/overrides/mods/` 에 **먼저 복사**한 다음 옛 jar 를 `git rm` 한다.
 4. `modpack/modrinth.index.json` 의 `versionId` 를 올리고 push.

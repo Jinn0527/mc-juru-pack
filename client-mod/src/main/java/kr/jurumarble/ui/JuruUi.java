@@ -49,7 +49,8 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
-				o.addProperty("ver", "1.0.19");
+				o.addProperty("ver", net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("jurumarble_ui")
+						.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("0"));   // 빌드 버전을 그대로 (손으로 안 올려도 됨)
 				sender.sendPacket(new Msg(o.toString()));
 			}
 		});
