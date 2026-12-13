@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -40,7 +41,8 @@ abstract class PostPipelineShareMixin {
 
 	@Unique
 	private static List<Object> jurumarble$key(RenderPipeline p) {
-		return List.of(p.getShaders(), p.getShaderDefines(), p.getBindGroupLayouts(), p.getDepthStencilState(),
+		// Arrays.asList: 후처리 파이프라인은 깊이 설정이 null → List.of 는 null 을 못 받아 터짐 (1.0.24 버그)
+		return Arrays.asList(p.getShaders(), p.getShaderDefines(), p.getBindGroupLayouts(), p.getDepthStencilState(),
 				p.getPolygonMode(), p.isCull(), p.getColorTargetStates(), p.getVertexFormatBindings(),
 				p.getPrimitiveTopology(), p.pushConstantSize(), p.wantsDepthTexture());
 	}

@@ -19,6 +19,7 @@ public final class PostWarm {
 	private static final boolean ALL = Boolean.getBoolean("jurumarble.warmAll");   // 시험용: 모든 프레임
 	private static int total;
 	private static long nanos;
+	private static int fails;
 
 	private PostWarm() {}
 
@@ -38,6 +39,7 @@ public final class PostWarm {
 					.forEach(QUEUE::add);
 			total = QUEUE.size();
 			nanos = 0;
+			fails = 0;
 		}
 		int n = ALL ? 40 : 1;
 		for (int i = 0; i < n; i++) {
@@ -46,9 +48,12 @@ public final class PostWarm {
 			long t0 = System.nanoTime();
 			try {
 				mc.getShaderManager().getPostChain(id, LevelTargetBundle.MAIN_TARGETS);
-			} catch (Throwable ignored) { }
+			} catch (Throwable t) {
+				fails++;
+				if (fails <= 3) org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("[PostWarm] {} 만들기 실패", id, t);
+			}
 			nanos += System.nanoTime() - t0;
-			if (QUEUE.isEmpty()) org.slf4j.LoggerFactory.getLogger("jurumarble_ui").info("[PostWarm] 화면 효과 {}개 미리 만듦 ({} ms)", total, nanos / 1_000_000);
+			if (QUEUE.isEmpty()) org.slf4j.LoggerFactory.getLogger("jurumarble_ui").info("[PostWarm] 화면 효과 {}개 미리 만듦, 실패 {}개 ({} ms)", total, fails, nanos / 1_000_000);
 		}
 	}
 }
