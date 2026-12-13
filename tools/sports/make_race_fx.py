@@ -7,7 +7,7 @@ RaceConfig: A=(흔들x, 흔들y, 확대, 번쩍) B=(반전, RGB갈라짐, 레인
 
 - race_start  : 출발 총성. 화면이 레인 8줄로 갈라져 어긋났다가 제자리로 + 번쩍
 - race_giant  : 정장 거인 등장. 위에서 그림자가 드리우고, 착지하는 순간 쿵 흔들림
-- race_zap    : 번개. 색 반전 깜빡 + RGB 갈라짐
+- race_zap    : 번개. 해골 번쩍(엑스레이)에 맞춰 파란 음화 깜빡 + 덜덜 떨림
 - race_slip   : 바나나. 화면이 휘청 돌았다가 돌아옴
 - race_rocket : 로켓. 주황빛 + RGB 떨림 + 레인 띠 떨림
 - race_nap    : 낮잠. 눈꺼풀이 위아래에서 스르르 감겼다 번쩍 뜸
@@ -67,10 +67,12 @@ def giant(i, t):
 frames("race_giant", 40, giant)
 
 
-def zap(i, t):
-    inv = 1.0 if i in (0, 1, 4) else 0.0
-    return vecs(A=(0.006 * math.sin(i * 2.7) * (1 - t), 0, 1, 0.6 if i == 0 else 0), B=(inv, 0.012 * (1 - ease(t)), 0, 0))
-frames("race_zap", 16, zap)
+def zap(i, t):   # 번개 (서버 RaceGame.zap 과 박자 맞춤): 2틱마다 해골이 보일 때 화면이 파란 음화(엑스레이), 덜덜 떨림
+    xray = (i // 2) % 2 == 1 and i < 37
+    k = max(0.0, 1 - i / 40.0)
+    return vecs(A=(0.008 * k * math.sin(i * 2.7), 0.006 * k * math.cos(i * 3.9), 1, 0.6 if i == 0 else 0),
+                B=(0.92 if xray else 0, 0.012 * k, 0, 0), E=(0.55, 0.8, 1.0, 0.45 if xray else 0.1 * k))
+frames("race_zap", 45, zap)
 
 
 def slip(i, t):
