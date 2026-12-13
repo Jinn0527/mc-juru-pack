@@ -141,4 +141,32 @@ def cheer_(i, t):  # 응원단: 관중석 카메라 플래시가 여기저기 �
     return vecs(A=(0, 0, 1 - 0.035 * beat * f, flashes.get(i, 0) * f), E=(1.0, 0.85, 0.5, 0.22 * f))
 frames("race_cheer", 44, cheer_)
 
+
+def cannon(i, t):  # 대포: 펑! 화면이 확 밀려났다 돌아오며 충격파 물결 + 흔들림 + 번쩍
+    k = math.exp(-i / 4.0)
+    return vecs(A=(0.02 * k * math.sin(i * 2.9), 0.015 * k * math.cos(i * 3.7), 1 + 0.14 * k, 0.6 if i == 0 else (0.25 if i == 1 else 0)),
+                B=(0, 0.01 * k, 0, 0), D=(0, 0, 1.2 * k, 0))
+frames("race_cannon", 24, cannon)
+
+def energy(i, t):  # 에너지 드링크: 연두빛 심장 박동, 갈수록 RGB 가 벌어지고 레인 띠가 떨림
+    f = fade(t, 0.8)
+    beat = math.exp(-((i % 10) / 1.6) ** 2)
+    g = min(1, t * 1.6)
+    return vecs(A=(0, 0, 1 - 0.045 * beat * f, 0), B=(0, (0.002 + 0.008 * g) * f, 0.008 * g * f * beat, i * 1.1), E=(0.6, 1.0, 0.35, (0.15 + 0.25 * beat) * f))
+frames("race_energy", 60, energy)
+
+def hole(i, t):    # 지름길: 땅속으로 빠지며 위에서 어둠이 화면을 덮었다가, 튀어나올 때 걷히며 쿵
+    if i <= 11: sh = ease(i / 11.0) * 1.0
+    elif i <= 22: sh = 1.0
+    else: sh = max(0.0, 1 - ease((i - 22) / 8.0))
+    j = i - 24
+    k = math.exp(-j / 3.0) if j >= 0 else 0
+    return vecs(A=(0.012 * k * math.sin(j * 2.5), 0.012 * k, 1 + 0.06 * k, 0.3 if j == 0 else 0), C=(sh, 0, -1, 0))
+frames("race_hole", 36, hole)
+
+def magnet(i, t):  # 자석: 화면이 앞으로 빨려 들며 잔상이 늘어졌다 붙음 + 파란 기운
+    pull = math.sin(min(1, t * 1.25) * math.pi)
+    return vecs(A=(0, 0, 1 - 0.1 * pull, 0), B=(0, 0.006 * pull, 0, 0), D=(0, 0.03 * pull, 0, 0), E=(0.5, 0.75, 1.0, 0.25 * pull))
+frames("race_magnet", 30, magnet)
+
 print("race fx ok")
