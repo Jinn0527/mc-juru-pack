@@ -11,7 +11,7 @@ RaceConfig: A=(흔들x, 흔들y, 확대, 번쩍) B=(반전, RGB갈라짐, 레인
 - race_slip   : 바나나. 화면이 휘청 돌았다가 돌아옴
 - race_rocket : 로켓. 주황빛 + RGB 떨림 + 레인 띠 떨림
 - race_nap    : 낮잠. 눈꺼풀이 위아래에서 스르르 감겼다 번쩍 뜸
-- race_swap   : 자리 바꾸기. 화면 왼쪽 반과 오른쪽 반이 밀려 자리를 바꾸고 보라 이음매
+- race_swap   : 순간이동. 화면 왼쪽 반과 오른쪽 반이 밀려 자리를 바꾸고 보라 이음매
 - race_drunk  : 술. 겹쳐 보임 + 물결
 - race_photo  : 결승 사진 판독. 세피아 + 슬릿 스캔 + 빨간 판독선 (마지막 장 유지)
 - race_win    : 1등. 금빛 + 레인 띠가 물결치며 춤
@@ -127,5 +127,18 @@ def cutin(i, t):
     glow = 1 if i < N - 5 else max(0, (N - 1 - i) / 4)
     return vecs(A=(0, 0, 1 - 0.03 * (1 - ease(min(1, i / 6))), 0.35 if i == 0 else 0), F=(dark, line * glow, -0.12, 0.26))
 frames("race_cutin", 36, cutin)
+
+
+def skate(i, t):   # 스케이트보드: 화면이 서핑하듯 좌우로 기울고, 레인 띠가 물결처럼 흐름
+    f = min(1, t * 5) * fade(t, 0.75)
+    return vecs(A=(0, 0, 1 - 0.04 * f, 0.25 if i == 0 else 0), B=(0, 0.002 * f, 0.02 * f, i * 0.6), C=(0, 0, -1, 0.09 * math.sin(i * 0.33) * f))
+frames("race_skate", 40, skate)
+
+def cheer_(i, t):  # 응원단: 관중석 카메라 플래시가 여기저기 터지고, 함성에 맞춰 화면이 쿵쿵
+    f = fade(t, 0.75)
+    flashes = {0: 0.5, 3: 0.25, 7: 0.35, 11: 0.2, 15: 0.3, 20: 0.22, 26: 0.28, 31: 0.18, 37: 0.15}
+    beat = math.exp(-((i % 8) / 2.0) ** 2)
+    return vecs(A=(0, 0, 1 - 0.035 * beat * f, flashes.get(i, 0) * f), E=(1.0, 0.85, 0.5, 0.22 * f))
+frames("race_cheer", 44, cheer_)
 
 print("race fx ok")
