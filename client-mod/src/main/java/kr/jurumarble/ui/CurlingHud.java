@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
 /**
- * 컬링 중 화면 오른쪽에 위에서 본 하우스 미니맵 (위 = 백라인 쪽, 아래 = 호그라인).
+ * 컬링 중 화면 왼쪽에 위에서 본 하우스 미니맵 (위 = 백라인 쪽, 아래 = 호그라인).
  * 서버 메시지: {"op":"curling","on":true,"w":반폭,"tee":,"r":하우스반지름,"hog":,"back":,"end":,"sr":스톤반지름,"zone":가드보호중,
  *   "stones":[[u,z,rgb,flag],...]}  flag 1 = 점수 나는 스톤, 2 = 지금 미끄러지는 스톤. {"op":"curling","on":false} = 지움
  */
@@ -34,7 +34,7 @@ final class CurlingHud {
 		double k = 9;                                   // 1블록 = 9칸
 		int W = (int) Math.round(2 * hw * k), H = (int) Math.round((z1 - z0) * k);
 		int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
-		int x0 = sw - W - 10, y0 = (sh - H) / 2 + 6;
+		int x0 = 10, y0 = (sh - H) / 2 + 6;
 		// 화면 좌표: u → 오른쪽, z 가 클수록 위
 		double cx = x0 + W / 2.0;
 		java.util.function.DoubleUnaryOperator Y = z -> y0 + (z1 - z) * k;
