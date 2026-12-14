@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.32",
+    "versionId": "1.8.33",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (음성 채팅 + Fresh Animations + 셰이더)",
     "files": [
@@ -334,6 +334,21 @@
                 "https://cdn.modrinth.com/data/v3CYg2V9/versions/L82cDNN9/drippyloadingscreen_fabric_3.2.0_MC_26.3.jar"
             ],
             "fileSize": 866557
+        },
+        {
+            "path": "mods/dreamdisplays-fabric-26.3-1.10.12.jar",
+            "hashes": {
+                "sha1": "2d2465c3c6047c94daa9c7e2f9c62d44d9287879",
+                "sha512": "f8c1e2df96909441e21dffafc7af8b47d8c9a79c95af956b3c28b8b03a74921e1d719e4914533831d3db0224ef89d066e81166874a14964c9c513ab968ba6e54"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://cdn.modrinth.com/data/4IIKQyBu/versions/mnXItaUD/dreamdisplays-fabric-26.3-1.10.12.jar"
+            ],
+            "fileSize": 26992658
         }
     ],
     "dependencies": {
