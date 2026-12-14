@@ -41,6 +41,7 @@ public class JuruUi implements ClientModInitializer {
 		BodyFx.init();
 		WingTrail.init();
 		BoardHud.init();
+		CurlingHud.init();
 		PostWarm.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
@@ -80,6 +81,7 @@ public class JuruUi implements ClientModInitializer {
 			case "waist" -> BodyFx.setWaist(o.getAsJsonObject("players"));
 			case "tweak" -> Tweak.set(o.getAsJsonObject("players"));
 			case "board" -> BoardHud.set(o.get("text").getAsString());
+			case "curling" -> CurlingHud.set(o);
 			case "afterimage" -> Afterimage.set(o.getAsJsonArray("players"));
 			case "title" -> TitleFx.set(o.getAsJsonObject("players"));
 			default -> { }
