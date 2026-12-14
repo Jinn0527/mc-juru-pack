@@ -27,7 +27,7 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 ## UI 모드 (client-mod/)
 
-Fabric 모드 `jurumarble-ui` (지금 **1.0.25**, 모드팩 **1.8.28**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준.
+Fabric 모드 `jurumarble-ui` (지금 **1.0.25**, 모드팩 **1.8.29**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준.
 
 새 버전 내는 순서:
 1. `client-mod/gradle.properties` 의 `version` 을 올린다 (서버에 보내는 버전은 1.0.21부터 빌드 버전을 그대로 씀).
@@ -46,3 +46,7 @@ Fabric 모드 `jurumarble-ui` (지금 **1.0.25**, 모드팩 **1.8.28**): 치장 
 
 - `cosmetics/` 치장 모델·아이콘·복셀 날개(`voxel_wings.py`)·복셀 튜브(`voxel_rings.py`)
 - `miniboard/` 미니 보드판 그림 · `vote/` 투표 카드 · `ui/` 상점 창 그림과 글꼴
+
+## 다른 사람 모드 (overrides/mods 에 직접 넣은 것)
+
+- `kangetsulyrics-1.3.0+26.3.jar` (Kangetsu Lyrics, CurseForge 전용, ARR): 듣는 노래 가사를 월드에 띄움. 게임 안에서 K 로 설정. 만든 사람 허락받고 넣음 (2026-12-14).
