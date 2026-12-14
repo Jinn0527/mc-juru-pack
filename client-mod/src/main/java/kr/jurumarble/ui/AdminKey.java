@@ -1,5 +1,7 @@
 package kr.jurumarble.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
@@ -11,7 +13,7 @@ final class AdminKey {
 
 	static void init() {
 		KeyMapping.Category cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("jurumarble", "main"));
-		minigame = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.minigame", 74 /* J */, cat));
+		minigame = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.minigame_menu", InputConstants.KEY_J, cat));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (minigame.consumeClick()) {
 				if (mc.player == null || mc.getConnection() == null) continue;
