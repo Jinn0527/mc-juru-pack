@@ -2,7 +2,7 @@
 사용: python make_chick_fx.py <리소스팩>/assets/jurumarble
 
 ChickConfig: A=(흔들림px, 확대, 레터박스, 비네트) B=(금빛, 햇살, 햇살 회전, 반짝이) C=(번쩍, 집중선, 씨앗, 채도)
-- chick_giant  (100장 = 5초): 땅 울림(흔들림·어두워짐·레터박스) → 20장째 컷(번쩍) → 커지는 동안 집중선·햇살 → 60장째 팡파레 → 사라짐
+- chick_giant  (100장 = 5초, chick_egg.fsh): 화면 가장자리부터 달걀 껍질이 덮이고 가운데부터 금 → 20장째(카메라 컷) 껍질 조각이 우수수 떨어지며 대왕 병아리가 드러남
                 서버 ChickenManager.giant 의 틱(20 = 카메라 컷, 60 = 다 커짐)과 맞춤
 - chick_jackpot (24장): 10마리 대박. 번쩍 + 금빛 햇살 빠르게 돌고 반짝이
 """
@@ -51,7 +51,37 @@ def giant(i):
     return [(0, zoom, fade, 0.35 * fade), (0.35 * fade, 0.9 * fade, i * 0.07, 1.0 * fade), (flash, 0, seed, 1 + 0.35 * fade)]
 
 
-frames("chick_giant", 100, giant)
+# (예전 햇살판 giant 는 남겨만 둠) 대왕 병아리 = 화면이 달걀 속이 됨: shaders/post/chick_egg.fsh
+def egg_json(A, B):
+    r4 = lambda v: [round(float(x), 5) for x in v]
+    return {"targets": {"swap": {}}, "passes": [
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "jurumarble:post/chick_egg",
+         "inputs": [{"sampler_name": "In", "target": "minecraft:main", "bilinear": True}], "output": "swap",
+         "uniforms": {"EggConfig": [{"name": "A", "type": "vec4", "value": r4(A)}, {"name": "B", "type": "vec4", "value": r4(B)}]}},
+        {"vertex_shader": "minecraft:core/screenquad", "fragment_shader": "minecraft:post/blit",
+         "inputs": [{"sampler_name": "In", "target": "swap"}], "output": "minecraft:main",
+         "uniforms": {"BlitConfig": [{"name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0]}]}}]}
+
+
+def egg(i):
+    """0~19 땅 울림: 가장자리부터 껍질이 덮이고(17장째 다 덮임) 12장째부터 가운데에서 금 → 20 카메라 컷 = 깨짐 시작
+    → 20~52 조각이 우수수 떨어짐 → 그 뒤는 그대로 (서버 ChickenManager.giant: 20 = 컷, 60 = 다 커짐)"""
+    seed = float(i)
+    if i < 20:
+        t = i / 19
+        cover = ease(min(1.0, i / 17))
+        crack = max(0.0, (i - 12) / 7)
+        return egg_json((cover, crack * 0.5, 0, seed), (1.5 + 6 * t, 0.22 * (1 - cover) + 0.06, 0.15, 0.35 * t))
+    if i < 54:
+        t = (i - 20) / 33
+        return egg_json((1, 1, t, seed), (3.0 * max(0.0, 1 - (i - 20) / 6), 0.06, 0.15 * (1 - t), 0.35 * (1 - t)))
+    return egg_json((0, 0, 0, seed), (0, 0, 0, 0))
+
+
+shutil.rmtree(os.path.join(PFX, "chick_giant"), ignore_errors=True)
+os.makedirs(os.path.join(PFX, "chick_giant"))
+for i in range(100):
+    json.dump(egg(i), open(os.path.join(PFX, "chick_giant", "f%02d.json" % i), "w"))
 
 
 def jackpot(i):
