@@ -43,6 +43,7 @@ public class JuruUi implements ClientModInitializer {
 		BoardHud.init();
 		CurlingHud.init();
 		AdminKey.init();
+		TaskHud.init();
 		PostWarm.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
@@ -78,7 +79,10 @@ public class JuruUi implements ClientModInitializer {
 			}
 			case "close" -> { if (mc.gui.screen() instanceof UiScreen) mc.gui.setScreen(null); }
 			case "mission" -> MissionScreen.open(o);
-			case "mission_close" -> { if (mc.gui.screen() instanceof MissionScreen) mc.gui.setScreen(null); }
+			case "mission_close" -> { if (mc.gui.screen() instanceof MissionScreen || mc.gui.screen() instanceof CamScreen) mc.gui.setScreen(null); }
+			case "rooms" -> MissionScreen.rooms(o);
+			case "cams" -> CamScreen.open(o);
+			case "tasks" -> TaskHud.set(o);
 			case "fx" -> BodyFx.set(o.getAsJsonObject("players"));
 			case "aura" -> Aura.set(o.getAsJsonObject("players"));
 			case "waist" -> BodyFx.setWaist(o.getAsJsonObject("players"));

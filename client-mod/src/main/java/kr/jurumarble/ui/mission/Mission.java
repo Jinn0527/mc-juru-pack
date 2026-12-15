@@ -4,7 +4,8 @@ import java.util.Random;
 
 /** 미션 하나 (마크 코드에 기대지 않음). 판 320×218, 놀이 칸은 y 28~190. 종류 이름은 플러그인 Missions.Kind 와 맞춤 */
 public abstract class Mission {
-	public static final String[] KINDS = {"wires", "card", "pour", "leaves", "radio", "bells", "mosquito", "bolts"};
+	public static final String[] KINDS = {"wires", "card", "pour", "leaves", "radio", "bells", "mosquito", "bolts",
+			"asteroids", "reactor", "manifolds", "shields", "chart", "steer", "trash", "distributor", "divert", "accept", "download", "upload", "scan", "sample", "fuelcan", "fuel", "align"};
 
 	protected static final float PI = (float) Math.PI;
 	protected static final int RED = 0xFFE5484D, BLUE = 0xFF3E8BFF, YEL = 0xFFFFC53D, GRN = 0xFF46C36F, DARK = 0xFF232833;
@@ -22,7 +23,10 @@ public abstract class Mission {
 		rnd = new Random(seed);
 	}
 
-	public static Mission of(String kind, long seed) {
+	public static Mission of(String kind, long seed) { return of(kind, seed, ""); }
+
+	/** arg = 서버가 붙인 말 (전력 돌리기: 방 이름, 신체검사: 사람 이름) */
+	public static Mission of(String kind, long seed, String arg) {
 		return switch (kind) {
 			case "wires" -> new MissionsA.Wires(seed);
 			case "card" -> new MissionsA.Card(seed);
@@ -32,6 +36,23 @@ public abstract class Mission {
 			case "bells" -> new MissionsB.Bells(seed);
 			case "mosquito" -> new MissionsB.Mosquito(seed);
 			case "bolts" -> new MissionsB.Bolts(seed);
+			case "asteroids" -> new MissionsC.Asteroids(seed);
+			case "reactor" -> new MissionsC.Reactor(seed);
+			case "manifolds" -> new MissionsC.Manifolds(seed);
+			case "shields" -> new MissionsC.Shields(seed);
+			case "chart" -> new MissionsC.Chart(seed);
+			case "steer" -> new MissionsC.Steer(seed);
+			case "trash" -> new MissionsC.Trash(seed);
+			case "distributor" -> new MissionsC.Distributor(seed);
+			case "divert" -> new MissionsD.Divert(seed, arg.isEmpty() ? MissionsD.Divert.ROOM[(int) (seed & 7)] : arg);
+			case "accept" -> new MissionsD.Accept(seed);
+			case "download" -> new MissionsD.Data(seed, false);
+			case "upload" -> new MissionsD.Data(seed, true);
+			case "scan" -> new MissionsD.Scan(seed, arg);
+			case "sample" -> new MissionsD.Sample(seed);
+			case "fuelcan" -> new MissionsD.Fuel(seed, false);
+			case "fuel" -> new MissionsD.Fuel(seed, true);
+			case "align" -> new MissionsD.Align(seed);
 			default -> null;
 		};
 	}

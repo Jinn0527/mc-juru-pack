@@ -29,6 +29,14 @@ public interface Pen {
 		}
 	}
 
+	/** 꼭짓점이 위아래인 육각형 */
+	default void hex(float cx, float cy, float r, int c) {
+		for (float y = -r; y < r; y++) {
+			float w = r * 0.866f * Math.min(1, (r - Math.abs(y + 0.5f)) * 2 / r);
+			rect(cx - w, cy + y, w * 2, 1.05f, c);
+		}
+	}
+
 	default void line(float x1, float y1, float x2, float y2, float th, int c) {
 		float dx = x2 - x1, dy = y2 - y1;
 		push();

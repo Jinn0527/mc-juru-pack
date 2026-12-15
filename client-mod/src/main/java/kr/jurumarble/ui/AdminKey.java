@@ -10,9 +10,10 @@ import net.minecraft.resources.Identifier;
 /** J 키 = 서버에 /board minigame gui 를 보냄 (서버가 관리자인지 확인하고 창을 띄움). 조작 설정에서 바꿀 수 있음 */
 final class AdminKey {
 	private static KeyMapping minigame;
+	static KeyMapping.Category cat;
 
 	static void init() {
-		KeyMapping.Category cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("jurumarble", "main"));
+		cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("jurumarble", "main"));
 		minigame = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.minigame_menu", InputConstants.KEY_J, cat));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (minigame.consumeClick()) {

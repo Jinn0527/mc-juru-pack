@@ -5,6 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import kr.jurumarble.ui.mission.Mission;
 import kr.jurumarble.ui.mission.MissionPanel;
 import kr.jurumarble.ui.mission.Pen;
+import kr.jurumarble.ui.mission.SkeldMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -35,12 +36,24 @@ public final class MissionScreen extends Screen {
 	}
 
 	static void open(JsonObject o) {
-		Mission m = Mission.of(o.get("kind").getAsString(), o.get("seed").getAsLong());
+		String kind = o.get("kind").getAsString();
+		Mission m = kind.equals("admin") ? new SkeldMap(true) : Mission.of(kind, o.get("seed").getAsLong(), o.has("arg") ? o.get("arg").getAsString() : "");
 		if (m != null) Minecraft.getInstance().gui.setScreen(new MissionScreen(o.get("id").getAsString(), m));
 	}
 
+	/** 내 지도 (K 키). 서버에 알릴 것 없음 */
+	static void map() { Minecraft.getInstance().gui.setScreen(new MissionScreen("", new SkeldMap(false))); }
+
+	/** 관리실 지도: 방마다 사람 수가 새로 옴 */
+	static void rooms(JsonObject o) {
+		if (!(Minecraft.getInstance().gui.screen() instanceof MissionScreen s) || !(s.m instanceof SkeldMap k) || !k.admin) return;
+		var a = o.getAsJsonArray("n");
+		k.count = new int[a.size()];
+		for (int i = 0; i < a.size(); i++) k.count[i] = a.get(i).getAsInt();
+	}
+
 	private void tell(String op) {
-		if (sent) return;
+		if (sent || id.isEmpty()) return;
 		sent = true;
 		JsonObject o = new JsonObject();
 		o.addProperty("op", op);
@@ -50,6 +63,15 @@ public final class MissionScreen extends Screen {
 
 	@Override
 	public boolean isPauseScreen() { return false; }
+
+	@Override
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent ev) {
+		if (m instanceof SkeldMap && TaskHud.map.matches(ev)) {   // 지도는 같은 키로 닫기
+			onClose();
+			return true;
+		}
+		return super.keyPressed(ev);
+	}
 
 	@Override
 	public void removed() {
@@ -78,6 +100,10 @@ public final class MissionScreen extends Screen {
 		layout();
 		open = Math.min(1, open + dt * 5);
 		m.tick(dt);
+		if (m instanceof SkeldMap k && !k.admin && minecraft.player != null) {
+			k.marks = TaskHud.marks();
+			k.me = new float[]{(float) minecraft.player.getX() - TaskHud.ox, (float) minecraft.player.getZ() - TaskHud.oz, minecraft.player.getYRot()};
+		}
 		if (m.isDone()) {
 			if (doneT < 0) {
 				doneT = 0;

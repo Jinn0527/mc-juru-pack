@@ -76,22 +76,61 @@ public class Preview {
 			for (int g = 0; g < 200 && m.hit < (half ? 4 : 10); g++) { int b = g % 5; m.press(m.x[b], m.y[b]); m.release(m.mx, m.my); wait(m, 0.4f); }
 		} else if (m0 instanceof MissionsB.Bolts m) {
 			for (int i = 0; i < (half ? 2 : 4); i++) { float[] p = MissionsB.Bolts.P[i]; m.press(p[0] + 18, p[1]); turn(m, p[0], p[1], (MissionsB.Bolts.TURNS - m.tw[i]) * 6.2832f * (half && i == 1 ? 0.5f : 1) + (half ? 0 : 0.3f)); m.release(m.mx, m.my); }
+		} else if (m0 instanceof MissionsC.Asteroids m) {
+			wait(m, 1.5f);
+			for (int q = 0; q < 900 && m.hit < (half ? 7 : 20); q++) { int b = -1; for (int i = 0; i < MissionsC.Asteroids.N; i++) if (m.x[i] > 30 && m.x[i] < 285 && m.y[i] > 34 && m.y[i] < 184) b = i; if (b >= 0) { m.press(m.x[b], m.y[b]); m.release(m.mx, m.my); } wait(m, half && m.hit == 7 ? 0.05f : 0.3f); }
+		} else if (m0 instanceof MissionsC.Reactor m) {
+			for (int q = 0; q < 4000 && !m.isDone(); q++) { m.tick(DT); if (half && m.round == 2 && q % 40 == 20) return; if (!m.show) { int b = m.seq[m.at]; m.press(MissionsC.Reactor.cx(1, b), MissionsC.Reactor.cy(b)); m.release(m.mx, m.my); wait(m, 0.2f); } }
+		} else if (m0 instanceof MissionsC.Manifolds m) {
+			while (!m.isDone() && (!half || m.next < 5)) for (int i = 0; i < 10; i++) if (m.num[i] == m.next) { m.press(MissionsC.Manifolds.cx(i), MissionsC.Manifolds.cy(i)); m.release(m.mx, m.my); wait(m, 0.2f); break; }
+		} else if (m0 instanceof MissionsC.Shields m) {
+			for (int i = 0; i < 7; i++) if (!m.on[i]) { m.press(MissionsC.Shields.cx(i), MissionsC.Shields.cy(i)); m.release(m.mx, m.my); wait(m, 0.25f); if (half) return; }
+		} else if (m0 instanceof MissionsC.Chart m) {
+			m.press(m.x(0), m.y(0));
+			for (float q = 0; q <= (half ? 2.4f : 4.001f) && !m.isDone(); q += 0.04f) { m.mouse(m.x(Math.min(q, 4)), m.y(Math.min(q, 4))); m.tick(DT); }
+			if (!half) m.release(m.mx, m.my);
+		} else if (m0 instanceof MissionsC.Steer m) {
+			m.press(m.x, m.y); float sx = m.x, sy = m.y, e = half ? 0.4f : 1;
+			for (int i = 1; i <= 30; i++) { m.mouse(sx + (160 - sx) * i / 30 * e, sy + (109 - sy) * i / 30 * e); m.tick(DT); }
+			if (!half) m.release(m.mx, m.my);
+		} else if (m0 instanceof MissionsC.Trash m) {
+			m.press(266, m.ly); for (int i = 0; i <= 20; i++) { m.mouse(266, 62 + i * 5); m.tick(DT); } wait(m, half ? 0.7f : 3);
+		} else if (m0 instanceof MissionsC.Distributor m) {
+			for (int q = 0; q < 4000 && !m.isDone(); q++) { m.tick(DT); if (half && m.cur == 1) return; if (m.hit()) { m.press(252, MissionsC.Distributor.y(m.cur)); m.release(m.mx, m.my); } }
+		} else if (m0 instanceof MissionsD.Divert m) {
+			m.press(MissionsD.Divert.x(m.pick), m.y); for (int i = 0; i <= (half ? 8 : 25); i++) { m.mouse(m.mx, 112 - i * 2); m.tick(DT); }
+		} else if (m0 instanceof MissionsD.Accept m) {
+			wait(m, 0.5f); m.press(160, 109); m.release(160, 109); wait(m, half ? 0.5f : 2);
+		} else if (m0 instanceof MissionsD.Data m) {
+			m.press(160, 160); m.release(160, 160); wait(m, half ? 5 : 10);
+		} else if (m0 instanceof MissionsD.Scan m) {
+			wait(m, half ? 6 : 11);
+		} else if (m0 instanceof MissionsD.Sample m) {
+			m.press(160, 175); m.release(160, 175); wait(m, 13.2f); if (!half) { m.press(MissionsD.Sample.x(m.odd), 175); m.release(m.mx, 175); }
+		} else if (m0 instanceof MissionsD.Fuel m) {
+			m.press(266, 140); wait(m, half ? 2 : 4);
+		} else if (m0 instanceof MissionsD.Align m) {
+			m.press(MissionsD.Align.hx(m.v), MissionsD.Align.hy(m.v)); if (half) return; float v = m.v; for (int i = 1; i <= 30; i++) { m.mouse(270, 109 + v * 60 * (1 - i / 30f)); m.tick(DT); } m.release(m.mx, m.my);
 		}
 	}
 
 	public static void main(String[] a) throws Exception {
 		int n = Mission.KINDS.length, w = 340 * K, h = 238 * K;
-		BufferedImage sheet = new BufferedImage(w * 3, h * 3, BufferedImage.TYPE_INT_RGB);
+		BufferedImage sheet = new BufferedImage(w * 5, h * 6, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = sheet.createGraphics();
 		for (int i = 0; i < n; i++) {
 			int win = 0; float tm = 0;
 			for (long seed = 0; seed < 50; seed++) { Mission m = Mission.of(Mission.KINDS[i], seed); solve(m, false); if (m.isDone()) win++; tm += m.time; }
 			System.out.printf("%-9s 풀림 %d/50, 봇 평균 %.1f초%n", Mission.KINDS[i], win, tm / 50);
 			Mission m = Mission.of(Mission.KINDS[i], 5); solve(m, true);
-			g.drawImage(shot(m, -1), i % 3 * w, i / 3 * h, null);
+			g.drawImage(shot(m, -1), i % 5 * w, i / 5 * h, null);
 		}
 		Mission m = Mission.of("wires", 5); solve(m, false);
-		g.drawImage(shot(m, 0.5f), 2 * w, 2 * h, null);
+		g.drawImage(shot(m, 0.5f), 0, 5 * h, null);
+		SkeldMap k = new SkeldMap(true); k.count = new int[]{3, 0, 1, 2, 0, 0, 1, 0, 1, 0, 1, 0, 0, 7};
+		g.drawImage(shot(k, -1), w, 5 * h, null);
+		k = new SkeldMap(false); k.marks = java.util.List.of(new float[]{121, 64, 0}, new float[]{8, 38, 0}, new float[]{62, 50, 1}); k.me = new float[]{95, 20, 90};
+		g.drawImage(shot(k, -1), 2 * w, 5 * h, null);
 		javax.imageio.ImageIO.write(sheet, "png", new File(a[0]));
 	}
 }
