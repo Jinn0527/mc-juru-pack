@@ -51,7 +51,7 @@ class Launcher : Form
     }
 
     // ---- 런처 자동 업데이트: 공개 저장소 latest 릴리스의 version.txt 가 더 크면 exe 를 바꿔치고 재실행 ----
-    const int VERSION = 5; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
+    const int VERSION = 6; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
     const string REL = "https://github.com/Jinn0527/mc-juru-pack/releases/download/latest/";
 
     static byte[] Get(string url, int timeoutMs)

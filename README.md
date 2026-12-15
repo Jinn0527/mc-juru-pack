@@ -22,12 +22,13 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 - 소스는 `launcher/src/Launcher.cs`, 빌드는 `launcher/src/build.ps1` (→ `launcher/JuruLauncher.exe`).
 - 고치면 `Launcher.cs` 의 `VERSION` 과 `launcher/version.txt` 를 **같이** +1. push 하면 켜져 있는 런처에도 1~2분 안에 [업데이트] 버튼이 뜬다.
+- Windows 가 없을 땐 리눅스에서 mono 의 `mcs` 로 같은 옵션으로 빌드해도 됨 (`mcs -codepage:65001 -target:winexe -optimize -sdk:4.5 -out:../JuruLauncher.exe -r:… -resource:bg.jpg,bg.jpg -resource:pack.mrpack,pack.mrpack -win32icon:icon.ico Launcher.cs`, 참조는 build.ps1 과 같게). v6 이 이렇게 빌드됨.
 - 공지는 `launcher/news.txt` (한 줄 = 공지 하나). 런처 빌드 없이 push 만 하면 바뀐다.
 - [업데이트]를 해도 **고른 셰이더는 그대로 남는다** (v5, `SaveShader` / `RestoreShader`).
 
 ## UI 모드 (client-mod/)
 
-Fabric 모드 `jurumarble-ui` (지금 **1.0.30**, 모드팩 **1.8.37**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창.
+Fabric 모드 `jurumarble-ui` (지금 **1.0.30**, 모드팩 **1.8.38**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창.
 
 새 버전 내는 순서:
 1. `client-mod/gradle.properties` 의 `version` 을 올린다 (서버에 보내는 버전은 1.0.21부터 빌드 버전을 그대로 씀).
