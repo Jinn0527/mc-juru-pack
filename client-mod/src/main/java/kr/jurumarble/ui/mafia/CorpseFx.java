@@ -15,8 +15,6 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -214,17 +212,8 @@ public final class CorpseFx {
 		if (c.g.t == 0) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)   // 둘레 땅을 다 받은 뒤에 시작해야 모두 같은 결과
 			if (!w.getChunkSource().hasChunk(((int) Math.floor(c.pos.x) >> 4) + x, ((int) Math.floor(c.pos.z) >> 4) + z)) return;
 		double want = (now - c.born) / 1000.0;
-		boolean late = want - c.g.t > 0.5;
 		long until = System.nanoTime() + 5_000_000;
 		while (c.g.t < want && System.nanoTime() < until && !c.g.over()) c.g.step();
-		int n = 0;
-		for (double[] s : c.g.sounds) {
-			if (late || c.gone || n++ >= 2) break;
-			float vol = (float) (0.25 + 0.5 * s[4]);
-			if (s[3] == 0) w.playLocalSound(s[0], s[1], s[2], SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, vol * 0.5f, 1.1f + (float) (s[0] * 7 % 0.4), false);
-			else w.playLocalSound(s[0], s[1], s[2], SoundEvents.PLAYER_SMALL_FALL, SoundSource.PLAYERS, vol, 0.7f, false);
-		}
-		c.g.sounds.clear();
 	}
 
 	private static BlockPos cell(Gore.Face f, double off) {

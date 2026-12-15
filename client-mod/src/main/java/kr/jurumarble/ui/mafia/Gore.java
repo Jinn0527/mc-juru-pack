@@ -217,8 +217,6 @@ final class Gore {
 	double t;
 	int changed;                     // 그림판이 바뀔 때마다 +1
 	boolean still;                   // 몸이 다 멈춤
-	/** 이번 계산에서 난 소리: {x, y, z, 종류(0 찰박 1 쿵), 세기} */
-	final List<double[]> sounds = new ArrayList<>();
 
 	private final Solid world;
 	private final Random rnd;
@@ -389,7 +387,6 @@ final class Gore {
 			if (hit != null) {
 				double into = hit.depth / DT;
 				for (int a = 0; a < 3; a++) if (a == hit.axis) q.vel[k + a] = Math.min(1.6, into * (q.part == Part.HEAD ? 0.28 : 0.12)) * hit.sign; else q.vel[k + a] *= q.part == Part.HEAD && q.loose ? 0.975 : 0.9;
-				if (into > 1.6 && t < 5) sounds.add(new double[]{q.p[k], q.p[k + 1], q.p[k + 2], 1, Math.min(1, into / 5)});
 				if (t < 4 && (q.cutTop && (i >> 1 & 1) == 1 || q.cutBottom && (i >> 1 & 1) == 0) && rnd.nextInt(5) == 0)   // 잘린 면이 닿은 자리에 핏자국
 					splat(hit.axis, hit.sign, hit.plane, q.p[k], q.p[k + 1], q.p[k + 2], 0.02 + rnd.nextDouble() * 0.03, 1.5, hit.axis == 1 ? this.dir[0] : 0, hit.axis == 1 ? this.dir[2] : 1, 190);
 			}
@@ -443,7 +440,6 @@ final class Gore {
 		}
 		if (h.axis != 1 && runs.size() < 60 && d.r > 0.015 && rnd.nextDouble() < d.r * 26)   // 벽에 많이 묻으면 줄줄
 			runs.add(new Run(h.axis, h.sign, h.plane, p[ua], p[1], 0.12 + d.r * 34 * rnd.nextDouble(), 0.25 + d.r * 14, d.r > 0.026 ? 2 : 1));
-		if (sp > 2.5 && d.r > 0.02) sounds.add(new double[]{p[0], p[1], p[2], 0, Math.min(1, d.r * 22)});
 		return false;
 	}
 
