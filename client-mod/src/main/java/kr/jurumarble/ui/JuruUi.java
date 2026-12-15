@@ -77,6 +77,8 @@ public class JuruUi implements ClientModInitializer {
 				else mc.gui.setScreen(new UiScreen(o));
 			}
 			case "close" -> { if (mc.gui.screen() instanceof UiScreen) mc.gui.setScreen(null); }
+			case "mission" -> MissionScreen.open(o);
+			case "mission_close" -> { if (mc.gui.screen() instanceof MissionScreen) mc.gui.setScreen(null); }
 			case "fx" -> BodyFx.set(o.getAsJsonObject("players"));
 			case "aura" -> Aura.set(o.getAsJsonObject("players"));
 			case "waist" -> BodyFx.setWaist(o.getAsJsonObject("players"));

@@ -1,0 +1,162 @@
+package kr.jurumarble.ui;
+
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
+import kr.jurumarble.ui.mission.Mission;
+import kr.jurumarble.ui.mission.MissionPanel;
+import kr.jurumarble.ui.mission.Pen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+
+/**
+ * 마피아(어몽어스식) 미션 창. 서버 {"op":"mission","id":"번호표","kind":"wires","seed":1}
+ * → 풀면 {"op":"mission_done","id"}, 닫으면 {"op":"mission_quit","id"}. 서버가 "mission_close" 를 보내면 바로 닫힘 (회의·사망).
+ * 놀이 내용은 mission/ 폴더 (마크 없이도 돌아감: tools/mission 미리보기).
+ */
+public final class MissionScreen extends Screen {
+	private final String id;
+	private final Mission m;
+	private final McPen pen = new McPen();
+	private long last = System.nanoTime();
+	private float open, doneT = -1, k = 1, ox, oy;
+	private boolean sent;
+
+	private MissionScreen(String id, Mission m) {
+		super(Component.literal(m.title));
+		this.id = id;
+		this.m = m;
+		m.snd = pen;
+	}
+
+	static void open(JsonObject o) {
+		Mission m = Mission.of(o.get("kind").getAsString(), o.get("seed").getAsLong());
+		if (m != null) Minecraft.getInstance().gui.setScreen(new MissionScreen(o.get("id").getAsString(), m));
+	}
+
+	private void tell(String op) {
+		if (sent) return;
+		sent = true;
+		JsonObject o = new JsonObject();
+		o.addProperty("op", op);
+		o.addProperty("id", id);
+		JuruUi.send(o);
+	}
+
+	@Override
+	public boolean isPauseScreen() { return false; }
+
+	@Override
+	public void removed() {
+		tell(m.isDone() ? "mission_done" : "mission_quit");
+		super.removed();
+	}
+
+	private void layout() {
+		k = Math.min(Math.min((width - 24f) / MissionPanel.W, (height - 24f) / MissionPanel.H), 2.2f);
+		ox = (width - MissionPanel.W * k) / 2;
+		oy = (height - MissionPanel.H * k) / 2;
+	}
+
+	private float lx(double x) { return (float) ((x - ox) / k); }
+	private float ly(double y) { return (float) ((y - oy) / k); }
+
+	@Override
+	public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) { g.fill(0, 0, width, height, 0x80000000); }
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+		super.extractRenderState(g, mx, my, pt);
+		long now = System.nanoTime();
+		float dt = Math.min(0.1f, (now - last) / 1e9f);
+		last = now;
+		layout();
+		open = Math.min(1, open + dt * 5);
+		m.tick(dt);
+		if (m.isDone()) {
+			if (doneT < 0) {
+				doneT = 0;
+				tell("mission_done");
+				pen.sound("entity.player.levelup", 0.5f, 1.6f);
+			}
+			doneT += dt;
+			if (doneT > 0.95f) {
+				minecraft.gui.setScreen(null);
+				return;
+			}
+		}
+		float e = 1 - (1 - open) * (1 - open) * (1 - open);   // 아래에서 쑥 올라옴
+		pen.g = g;
+		g.pose().pushMatrix();
+		g.pose().translate(ox, oy + (1 - e) * height);
+		g.pose().scale(k, k);
+		MissionPanel.draw(pen, m, doneT, MissionPanel.onClose(lx(mx), ly(my)));
+		g.pose().popMatrix();
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
+		layout();
+		if (ev.button() != InputConstants.MOUSE_BUTTON_LEFT) return true;
+		if (MissionPanel.onClose(lx(ev.x()), ly(ev.y()))) onClose();
+		else m.press(lx(ev.x()), ly(ev.y()));
+		return true;
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent ev) {
+		layout();
+		if (ev.button() == InputConstants.MOUSE_BUTTON_LEFT) m.release(lx(ev.x()), ly(ev.y()));
+		return true;
+	}
+
+	@Override
+	public void mouseMoved(double x, double y) {
+		layout();
+		m.mouse(lx(x), ly(y));
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent ev, double dx, double dy) {
+		layout();
+		m.mouse(lx(ev.x()), ly(ev.y()));
+		return true;
+	}
+
+	private final class McPen implements Pen {
+		private static final int Q = 8;   // 마크 fill 은 정수만 받아서 8배로 그리고 1/8 로 줄임
+		GuiGraphicsExtractor g;
+
+		@Override public void rect(float x, float y, float w, float h, int c) {
+			if (w <= 0 || h <= 0) return;
+			g.pose().pushMatrix();
+			g.pose().scale(1f / Q, 1f / Q);
+			g.fill(Math.round(x * Q), Math.round(y * Q), Math.round((x + w) * Q), Math.round((y + h) * Q), c);
+			g.pose().popMatrix();
+		}
+
+		@Override public void text(String s, float x, float y, float size, int c, int align) {
+			int w = font.width(s);
+			g.pose().pushMatrix();
+			g.pose().translate(x, y);
+			g.pose().scale(size, size);
+			g.text(font, Component.literal(s), align < 0 ? 0 : align == 0 ? -w / 2 : -w, 0, c, false);
+			g.pose().popMatrix();
+		}
+
+		@Override public void push() { g.pose().pushMatrix(); }
+		@Override public void pop() { g.pose().popMatrix(); }
+		@Override public void move(float x, float y) { g.pose().translate(x, y); }
+		@Override public void rotate(float rad) { g.pose().rotate(rad); }
+		@Override public void scale(float v) { g.pose().scale(v, v); }
+
+		@Override public void sound(String s, float vol, float pitch) {
+			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(Identifier.withDefaultNamespace(s)), pitch, vol));
+		}
+	}
+}
