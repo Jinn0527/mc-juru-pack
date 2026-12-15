@@ -27,7 +27,7 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 ## UI 모드 (client-mod/)
 
-Fabric 모드 `jurumarble-ui` (지금 **1.0.30**, 모드팩 **1.8.36**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창.
+Fabric 모드 `jurumarble-ui` (지금 **1.0.30**, 모드팩 **1.8.37**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창.
 
 새 버전 내는 순서:
 1. `client-mod/gradle.properties` 의 `version` 을 올린다 (서버에 보내는 버전은 1.0.21부터 빌드 버전을 그대로 씀).
@@ -36,6 +36,12 @@ Fabric 모드 `jurumarble-ui` (지금 **1.0.30**, 모드팩 **1.8.36**): 치장 
 4. `modpack/modrinth.index.json` 의 `versionId` 를 올리고 push.
 
 자세한 설명은 `mc-server` 저장소의 `docs/cosmetic-ui.md`, `docs/game-guide.md`.
+
+## FancyMenu
+
+- 로딩 화면 꾸미기는 `modpack/overrides/config/fancymenu/customization/`.
+- 화면 위에 뜨는 FancyMenu 편집 상단바는 `modpack/overrides/config/fancymenu/options.txt` 의 `show_customization_overlay = 'false'` 로 숨김 (모드는 그대로).
+  편집할 땐 게임에서 **Ctrl + Alt + C** 로 잠깐 다시 켤 수 있다.
 
 ## 셰이더
 
