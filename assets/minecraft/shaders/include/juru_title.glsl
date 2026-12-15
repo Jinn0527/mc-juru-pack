@@ -8,6 +8,7 @@
 //   영웅 표시색 #B45CFD → 보라 + 하얀 빛줄기
 //   신화 "창조주" #E6E6FB → 오색 빛 + 반짝이 + 둥실 떠다님
 //   신화 "주몽"   #C81E05 → 진홍→금빛, 화살 빛줄기가 지나가며 글자를 튕김
+//   신화 "만계지왕" #F5A30A → 노른자색→금빛, 3초마다 금이 쩍(글자가 어긋남) → 하얗게 번쩍하며 다시 붙음
 // 글자 그림자는 원래 색의 1/4 이라 그것도 같이 알아본다.
 
 vec3 juru_hsv(float h, float s, float v) {
@@ -20,7 +21,7 @@ bool juru_is(ivec3 c, ivec3 m) {
     return d.x <= 1 && d.y <= 1 && d.z <= 1;
 }
 
-// 0 = 보통, 1 = 전설, 2 = 영웅, 3 = 창조주, 4 = 주몽. shadow 는 그림자면 true
+// 0 = 보통, 1 = 전설, 2 = 영웅, 3 = 창조주, 4 = 주몽, 5 = 만계지왕. shadow 는 그림자면 true
 int juru_kind(vec3 rgb, out bool shadow) {
     ivec3 c = ivec3(round(rgb * 255.0));
     shadow = false;
@@ -28,11 +29,13 @@ int juru_kind(vec3 rgb, out bool shadow) {
     if (juru_is(c, ivec3(180, 92, 253))) return 2;
     if (juru_is(c, ivec3(230, 230, 251))) return 3;
     if (juru_is(c, ivec3(200, 30, 5))) return 4;
+    if (juru_is(c, ivec3(245, 163, 10))) return 5;
     shadow = true;
     if (juru_is(c, ivec3(63, 48, 0))) return 1;
     if (juru_is(c, ivec3(45, 23, 63))) return 2;
     if (juru_is(c, ivec3(57, 57, 62))) return 3;
     if (juru_is(c, ivec3(50, 7, 1))) return 4;
+    if (juru_is(c, ivec3(61, 41, 2))) return 5;
     shadow = false;
     return 0;
 }
@@ -63,6 +66,13 @@ vec4 juru_title_color(vec4 color, vec4 clip) {
         rgb = mix(rgb, vec3(1.0, 0.86, 0.45), gold * gold * 0.55);
         float tw = juru_hash(vec2(floor(px / 7.0), floor(t * 7.0)));
         if (tw > 0.9) rgb = vec3(1.0);
+    } else if (kind == 5) {
+        // 만계지왕: 진한 노른자 ↔ 금빛이 출렁. 3초마다 0.35초 금(어두움) → 하얀 번쩍
+        float g = 0.5 + 0.5 * sin(px / 55.0 - t * 2.1 + sin(px / 23.0 + t * 1.3) * 0.6);
+        rgb = mix(vec3(1.0, 0.50, 0.02), vec3(1.0, 0.90, 0.35), g);
+        float c = mod(t, 3.0);
+        if (c < 0.35) rgb *= 0.55 + 0.35 * juru_hash(vec2(floor(px / 9.0), 4.0));
+        else rgb = mix(rgb, vec3(1.0, 1.0, 0.94), max(0.0, 1.0 - (c - 0.35) / 0.45));
     } else {
         // 주몽: 진홍 ↔ 금빛, 화살 빛줄기(앞은 날카롭고 뒤로 꼬리)
         float g = 0.5 + 0.5 * sin(px / 70.0 + t * 1.5);
@@ -75,7 +85,7 @@ vec4 juru_title_color(vec4 color, vec4 clip) {
     return vec4(rgb, color.a);
 }
 
-// 글자 위아래 움직임 (클립 좌표 y 에 더할 값). 창조주 = 둥실, 주몽 = 화살 지나갈 때 튕김
+// 글자 위아래 움직임 (클립 좌표 y 에 더할 값). 창조주 = 둥실, 주몽 = 화살 지나갈 때 튕김, 만계지왕 = 금 갈 때 어긋남
 float juru_title_dy(vec3 color, vec4 clip) {
     bool shadow;
     int kind = juru_kind(color, shadow);
@@ -86,6 +96,9 @@ float juru_title_dy(vec3 color, vec4 clip) {
     float dy;
     if (kind == 3) {
         dy = sin(t * 2.0 + px / 60.0) * 1.2;
+    } else if (kind == 5) {
+        float c = mod(t, 3.0);   // 금이 간 동안 글자가 지그재그로 어긋났다가 탁 붙음
+        dy = c < 0.35 ? sin(px * 0.35) * 2.4 * min(1.0, c / 0.06) : sin((c - 0.35) * 30.0) * 1.2 * max(0.0, 1.0 - (c - 0.35) / 0.35);
     } else {
         float a = juru_arrow(px, t);
         dy = a < 0.5 ? smoothstep(0.38, 0.5, a) * 2.5 : max(0.0, 1.0 - (a - 0.5) * 12.0) * 2.5;

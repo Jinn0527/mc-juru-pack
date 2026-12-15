@@ -28,7 +28,7 @@ import java.util.UUID;
 /**
  * 머리 위 칭호 + 신화 칭호 연출을 모드가 직접 그림 (서버 엔티티는 늦게 따라와서).
  * 몸이 안 그려지는 1인칭에선 내 칭호도 안 보임. 웅크리면(이름표처럼) 숨김.
- * 서버 메시지: {"op":"title","players":{"uuid":{"t":<칭호 컴포넌트 JSON>,"fx":"jumong"|"creator"|""}, ...}} (목록 전체)
+ * 서버 메시지: {"op":"title","players":{"uuid":{"t":<칭호 컴포넌트 JSON>,"fx":"jumong"|"creator"|"chicken"|""}, ...}} (목록 전체)
  */
 public final class TitleFx {
 	private static final int BRIGHT = 0xF000F0;
@@ -78,6 +78,7 @@ public final class TitleFx {
 		switch (en.fx) {
 			case "jumong" -> arrow(pose, out, cam, t, seed, midY, halfW);
 			case "creator" -> blocks(pose, out, t, seed, bottom);
+			case "chicken" -> egg(pose, out, cam, t, seed, bottom, halfW);
 			default -> { }
 		}
 	}
@@ -128,6 +129,62 @@ public final class TitleFx {
 				float x = q[0] - 0.5f, y = 0.5f - q[1];
 				float a = (x + y) * 0.7071f, b = (y - x) * 0.7071f;
 				Vector3f v = new Vector3f(c).add(new Vector3f(dir).mul(a * h * 1.414f)).add(new Vector3f(nrm).mul(b * h * 1.414f));
+				vc.addVertex(p, v.x, v.y, v.z).setColor(0xFFFFFFFF).setUv(q[0], q[1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, face.x, face.y, face.z);
+			}
+		});
+	}
+
+	// ───────────── 만계지왕: 달걀이 글자 위를 굴러가다 톡 깨지고, 왕관 쓴 병아리가 폴짝 뛰고 사라짐 ─────────────
+
+	private static RenderType titleTex(String n) { return RenderTypes.entityCutout(Identifier.fromNamespaceAndPath("jurumarble", "textures/title/" + n + ".png"), true); }
+	private static final RenderType EGG = titleTex("egg"), EGG_CRACK = titleTex("egg_crack"), CHICK = titleTex("chick"),
+			SHELL_TOP = titleTex("shell_top"), SHELL_BOTTOM = titleTex("shell_bottom");
+	private static final int CYCLE_E = 100;
+
+	private static void egg(PoseStack pose, SubmitNodeCollector out, CameraRenderState cam, float t, int seed, float bottom, float halfW) {
+		float lt = t + Math.floorMod(seed, CYCLE_E);
+		int n = (int) Math.floor(lt / CYCLE_E);
+		float f = lt - n * CYCLE_E;
+		float dir = (n & 1) == 0 ? 1 : -1;             // 번갈아 왼쪽·오른쪽으로 굴러감
+		float size = 0.21f, half = size / 2;
+		float ground = bottom + 9.5f * TEXT_SCALE;     // 글자 윗변
+		float endX = dir * (halfW - 0.08f), y = ground + half;
+		if (f < 42) {                                  // 또르르 (점점 느려짐)
+			float k = f / 42f;
+			k = 1 - (1 - k) * (1 - k);
+			float x = -endX + 2 * endX * k;
+			float grow = Math.min(1, f / 5f);
+			sprite(pose, out, cam, EGG, x, y + (float) Math.abs(Math.sin(x / half)) * 0.012f, size * grow, (endX - x) / half);
+		} else if (f < 56) {                           // 흔들흔들 → 금
+			float k = (f - 42) / 14f;
+			sprite(pose, out, cam, k > 0.5f ? EGG_CRACK : EGG, endX, y, size, (float) Math.sin(f * 1.5f) * 0.28f * k);
+		} else {                                       // 껍질이 튀고 병아리가 폴짝 두 번
+			float g = f - 56;
+			if (g < 14) {
+				float fall = 0.05f * g - 0.0052f * g * g, s = size * Math.min(1, (14 - g) / 5f);
+				sprite(pose, out, cam, SHELL_TOP, endX + dir * 0.022f * g, y + fall, s, -dir * g * 0.28f);
+				sprite(pose, out, cam, SHELL_BOTTOM, endX - dir * 0.008f * g, y - 0.0009f * g * g, s, dir * g * 0.1f);
+			}
+			float hop = g < 12 ? hop(g / 12f) * 0.26f : g > 17 && g < 27 ? hop((g - 17) / 10f) * 0.15f : 0;
+			float x = endX - dir * 0.12f * Math.min(1, g / 27f);
+			float s = 0.25f * Math.min(1, 0.4f + g / 6f) * Math.max(0, Math.min(1, (42 - g) / 5f));
+			if (s > 0.005f) sprite(pose, out, cam, CHICK, x, ground + s / 2 + hop, s, (float) Math.sin(g * 0.55f) * (hop > 0 ? 0.16f : 0.05f));
+		}
+	}
+
+	private static float hop(float k) { return 4 * k * (1 - k); }
+
+	/** 카메라를 보는 그림 한 장. (x = 화면 오른쪽, y = 발에서 높이), rot = 반시계 라디안 */
+	private static void sprite(PoseStack pose, SubmitNodeCollector out, CameraRenderState cam, RenderType rt, float x, float y, float size, float rot) {
+		Vector3f right = cam.orientation.transform(new Vector3f(1, 0, 0)), up = cam.orientation.transform(new Vector3f(0, 1, 0));
+		Vector3f face = right.cross(up, new Vector3f()).normalize();
+		Vector3f c = new Vector3f(right).mul(x).add(new Vector3f(face).mul(0.02f)).add(0, y, 0);
+		float cs = (float) Math.cos(rot) * size, sn = (float) Math.sin(rot) * size;
+		out.submitCustomGeometry(pose, rt, (p, vc) -> {
+			float[][] uv = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+			for (float[] q : uv) {
+				float a = q[0] - 0.5f, b = 0.5f - q[1];
+				Vector3f v = new Vector3f(c).add(new Vector3f(right).mul(a * cs - b * sn)).add(new Vector3f(up).mul(a * sn + b * cs));
 				vc.addVertex(p, v.x, v.y, v.z).setColor(0xFFFFFFFF).setUv(q[0], q[1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, face.x, face.y, face.z);
 			}
 		});
