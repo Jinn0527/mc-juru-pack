@@ -8,7 +8,7 @@
 //   영웅 표시색 #B45CFD → 보라 + 하얀 빛줄기
 //   신화 "창조주" #E6E6FB → 오색 빛 + 반짝이 + 둥실 떠다님
 //   신화 "주몽"   #C81E05 → 진홍→금빛, 화살 빛줄기가 지나가며 글자를 튕김
-//   신화 "만계지왕" #F5A30A → 노른자색→금빛, 3초마다 금이 쩍(글자가 어긋남) → 하얗게 번쩍하며 다시 붙음
+//   신화 "만계지왕" #F5A30A → 노른자색→금빛, 3초마다 시커멓게 금이 쩍(글자가 제각각 어긋남) → 새하얗게 번쩍하며 튀어 올라 다시 붙음. 밤에도 밝음
 // 글자 그림자는 원래 색의 1/4 이라 그것도 같이 알아본다.
 
 vec3 juru_hsv(float h, float s, float v) {
@@ -40,6 +40,8 @@ int juru_kind(vec3 rgb, out bool shadow) {
     return 0;
 }
 
+const float JURU_CRACK = 0.55;   // 만계지왕: 금 가 있는 시간(초)
+
 float juru_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 // 주몽 화살: 0..1 위치값 (0.5 = 화살촉). 400px 마다 1.2초에 한 번 지나감
@@ -67,12 +69,14 @@ vec4 juru_title_color(vec4 color, vec4 clip) {
         float tw = juru_hash(vec2(floor(px / 7.0), floor(t * 7.0)));
         if (tw > 0.9) rgb = vec3(1.0);
     } else if (kind == 5) {
-        // 만계지왕: 진한 노른자 ↔ 금빛이 출렁. 3초마다 0.35초 금(어두움) → 하얀 번쩍
+        // 만계지왕: 진한 노른자 ↔ 금빛이 출렁. 3초마다 0.55초 동안 시커멓게 금 → 새하얗게 번쩍(0.25초 유지) → 금빛으로
         float g = 0.5 + 0.5 * sin(px / 55.0 - t * 2.1 + sin(px / 23.0 + t * 1.3) * 0.6);
-        rgb = mix(vec3(1.0, 0.50, 0.02), vec3(1.0, 0.90, 0.35), g);
+        rgb = mix(vec3(1.0, 0.46, 0.0), vec3(1.0, 0.86, 0.22), g);
         float c = mod(t, 3.0);
-        if (c < 0.35) rgb *= 0.55 + 0.35 * juru_hash(vec2(floor(px / 9.0), 4.0));
-        else rgb = mix(rgb, vec3(1.0, 1.0, 0.94), max(0.0, 1.0 - (c - 0.35) / 0.45));
+        float fl = c < JURU_CRACK ? 0.0 : 1.0 - smoothstep(0.25, 0.75, c - JURU_CRACK);
+        if (c < JURU_CRACK) rgb = mix(rgb, vec3(0.30, 0.13, 0.03) * (0.7 + 0.6 * juru_hash(vec2(floor(px / 9.0), 4.0))), min(1.0, c / 0.05));
+        rgb = mix(rgb, vec3(1.0), fl);
+        if (shadow) return vec4(mix(rgb * 0.25, vec3(1.0, 0.62, 0.05), fl), color.a);   // 번쩍일 땐 그림자가 금빛 테두리로
     } else {
         // 주몽: 진홍 ↔ 금빛, 화살 빛줄기(앞은 날카롭고 뒤로 꼬리)
         float g = 0.5 + 0.5 * sin(px / 70.0 + t * 1.5);
@@ -97,8 +101,15 @@ float juru_title_dy(vec3 color, vec4 clip) {
     if (kind == 3) {
         dy = sin(t * 2.0 + px / 60.0) * 1.2;
     } else if (kind == 5) {
-        float c = mod(t, 3.0);   // 금이 간 동안 글자가 지그재그로 어긋났다가 탁 붙음
-        dy = c < 0.35 ? sin(px * 0.35) * 2.4 * min(1.0, c / 0.06) : sin((c - 0.35) * 30.0) * 1.2 * max(0.0, 1.0 - (c - 0.35) / 0.35);
+        // 글자 크기에 맞춘 움직임 (tp = 글자 한 점의 클립 높이: 월드 글자는 원근 + 0.02125 배)
+        float tp = abs(ProjMat[1][1]) * (ProjMat[3][3] < 0.5 ? 0.02125 : 1.0);
+        float c = mod(t, 3.0);
+        if (c < JURU_CRACK) {   // 글자마다 위아래로 어긋나고 부들부들
+            float lx = (clip.x - 0.0) * (ScreenSize.x / ScreenSize.y) / tp;   // 글자 점 단위 가로 위치
+            return tp * min(1.0, c / 0.05) * (sin(lx * 0.483) * 2.6 + sin(t * 70.0 + lx) * 0.35);
+        }
+        float s = c - JURU_CRACK;   // 탁 붙으며 튀어 오름
+        return tp * 3.2 * sin(s * 13.0) * exp(-s * 5.0);
     } else {
         float a = juru_arrow(px, t);
         dy = a < 0.5 ? smoothstep(0.38, 0.5, a) * 2.5 : max(0.0, 1.0 - (a - 0.5) * 12.0) * 2.5;

@@ -33,7 +33,9 @@ void main() {
 #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
     sphericalVertexDistance = fog_spherical_distance(Position);
     cylindricalVertexDistance = fog_cylindrical_distance(Position);
-    vertexColor = juru_title_color(Color, gl_Position) * sample_lightmap(Sampler2, UV2);
+    bool juruShadow;
+    vertexColor = juru_title_color(Color, gl_Position);
+    if (juru_kind(Color.rgb, juruShadow) != 5) vertexColor *= sample_lightmap(Sampler2, UV2);   // 만계지왕은 밤에도 밝게
 #else
     vertexColor = juru_title_color(Color, gl_Position);
 #endif
