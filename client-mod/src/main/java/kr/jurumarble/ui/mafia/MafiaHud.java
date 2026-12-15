@@ -254,7 +254,7 @@ public final class MafiaHud {
 			Vec3 to = p.at.subtract(eye);
 			double d = to.length();
 			boolean v = p.k.equals("vent");
-			if (v && !mafia() || d > (v ? 3.2 : 6)) continue;
+			if (v && !mafia() || d > (v ? 3.2 : 7)) continue;
 			if (v && d < 2.2 || to.dot(look) / d > (v ? 0.6 : 0.93)) return p;   // 덮개 위에 서 있으면 어디를 봐도 됨
 		}
 		return null;
