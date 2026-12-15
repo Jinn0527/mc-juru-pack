@@ -28,7 +28,7 @@ final class TaskHud {
 	static KeyMapping map;
 
 	static void init() {
-		map = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.skeld_map", InputConstants.KEY_K, AdminKey.cat));
+		map = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.mafia_map", InputConstants.KEY_Z, AdminKey.cat));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (map.consumeClick()) if (!rows.isEmpty() && mc.gui.screen() == null) MissionScreen.map();
 			shown += (bar - shown) * 0.15f;

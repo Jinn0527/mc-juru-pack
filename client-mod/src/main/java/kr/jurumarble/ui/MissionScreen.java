@@ -41,7 +41,7 @@ public final class MissionScreen extends Screen {
 		if (m != null) Minecraft.getInstance().gui.setScreen(new MissionScreen(o.get("id").getAsString(), m));
 	}
 
-	/** 내 지도 (K 키). 서버에 알릴 것 없음 */
+	/** 내 지도 (Z 키). 서버에 알릴 것 없음 */
 	static void map() { Minecraft.getInstance().gui.setScreen(new MissionScreen("", new SkeldMap(false))); }
 
 	/** 관리실 지도: 방마다 사람 수가 새로 옴 */

@@ -44,6 +44,7 @@ public class JuruUi implements ClientModInitializer {
 		CurlingHud.init();
 		AdminKey.init();
 		TaskHud.init();
+		CamScreen.register();
 		PostWarm.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);

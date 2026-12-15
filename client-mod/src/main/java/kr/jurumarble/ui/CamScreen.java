@@ -7,7 +7,10 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import kr.jurumarble.ui.mixin.GuiBlitInvoker;
+import kr.jurumarble.ui.mixin.PipelinesAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,6 +18,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Marker;
@@ -29,6 +33,11 @@ import java.util.List;
  */
 public final class CamScreen extends Screen {
 	private record Cam(String name, Marker at) {}
+
+	/** 투명도를 무시하고 그리는 방식 (셰이더마다 화면 알파 값이 달라서) */
+	private static final RenderPipeline FEED = PipelinesAccessor.jurumarble$register(RenderPipeline.builder(PipelinesAccessor.jurumarble$guiTextured())
+			.withLocation(Identifier.fromNamespaceAndPath("jurumarble_ui", "pipeline/cctv"))
+			.withFragmentShader(Identifier.fromNamespaceAndPath("jurumarble_ui", "core/cctv")).build());
 
 	private static CamScreen cur;
 
@@ -51,6 +60,9 @@ public final class CamScreen extends Screen {
 		tex = new RenderTarget[cams.size()];
 		ready = new boolean[cams.size()];
 	}
+
+	/** 시작할 때 불러서 FEED 를 미리 등록 */
+	static void register() {}
 
 	static void open(JsonObject o) {
 		CamScreen s = new CamScreen(o);
@@ -130,8 +142,9 @@ public final class CamScreen extends Screen {
 		super.extractRenderState(g, mx, my, pt);
 		long ms = System.currentTimeMillis();
 		g.text(font, "보안실 카메라", 8, 7, 0xFFE6ECF5, true);
-		if (ms / 600 % 2 == 0) g.fill(width - 46, 8, width - 40, 14, 0xFFE5484D);
-		g.text(font, "실시간", width - 36, 7, 0xFFE5484D, true);
+		int live = width - 8 - font.width("실시간");
+		if (ms / 600 % 2 == 0) g.fill(live - 10, 8, live - 4, 14, 0xFFE5484D);
+		g.text(font, "실시간", live, 7, 0xFFE5484D, true);
 		for (int i = 0; i < cams.size(); i++) {
 			if (zoom >= 0 && zoom != i) continue;
 			int[] b = box(i);
@@ -140,7 +153,7 @@ public final class CamScreen extends Screen {
 			g.fill(x - 2, y - 2, x2 + 2, y2 + 2, over && zoom < 0 ? 0xFF8FC8FF : 0xFF39414D);
 			g.fill(x, y, x2, y2, 0xFF000000);
 			if (ready[i] && tex[i] != null) {
-				g.blit(tex[i].getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), x, y, x2, y2, 0, 1, 1, 0);
+				((GuiBlitInvoker) g).jurumarble$blit(FEED, tex[i].getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), x, y, x2, y2, 0, 1, 1, 0, -1);
 				for (int k = y; k < y2; k += 3) g.fill(x, k, x2, k + 1, 0x20000000);   // 주사선
 				int roll = y + (int) (ms / 14 % Math.max(1, b[3]));
 				g.fill(x, roll, x2, Math.min(y2, roll + 5), 0x12FFFFFF);
