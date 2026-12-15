@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.ClientMannequin;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
@@ -16,8 +17,8 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.level.ClipContext;
@@ -40,7 +41,7 @@ import java.util.UUID;
  */
 public final class MafiaHud {
 	private record Pt(String k, Vec3 at) {}
-	private record Target(Player p, Gore.Part part, double[] hit, double[] dir) {}
+	private record Target(Avatar p, Gore.Part part, double[] hit, double[] dir) {}
 
 	public static boolean on;
 	static String role = "", phase = "", now = "";
@@ -52,6 +53,7 @@ public final class MafiaHud {
 	static final List<UUID> all = new ArrayList<>();
 	static final Set<Integer> doors = new HashSet<>();
 	private static final Map<UUID, PlayerInfo> INFO = new HashMap<>();
+	private static final Map<UUID, PlayerSkin> DUMMY = new HashMap<>();   // 더미(마네킹)의 스킨: 죽어서 사라진 뒤 시체·투표판에도 써야 함
 	private static Target target;
 	private static boolean sneak;
 	private static long siren;
@@ -72,6 +74,7 @@ public final class MafiaHud {
 		all.clear();
 		doors.clear();
 		INFO.clear();
+		DUMMY.clear();
 		target = null;
 		MafiaShow.stop();
 		CorpseFx.clear(true);
@@ -112,6 +115,7 @@ public final class MafiaHud {
 	}
 
 	static PlayerSkin skin(UUID u) {
+		if (DUMMY.containsKey(u)) return DUMMY.get(u);
 		PlayerInfo i = INFO.get(u);
 		var c = Minecraft.getInstance().getConnection();
 		if (i == null && c != null) i = c.getPlayerInfo(u);
@@ -147,13 +151,14 @@ public final class MafiaHud {
 	/** 벽 너머 이름표는 숨김 */
 	public static boolean hideName(Entity e) {
 		Minecraft mc = Minecraft.getInstance();
-		return on && mc.player != null && e != mc.player && !mc.player.hasLineOfSight(e);
+		return on && mc.player != null && e != mc.player && (!(e instanceof ClientMannequin) || all.contains(e.getUUID())) && !mc.player.hasLineOfSight(e);
 	}
 
 	// ───────────── 누르기 ─────────────
 
 	private static void tick(Minecraft mc) {
 		if (mc.level == null || mc.player == null || !on) { target = null; return; }
+		if (mc.player.tickCount % 10 == 0) for (Entity e : mc.level.entitiesForRendering()) if (e instanceof ClientMannequin m && all.contains(m.getUUID())) DUMMY.put(m.getUUID(), m.getSkin());
 		target = canStab(mc) ? pick(mc) : null;
 		boolean s = mc.options.keyShift.isDown();
 		if (vent && s && !sneak) send("unvent", null, null);
@@ -173,7 +178,7 @@ public final class MafiaHud {
 		Vec3 eye = mc.player.getEyePosition(), look = mc.player.getLookAngle();
 		Target best = null;
 		double near = 3.6;
-		for (Player p : mc.level.players()) {
+		for (Avatar p : mc.level.getEntitiesOfClass(Avatar.class, mc.player.getBoundingBox().inflate(6))) {
 			if (p == mc.player || p.isSpectator() || !all.contains(p.getUUID()) || mates.contains(p.getUUID()) || p.distanceToSqr(mc.player) > 36) continue;
 			double yaw = Math.toRadians(p.yBodyRot), c = Math.cos(yaw), s = Math.sin(yaw), low = p.isCrouching() ? 1.5 / 1.8 : 1;
 			Vec3 at = p.position(), d = eye.subtract(at);
