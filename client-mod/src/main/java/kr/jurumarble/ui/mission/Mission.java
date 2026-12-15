@@ -5,7 +5,8 @@ import java.util.Random;
 /** 미션 하나 (마크 코드에 기대지 않음). 판 320×218, 놀이 칸은 y 28~190. 종류 이름은 플러그인 Missions.Kind 와 맞춤 */
 public abstract class Mission {
 	public static final String[] KINDS = {"wires", "card", "pour", "leaves", "radio", "bells", "mosquito", "bolts",
-			"asteroids", "reactor", "manifolds", "shields", "chart", "steer", "trash", "distributor", "divert", "accept", "download", "upload", "scan", "sample", "fuelcan", "fuel", "align"};
+			"asteroids", "reactor", "manifolds", "shields", "chart", "steer", "trash", "distributor", "divert", "accept", "download", "upload", "scan", "sample", "fuelcan", "fuel", "align",
+			"fix_lights", "fix_oxygen", "fix_reactor", "fix_comms"};
 
 	protected static final float PI = (float) Math.PI;
 	protected static final int RED = 0xFFE5484D, BLUE = 0xFF3E8BFF, YEL = 0xFFFFC53D, GRN = 0xFF46C36F, DARK = 0xFF232833;
@@ -53,6 +54,10 @@ public abstract class Mission {
 			case "fuelcan" -> new MissionsD.Fuel(seed, false);
 			case "fuel" -> new MissionsD.Fuel(seed, true);
 			case "align" -> new MissionsD.Align(seed);
+			case "fix_lights" -> new MissionsE.Lights(seed);
+			case "fix_oxygen" -> new MissionsE.Code(seed);
+			case "fix_reactor" -> new MissionsE.Hands(seed);
+			case "fix_comms" -> new MissionsB.Radio(seed);
 			default -> null;
 		};
 	}
@@ -62,6 +67,11 @@ public abstract class Mission {
 	protected void down() {}
 	protected void up() {}
 	protected void drag() {}
+	/** 누르고 있어야 하는 창 (원자로): 지금 누르는 중인지 / 반대쪽 사람이 누르는 중인지 */
+	public boolean holding() { return false; }
+	public void other(boolean on) {}
+	/** 서버가 다 됐다고 알림 */
+	public final void finish() { if (!done) { done = true; good(1.6f); } }
 
 	public final boolean isDone() { return done; }
 

@@ -59,7 +59,7 @@ public final class TitleFx {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || !(mc.level.getEntity(st.id) instanceof Player p)) return;
 		Entry en = WHO.get(p.getUUID());
-		if (en == null) return;
+		if (en == null || kr.jurumarble.ui.mafia.MafiaHud.on) return;   // 마피아 중엔 칭호로 벽 너머가 보이지 않게
 		Font font = mc.font;
 		float bottom = (float) (st.boundingBoxHeight + TITLE_Y);
 		float halfW = font.width(en.text) * TEXT_SCALE / 2;

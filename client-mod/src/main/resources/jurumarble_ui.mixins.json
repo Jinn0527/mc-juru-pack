@@ -2,6 +2,6 @@
 	"required": true,
 	"package": "kr.jurumarble.ui.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"client": ["LivingEntityRendererMixin", "CustomHeadLayerMixin", "ItemInHandLayerMixin", "MouseHandlerMixin", "ContainerScreenAccessor", "EntityRendererTitleMixin", "SprintLegsMixin", "PostPipelineShareMixin", "ShaderReloadMixin", "CamFeedMixin", "PipelinesAccessor", "GuiBlitInvoker"],
+	"client": ["LivingEntityRendererMixin", "CustomHeadLayerMixin", "ItemInHandLayerMixin", "MouseHandlerMixin", "ContainerScreenAccessor", "EntityRendererTitleMixin", "SprintLegsMixin", "PostPipelineShareMixin", "ShaderReloadMixin", "CamFeedMixin", "MafiaClickMixin", "MafiaTabMixin", "MafiaNameMixin", "PipelinesAccessor", "GuiBlitInvoker"],
 	"injectors": { "defaultRequire": 1 }
 }

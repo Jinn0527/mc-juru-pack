@@ -1,5 +1,9 @@
 package kr.jurumarble.ui;
 
+import kr.jurumarble.ui.mafia.CorpseFx;
+import kr.jurumarble.ui.mafia.MafiaHud;
+import kr.jurumarble.ui.mafia.MafiaShow;
+import kr.jurumarble.ui.mafia.MeetingScreen;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.api.ClientModInitializer;
@@ -44,6 +48,7 @@ public class JuruUi implements ClientModInitializer {
 		CurlingHud.init();
 		AdminKey.init();
 		TaskHud.init();
+		MafiaHud.init();
 		CamScreen.register();
 		PostWarm.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
@@ -82,6 +87,12 @@ public class JuruUi implements ClientModInitializer {
 			case "mission" -> MissionScreen.open(o);
 			case "mission_close" -> { if (mc.gui.screen() instanceof MissionScreen || mc.gui.screen() instanceof CamScreen) mc.gui.setScreen(null); }
 			case "rooms" -> MissionScreen.rooms(o);
+			case "mission_other" -> MissionScreen.other(o);
+			case "maf" -> MafiaHud.set(o);
+			case "meet" -> MeetingScreen.set(o);
+			case "show" -> MafiaShow.play(o);
+			case "corpse" -> CorpseFx.add(o);
+			case "corpse_clear" -> CorpseFx.clear(o.has("all"));
 			case "cams" -> CamScreen.open(o);
 			case "tasks" -> TaskHud.set(o);
 			case "fx" -> BodyFx.set(o.getAsJsonObject("players"));

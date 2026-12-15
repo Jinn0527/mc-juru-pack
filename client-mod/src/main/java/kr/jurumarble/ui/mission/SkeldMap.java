@@ -43,16 +43,55 @@ public final class SkeldMap extends Mission {
 	public float[] me;
 	public final boolean admin;
 
+	/** 마피아의 사보타지 단추 (지도에 겹쳐 나옴). key: lights oxygen reactor comms door<방 번호> */
+	public interface Sab {
+		float ready();
+		boolean shut(int room);
+		void use(String key);
+	}
+	private static final String[] BIG = {"lights", "oxygen", "reactor", "comms"}, BIG_NAME = {"정전", "산소", "폭발", "통신"};
+	private static final int[] BIG_AT = {8, 2, 11, 5}, DOOR = {0, 6, 8, 9, 10, 12, 13};
+	public Sab sab;
+
+	/** 단추 가운데 {x, y}. i < 4 큰 사보타지, 그 뒤는 문 */
+	private static float[] spot(int i) {
+		int r = i < 4 ? BIG_AT[i] : DOOR[i - 4];
+		boolean both = i == 0 || i >= 4 && DOOR[i - 4] == 8;   // 전기실은 정전과 문이 같이 있음
+		return new float[]{X0 + AT[r][0] * K + (both ? i == 0 ? -15 : 15 : 0), Y0 + AT[r][1] * K + (i < 4 ? 13 : 12)};
+	}
+
+	private int over() {
+		for (int i = 0; i < BIG.length + DOOR.length; i++) {
+			float[] p = spot(i);
+			if (Math.abs(mx - p[0]) < 14 && Math.abs(my - p[1]) < 8) return i;
+		}
+		return -1;
+	}
+
+	@Override protected void down() {
+		if (sab == null) return;
+		int i = over();
+		if (i < 0) return;
+		if (sab.ready() < 1 || i >= 4 && sab.shut(DOOR[i - 4])) { bad(); return; }
+		s("block.note_block.bit", 0.8f, 0.6f);
+		sab.use(i < 4 ? BIG[i] : "door" + DOOR[i - 4]);
+	}
+
 	public SkeldMap(boolean admin) {
-		super(admin ? "관리실 지도" : "내 지도", admin ? "방마다 지금 몇 명 있는지 보여줘요 (누구인지는 몰라요)" : "노란 표시가 지금 할 일이에요", 0);
+		this(admin, null);
+	}
+
+	public SkeldMap(boolean admin, Sab sab) {
+		super(admin ? "관리실 지도" : sab != null ? "사보타지" : "내 지도", admin ? "방마다 지금 몇 명 있는지 보여줘요 (누구인지는 몰라요)" : sab != null ? "빨간 단추 = 고장 내기, 회색 단추 = 그 방 문 닫기" : "노란 표시가 지금 할 일이에요", 0);
 		this.admin = admin;
+		this.sab = sab;
 	}
 
 	private static final float K = 1.5f, X0 = 25, Y0 = 29;
 
 	@Override public void draw(Pen g) {
-		g.plate(6, 26, 308, 170, admin ? 0xFF0C2A22 : 0xFF0F2238, true);
-		int edge = admin ? 0xFF4DFFB0 : 0xFF8FC8FF, floor = admin ? 0xFF1C6B50 : 0xFF2C5F96;
+		g.plate(6, 26, 308, 170, admin ? 0xFF0C2A22 : sab != null ? 0xFF2A0E14 : 0xFF0F2238, true);
+		int edge = admin ? 0xFF4DFFB0 : sab != null ? 0xFFFF7A80 : 0xFF8FC8FF, floor = admin ? 0xFF1C6B50 : sab != null ? 0xFF7A2630 : 0xFF2C5F96;
 		g.push();
 		g.move(X0, Y0);
 		g.scale(K);
@@ -79,6 +118,18 @@ public final class SkeldMap extends Mission {
 			g.disc(x, y, 5, 0xFF0D0F14);
 			g.disc(x, y, 4, m[2] > 0 ? 0xFFFFE14D : YEL);
 			g.text("!", x + 0.3f, y - 3.2f, 0.85f, 0xFF232833, 0);
+		}
+		if (sab != null) {
+			float r = sab.ready();
+			int o = over();
+			for (int i = 0; i < BIG.length + DOOR.length; i++) {
+				float[] q = spot(i);
+				boolean shut = i >= 4 && sab.shut(DOOR[i - 4]), ok = r >= 1 && !shut;
+				g.rect(q[0] - 14, q[1] - 7, 28, 14, 0xFF0D0F14);
+				g.rect(q[0] - 13, q[1] - 6, 26, 12, ok && o == i ? 0xFFFFFFFF : i < 4 ? ok ? 0xFFD0222C : 0xFF5E2A30 : shut ? 0xFFE07A10 : ok ? 0xFF6C7A92 : 0xFF3C4452);
+				if (!ok && !shut) g.rect(q[0] - 13, q[1] + 4, 26 * r, 2, 0xFFFFE14D);
+				g.text(i < 4 ? BIG_NAME[i] : shut ? "닫힘" : "문", q[0], q[1] - 3.4f, 0.8f, ok && o == i ? 0xFF12141A : 0xFFFFFFFF, 0);
+			}
 		}
 		if (me == null) return;
 		g.push();

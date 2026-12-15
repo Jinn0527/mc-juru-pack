@@ -2,6 +2,7 @@ package kr.jurumarble.ui;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
+import kr.jurumarble.ui.mafia.MafiaHud;
 import kr.jurumarble.ui.mission.Mission;
 import kr.jurumarble.ui.mission.MissionPanel;
 import kr.jurumarble.ui.mission.Pen;
@@ -26,7 +27,7 @@ public final class MissionScreen extends Screen {
 	private final McPen pen = new McPen();
 	private long last = System.nanoTime();
 	private float open, doneT = -1, k = 1, ox, oy;
-	private boolean sent;
+	private boolean sent, holding;
 
 	private MissionScreen(String id, Mission m) {
 		super(Component.literal(m.title));
@@ -42,7 +43,30 @@ public final class MissionScreen extends Screen {
 	}
 
 	/** 내 지도 (Z 키). 서버에 알릴 것 없음 */
-	static void map() { Minecraft.getInstance().gui.setScreen(new MissionScreen("", new SkeldMap(false))); }
+	static void map() {
+		SkeldMap.Sab s = !MafiaHud.mafia() ? null : new SkeldMap.Sab() {
+			@Override public float ready() { return MafiaHud.sabReady(); }
+			@Override public boolean shut(int room) { return MafiaHud.doorShut(room); }
+			@Override public void use(String key) { MafiaHud.sabotage(key); }
+		};
+		Minecraft.getInstance().gui.setScreen(new MissionScreen("", new SkeldMap(false, s)));
+	}
+
+	/** {"op":"mission_other","on":반대쪽이 누르는 중} 또는 {"done":true} = 고쳐짐 */
+	static void other(JsonObject o) {
+		if (!(Minecraft.getInstance().gui.screen() instanceof MissionScreen s)) return;
+		if (o.has("done")) s.m.finish(); else s.m.other(o.get("on").getAsBoolean());
+	}
+
+	private void hold() {
+		if (id.isEmpty() || m.holding() == holding) return;
+		holding = !holding;
+		JsonObject o = new JsonObject();
+		o.addProperty("op", "mission_hold");
+		o.addProperty("id", id);
+		o.addProperty("on", holding);
+		JuruUi.send(o);
+	}
 
 	/** 관리실 지도: 방마다 사람 수가 새로 옴 */
 	static void rooms(JsonObject o) {
@@ -100,6 +124,7 @@ public final class MissionScreen extends Screen {
 		layout();
 		open = Math.min(1, open + dt * 5);
 		m.tick(dt);
+		hold();
 		if (m instanceof SkeldMap k && !k.admin && minecraft.player != null) {
 			k.marks = TaskHud.marks();
 			k.me = new float[]{(float) minecraft.player.getX() - TaskHud.ox, (float) minecraft.player.getZ() - TaskHud.oz, minecraft.player.getYRot()};

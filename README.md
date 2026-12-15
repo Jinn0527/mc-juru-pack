@@ -28,7 +28,7 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 ## UI 모드 (client-mod/)
 
-Fabric 모드 `jurumarble-ui` (지금 **1.0.34**, 모드팩 **1.8.42**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창, 마피아 미션 창 25종·할 일 목록·스켈드 지도(Z 키)·보안실 CCTV(`CamScreen`, 카메라 4대를 프레임마다 번갈아 그림).
+Fabric 모드 `jurumarble-ui` (지금 **1.0.35**, 모드팩 **1.8.43**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창, 마피아 미션 창 25종·할 일 목록·스켈드 지도(Z 키)·보안실 CCTV(`CamScreen`, 카메라 4대를 프레임마다 번갈아 그림), 실시간 마피아(`mafia/`: 시체·피 물리 `Gore`, 투표판, 역할·신고·추방 화면, 사보타지).
 
 새 버전 내는 순서:
 1. `client-mod/gradle.properties` 의 `version` 을 올린다 (서버에 보내는 버전은 1.0.21부터 빌드 버전을 그대로 씀).
@@ -45,6 +45,8 @@ Fabric 모드 `jurumarble-ui` (지금 **1.0.34**, 모드팩 **1.8.42**): 치장 
   편집할 땐 게임에서 **Ctrl + Alt + C** 로 잠깐 다시 켤 수 있다.
 
 ## 셰이더
+
+팩에 든 것은 셋뿐: Complementary Unbound(기본), Photon 1.4, photon_juru.
 
 `modpack/overrides/shaderpacks/photon_v1.4_juru.zip` = Photon 1.4 를 `tools/photon_patch.py` 로 고친 것.
 어떤 그래픽카드에서 깨진 값이 이전 화면에 남아 점점 어두워지는 문제를 막으려고 만들었다 (아직 친구 확인 전).
