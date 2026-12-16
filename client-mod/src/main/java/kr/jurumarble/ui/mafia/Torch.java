@@ -38,7 +38,7 @@ import java.util.UUID;
  */
 public final class Torch {
 	private static final int MAX = 12, PUFFS = 24;
-	private static final float REACH = 17;
+	private static final float REACH = 8.5f;
 	private static final RenderPipeline PIPE = PipelinesAccessor.jurumarble$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("jurumarble_ui", "pipeline/torch"))
 			.withVertexShader("core/screenquad").withFragmentShader(Identifier.fromNamespaceAndPath("jurumarble_ui", "core/torch"))

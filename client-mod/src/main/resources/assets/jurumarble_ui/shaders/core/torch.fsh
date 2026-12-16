@@ -37,8 +37,8 @@ float noise(vec2 p) {
 float beam(int i, vec3 p) {
     vec3 v = p - Pos[i].xyz;
     float d = length(v), c = dot(v / max(d, 1e-3), Dir[i].xyz);
-    float core = smoothstep(0.925, 0.990, c), rim = smoothstep(0.860, 0.935, c) * 0.28;
-    return (core + rim) * smoothstep(Pos[i].w, Pos[i].w * 0.72, d) / (1.0 + d * d / 90.0) * Dir[i].w;
+    float core = smoothstep(0.950, 0.996, c), rim = smoothstep(0.885, 0.960, c) * 0.22;
+    return (core + rim) * smoothstep(Pos[i].w, Pos[i].w * 0.35, d) / (1.0 + d * d / 40.0) * Dir[i].w;
 }
 
 void main() {
@@ -52,23 +52,23 @@ void main() {
     if (A.x > 0.001 || B.z > 0.001) {
         float light = 0.0, glow = 0.0;
         for (int i = 0; i < n; i++) light += beam(i, p);
-        if (B.y > 0.5) light += 0.16 * smoothstep(3.2, 0.0, length(p - Pos[0].xyz)) * Dir[0].w;   // 바로 곁은 어렴풋이
+        if (B.y > 0.5) light += 0.34 * smoothstep(3.6, 0.0, length(p - Pos[0].xyz)) * Dir[0].w;   // 바로 곁은 어렴풋이
 
-        float seg = min(far, 34.0), shift = hash(gl_FragCoord.xy);
+        float seg = min(far, 18.0), shift = hash(gl_FragCoord.xy);
         for (int i = B.y > 0.5 ? 1 : 0; i < n; i++) {
             float sum = 0.0;
             for (int k = 0; k < 10; k++) sum += beam(i, ray * seg * (float(k) + shift) / 10.0);   // 공기 중에 보이는 빛줄기
-            glow += sum * seg / 10.0 * 0.028;
+            glow += sum * seg / 10.0 * 0.014;
             vec3 to = Pos[i].xyz;
             float d = length(to);
             if (far > d - 0.45) {                                                                  // 벽에 안 가렸으면 전구가 반짝
                 float off = length(cross(ray, to / d)) * step(0.0, dot(ray, to)) + step(dot(ray, to), 0.0);
                 float face = max(0.0, dot(Dir[i].xyz, -to / d));
                 float r = 0.012 + 0.05 / d;
-                glow += (exp(-off * off / (r * r)) * 0.85 + exp(-off / (r * 3.2)) * 0.5 * face) * (0.22 + 0.78 * smoothstep(0.1, 0.95, face)) * Dir[i].w;
+                glow += (exp(-off * off / (r * r)) * 0.85 + exp(-off / (r * 3.2)) * 0.5 * face) * (0.22 + 0.78 * smoothstep(0.1, 0.95, face)) * Dir[i].w * 0.6 * smoothstep(16.0, 5.0, d);   // 멀면 안 보임
             }
         }
-        vec3 lit = scene * (0.030 + min(light * 1.5, 1.7) * WARM);
+        vec3 lit = scene * (0.012 + min(light * 1.7, 0.95) * WARM);
         color = mix(scene, lit, A.x) + glow * B.z * WARM;
     }
 
