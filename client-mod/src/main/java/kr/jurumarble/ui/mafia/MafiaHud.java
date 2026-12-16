@@ -63,6 +63,7 @@ public final class MafiaHud {
 		ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> mc.execute(MafiaHud::reset));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "mafia"), (g, dt) -> draw(g));
 		CorpseFx.init();
+		Footprints.init();
 		MafiaShow.init();
 	}
 
@@ -137,6 +138,8 @@ public final class MafiaHud {
 	// ───────────── 다른 화면이 묻는 것 ─────────────
 
 	public static boolean mafia() { return on && role.equals("MAFIA"); }
+	/** 발자국을 남길 수 있는 몸인지 (게임 밖에서는 /board mafia test 확인용) */
+	static boolean walks() { return !on || playing() && alive && !vent; }
 	public static boolean playing() { return on && phase.equals("play"); }
 	public static boolean meeting() { return on && phase.equals("meet"); }
 	/** 게임 중엔 접속 목록을 가림 (누가 죽었는지 보이니까) */

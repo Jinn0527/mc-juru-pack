@@ -1,6 +1,7 @@
 package kr.jurumarble.ui;
 
 import kr.jurumarble.ui.mafia.CorpseFx;
+import kr.jurumarble.ui.mafia.Footprints;
 import kr.jurumarble.ui.mafia.MafiaHud;
 import kr.jurumarble.ui.mafia.MafiaShow;
 import kr.jurumarble.ui.mafia.MeetingScreen;
@@ -92,6 +93,7 @@ public class JuruUi implements ClientModInitializer {
 			case "meet" -> MeetingScreen.set(o);
 			case "show" -> MafiaShow.play(o);
 			case "corpse" -> CorpseFx.add(o);
+			case "step" -> Footprints.add(o);
 			case "corpse_clear" -> CorpseFx.clear(o.has("all"));
 			case "cams" -> CamScreen.open(o);
 			case "tasks" -> TaskHud.set(o);

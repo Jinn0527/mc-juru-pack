@@ -153,6 +153,7 @@ public final class CorpseFx {
 		if (all) {
 			ALL.forEach(Corpse::close);
 			ALL.clear();
+			Footprints.clear();
 		} else for (Corpse c : ALL) c.gone = true;
 	}
 
