@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.entity.ClientMannequin;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -69,6 +70,8 @@ public final class MafiaHud {
 
 	private static void reset() {
 		on = alive = vent = false;
+		ventView(false);
+		useDown = sneak = false;
 		role = phase = now = "";
 		pts = List.of();
 		mates.clear();
@@ -90,7 +93,13 @@ public final class MafiaHud {
 		alive = o.get("alive").getAsBoolean();
 		phase = o.get("phase").getAsString();
 		now = o.get("now").getAsString();
-		vent = o.get("vent").getAsBoolean();
+		vent = o.get("vent").getAsBoolean() && alive && playing();
+		ventView(vent);
+		if (vent) {
+			ventHere = o.has("ventHere") ? o.get("ventHere").getAsString() : "환풍구";
+			ventNext = o.has("ventNext") ? o.get("ventNext").getAsString() : "연결된 환풍구";
+			if (ventStart.isEmpty()) ventStart = ventHere;
+		}
 		killAt = t + o.get("kill").getAsLong();
 		sabAt = t + o.get("sab").getAsLong();
 		leftAt = t + o.get("left").getAsLong();
@@ -143,7 +152,7 @@ public final class MafiaHud {
 	public static boolean playing() { return on && phase.equals("play"); }
 	public static boolean meeting() { return on && phase.equals("meet"); }
 	/** 게임 중엔 접속 목록을 가림 (누가 죽었는지 보이니까) */
-	public static boolean hideTab() { return on && alive; }
+	public static boolean hideTab() { return on; }
 	/** 사보타지 다시 쓸 때까지 0~1 (1 = 지금 됨) */
 	public static float sabReady() { return !now.isEmpty() ? 0 : Math.max(0, Math.min(1, 1 - (sabAt - System.currentTimeMillis()) / sabMax)); }
 	public static boolean doorShut(int room) { return doors.contains(room); }
@@ -151,10 +160,27 @@ public final class MafiaHud {
 		if (k.startsWith("door")) send("door", "r", k.substring(4)); else send("sab", "k", k);
 	}
 
-	/** 벽 너머 이름표는 숨김 */
+	/** 회의와 투표 UI는 그대로 두고 월드의 참가자 이름표만 가린다. */
 	public static boolean hideName(Entity e) {
+		return on && all.contains(e.getUUID());
+	}
+
+	private static CameraType savedView;
+	private static boolean useDown;
+	private static String ventHere = "", ventNext = "", ventStart = "";
+
+	private static void ventView(boolean inside) {
 		Minecraft mc = Minecraft.getInstance();
-		return on && mc.player != null && e != mc.player && (!(e instanceof ClientMannequin) || all.contains(e.getUUID())) && !mc.player.hasLineOfSight(e);
+		if (inside && savedView == null) {
+			savedView = mc.options.getCameraType();
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			sneak = mc.options.keyShift.isDown();
+			useDown = mc.options.keyUse.isDown();
+		} else if (!inside && savedView != null) {
+			mc.options.setCameraType(savedView);
+			savedView = null;
+			ventHere = ventNext = ventStart = "";
+		}
 	}
 
 	// ───────────── 누르기 ─────────────
@@ -164,7 +190,8 @@ public final class MafiaHud {
 		if (mc.player.tickCount % 10 == 0) for (Entity e : mc.level.entitiesForRendering()) if (e instanceof ClientMannequin m && all.contains(m.getUUID())) DUMMY.put(m.getUUID(), m.getSkin());
 		target = canStab(mc) ? pick(mc) : null;
 		boolean s = mc.options.keyShift.isDown();
-		if (vent && s && !sneak) send("unvent", null, null);
+		if (!mc.options.keyUse.isDown()) useDown = false;
+		if (vent && s && !sneak && mc.gui.screen() == null) send("unvent", null, null);
 		sneak = s;
 		if (critical() && phase.equals("play") && System.currentTimeMillis() - siren > 1100) {
 			siren = System.currentTimeMillis();
@@ -242,11 +269,19 @@ public final class MafiaHud {
 	public static boolean use() {
 		Minecraft mc = Minecraft.getInstance();
 		if (!playing() || mc.player == null || !alive) return false;
-		if (vent) { send("vent", null, null); return true; }
+		if (vent) {
+			if (!useDown) send("vent", null, null);
+			useDown = true;
+			return true;
+		}
 		CorpseFx.Corpse c = CorpseFx.near(mc.player.getEyePosition(), mc.player.getLookAngle());
 		if (c != null) { send("report", "id", c.id); return true; }
 		Pt p = point(mc);
 		if (p == null) return false;
+		if (p.k.equals("vent")) {
+			if (useDown) return true;
+			useDown = true;
+		}
 		send(p.k, null, null);
 		return true;
 	}
@@ -301,7 +336,19 @@ public final class MafiaHud {
 		}
 		String tip = null;
 		int tc = 0xFFFFFFFF;
-		if (vent) tip = "우클릭: 다음 환풍구 · 웅크리기: 나가기";
+		if (vent) {
+			String heading = ventHere + "  ·  환풍구 안";
+			String move = ventNext + (ventNext.equals(ventStart) ? " 복귀" : " 이동");
+			String choice = mc.options.keyUse.getTranslatedKeyMessage().getString() + "  " + move
+					+ "    /    " + mc.options.keyShift.getTranslatedKeyMessage().getString() + "  나가기";
+			int half = Math.max(mc.font.width(heading), mc.font.width(choice)) / 2 + 10;
+			int y = h - 83;
+			g.fill(w / 2 - half, y, w / 2 + half, y + 32, 0xE0111B26);
+			g.centeredText(mc.font, heading, w / 2, y + 5, 0xFF80E5D9);
+			g.centeredText(mc.font, choice, w / 2, y + 18, 0xFFFFFFFF);
+			sabButton(g, mc, w - 46, h - 46, t);
+			return;
+		}
 		else if (CorpseFx.near(mc.player.getEyePosition(), mc.player.getLookAngle()) != null) { tip = "우클릭: 시체 신고!"; tc = 0xFFFF6A6A; }
 		else if (target != null && t >= killAt) {
 			tip = "좌클릭: " + switch (target.part) { case HEAD -> "목"; case BODY -> "몸통"; case ARM_R, ARM_L -> "팔"; default -> "다리"; } + " 찌르기";

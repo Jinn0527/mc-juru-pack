@@ -15,11 +15,91 @@ public abstract class Joined extends AbstractBlockRenderContext {
   try(var in=Hull.class.getResourceAsStream("/luna-glass/zones.bin")){return in.readAllBytes();}
   catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
  }
- @Inject(method="processQuad",at=@At("HEAD"),remap=false)
+ private static final net.minecraft.resources.Identifier luna$finish=net.minecraft.resources.Identifier.withDefaultNamespace("block/white_concrete");
+ private static final int[] luna$deck=luna$deckColors();
+ private static int[] luna$deckColors(){
+  try(var in=new java.io.DataInputStream(Hull.class.getResourceAsStream("/luna-glass/metal.bin"))){
+   int[] colors=new int[192*112];
+   for(int i=0;i<colors.length;i++)colors[i]=in.readInt();
+   if(in.read()!=-1)throw new java.io.IOException("unexpected deck length");
+   return colors;
+  }catch(java.io.IOException err){throw new java.io.UncheckedIOException(err);}
+ }
+ private boolean luna$deckSurface(MutableQuadViewImpl q,int x,int z){
+  int tint=luna$deck[x*112+z];
+  if(tint==0||q.getCullFace()!=Direction.UP)return false;
+  if(!(state.is(Blocks.IRON_BLOCK)||state.is(Blocks.DYED_TERRACOTTA.red())||state.is(Blocks.BIRCH_PLANKS)||
+    state.is(Blocks.WARPED_PLANKS)||state.is(Blocks.POLISHED_ANDESITE)||state.is(Blocks.POLISHED_DEEPSLATE)||
+    state.is(Blocks.SMOOTH_STONE)||state.is(Blocks.POLISHED_TUFF)||state.is(Blocks.WOOL.lightGray())||
+    state.is(Blocks.SMOOTH_SANDSTONE)||state.is(Blocks.POLISHED_BLACKSTONE)||state.is(Blocks.DEEPSLATE_TILES)||
+    state.is(Blocks.SMOOTH_QUARTZ)||state.is(Blocks.TUFF_BRICKS)||state.is(Blocks.RED_NETHER_BRICKS)||
+    state.is(Blocks.DYED_TERRACOTTA.gray())||state.is(Blocks.MOSSY_STONE_BRICKS)))return false;
+  if(state.is(Blocks.DYED_TERRACOTTA.red()))return true;
+  var tex=Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS).getSprite(luna$finish);
+  for(int i=0;i<4;i++){
+   float u=q.sodium$getX(i),v=q.sodium$getZ(i);
+   if((x&1)!=0)u=1-u;
+   if((z&1)!=0)v=1-v;
+   q.setUV(i,tex.getU(.04f+.92f*u),tex.getV(.04f+.92f*v));
+   q.setColor(i,tint);
+  }
+  q.cachedSprite(tex);
+  // Use Photon's rough metal response on deck paint only. Exposed edges keep their own finish.
+  String pack=net.irisshaders.iris.Iris.getCurrentPackName();
+  if(("photon_v1.4.zip".equalsIgnoreCase(pack)||"photon_v1.4_juru.zip".equalsIgnoreCase(pack)) &&
+      (Object)this instanceof net.irisshaders.iris.vertices.sodium.terrain.VertexEncoderInterface iris)
+    iris.overrideBlock(10027);
+  return true;
+ }
+
+
+
+
+
+ @org.spongepowered.asm.mixin.Unique private int luna$roof=-1;
+ // Sodium computes vertex light after processQuad starts. Keep old light blocks
+ // from printing bright rectangles through the brushed-metal ceiling.
+ @Inject(method="bufferQuad",at=@At("HEAD"),remap=false)
+ private void luna$roofLight(MutableQuadViewImpl q,float[] brightness,
+   net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.Material material,CallbackInfo ci){
+  if(luna$roof<0)return;
+  boolean lamp=luna$roof>0;
+  for(int i=0;i<4;i++){
+   q.setLight(i,lamp?0xf000f0:0x0000c0);
+   brightness[i]=lamp?1f:.86f;
+  }
+ }
+ @Inject(method="processQuad",at=@At("HEAD"),cancellable=true,remap=false)
  private void luna$join(MutableQuadViewImpl q, CallbackInfo ci){
+  luna$roof=-1;
   if(!Hull.active(Minecraft.getInstance().level)||!Hull.inside(pos.getX(),pos.getY(),pos.getZ()))return;
   var shift=Hull.offset;
   int ax=pos.getX()-(int)shift.x,ay=pos.getY()-(int)shift.y,az=pos.getZ()-(int)shift.z;
+  if(kr.jurumarble.cabin.Cabin.shutter(state,ax,ay,az)){ci.cancel();return;}
+  if(ay>=69 && q.getCullFace()==Direction.DOWN){
+   int tile=kr.jurumarble.cabin.Cabin.ceiling(state,ax,ay,az);
+   if(tile>=0 && kr.jurumarble.cabin.Cabin.paint(q,state,ax,ay,az)){
+    int light=tile==12?kr.jurumarble.cabin.Cabin.lighting(ax,az):
+      tile==8?32:tile==1?(Math.abs(2*ax-197)==31?75:32):0;
+    luna$roof=light;
+    q.setRenderType(net.minecraft.client.renderer.chunk.ChunkSectionLayer.SOLID);
+    q.setEmissive(light>0);
+    String pack=net.irisshaders.iris.Iris.getCurrentPackName();
+    if(("photon_v1.4.zip".equalsIgnoreCase(pack)||"photon_v1.4_juru.zip".equalsIgnoreCase(pack)) &&
+       (Object)this instanceof net.irisshaders.iris.vertices.sodium.terrain.VertexEncoderInterface iris)
+     iris.overrideBlock(light==0?10027:10000+light);
+    return;
+   }
+  }
+  if(state.getLightEmission()!=15 && kr.jurumarble.cabin.Cabin.paint(q,state,ax,ay,az)){
+   if(ay<69){
+    String pack=net.irisshaders.iris.Iris.getCurrentPackName();
+    if(("photon_v1.4.zip".equalsIgnoreCase(pack)||"photon_v1.4_juru.zip".equalsIgnoreCase(pack)) &&
+       (Object)this instanceof net.irisshaders.iris.vertices.sodium.terrain.VertexEncoderInterface iris)iris.overrideBlock(10027);
+   }
+   return;
+  }
+  if(ay==63&&luna$deckSurface(q,ax,az))return;
   if(state.getLightEmission()==15 && ay>=64 && ay<80 && ax>=0 && ax<192 && az>=0 && az<112){
    int code=luna$zones[(ax*112+az)*16+ay-64];
    if(code!=0 && Hull.active(Minecraft.getInstance().level) && ("photon_v1.4.zip".equalsIgnoreCase(net.irisshaders.iris.Iris.getCurrentPackName())||"photon_v1.4_juru.zip".equalsIgnoreCase(net.irisshaders.iris.Iris.getCurrentPackName())) &&
@@ -27,9 +107,14 @@ public abstract class Joined extends AbstractBlockRenderContext {
       (Object)this instanceof net.irisshaders.iris.vertices.sodium.terrain.VertexEncoderInterface iris) {
      iris.overrideBlock(10000+code);
    }
-   return;
+   if(kr.jurumarble.cabin.Cabin.paint(q,state,ax,ay,az)||!state.is(Blocks.SEA_LANTERN))return;
   }
-  if(!(state.is(Blocks.GLASS)||state.getBlock() instanceof StainedGlassBlock)||slice==null||!Hull.active(Minecraft.getInstance().level))return;
+  boolean glass=state.is(Blocks.GLASS)||state.getBlock() instanceof StainedGlassBlock;
+  boolean panel=state.is(Blocks.SEA_LANTERN)||state.is(Blocks.DEEPSLATE_TILES)||state.is(Blocks.POLISHED_ANDESITE)||state.is(Blocks.POLISHED_DEEPSLATE)
+      ||state.is(Blocks.POLISHED_TUFF)||state.is(Blocks.SMOOTH_STONE)||state.is(Blocks.IRON_BLOCK)
+      ||state.is(Blocks.POLISHED_BLACKSTONE);
+  if(slice==null||!(glass||panel))return;
+  float inset=glass?.715f:state.is(Blocks.SEA_LANTERN)?.4f:.295f;
   Direction face=q.getCullFace(); if(face==null)return;
   int mask=0;
   for(Direction d:Direction.values()){
@@ -43,8 +128,8 @@ public abstract class Joined extends AbstractBlockRenderContext {
   boolean alongU=Math.abs(q.sodium$getTexU(1)-u0)>Math.abs(du)*.5f;
   for(int i=0;i<4;i++){
    float u=q.sodium$getTexU(i),v=q.sodium$getTexV(i);
-   if(luna$touches(q,i,alongU?a:b,mask))u+=(u0+du*.5f-u)*.715f;
-   if(luna$touches(q,i,alongU?b:a,mask))v+=(v0+dv*.5f-v)*.715f;
+   if(luna$touches(q,i,alongU?a:b,mask))u+=(u0+du*.5f-u)*inset;
+   if(luna$touches(q,i,alongU?b:a,mask))v+=(v0+dv*.5f-v)*inset;
    q.setUV(i,u,v);
   }
  }

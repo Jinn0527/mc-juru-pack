@@ -130,9 +130,34 @@ public final class Hull implements ClientModInitializer {
         });
         pose.popPose();
     }
+    // Indexed by the original tessellation, applied once at mesh construction.
+    private static int sourceFace, totalFaces;
+    private static double[][] patches;
+    private static void readTrim() throws IOException {
+        sourceFace=0;
+        try(var input=new DataInputStream(new java.util.zip.GZIPInputStream(
+                Objects.requireNonNull(Hull.class.getResourceAsStream("/luna/trim.gz"))))){
+            totalFaces=input.readInt();
+            patches=new double[totalFaces][];
+            for(int i=input.readInt();i>0;i--){
+                int index=input.readInt();
+                var p=new double[input.readInt()*12];
+                for(int k=0;k<p.length;k++)p[k]=input.readDouble();
+                patches[index]=p;
+            }
+            if(input.read()!=-1)throw new IOException("Invalid Luna mesh");
+        }
+    }
+    private static void endTrim(){
+        if(sourceFace!=totalFaces)throw new IllegalStateException("Luna scene and geometry mismatch");
+        patches=null;
+    }
+
     public void onInitializeClient(){
         try(var reader=new BufferedReader(new InputStreamReader(Hull.class.getResourceAsStream("/luna/ship.scene")))){
+            readTrim();
             for(String row;(row=reader.readLine())!=null;)new Builder(row);
+            endTrim();
         }catch(IOException ex){throw new UncheckedIOException(ex);}
         try(var stream=Hull.class.getResourceAsStream("/luna/solid.bin")){solid=stream.readAllBytes();}catch(IOException err){throw new UncheckedIOException(err);} hitmap.clear();
         try(var in=new DataInputStream(new java.util.zip.GZIPInputStream(Hull.class.getResourceAsStream("/luna/shapes.gz")))){
@@ -144,7 +169,7 @@ public final class Hull implements ClientModInitializer {
             var p=handler.player;
             if(p.addTag("native_ship_start")){
                 p.teleportTo(s.overworld(),99,64,44,Set.of(),180,-5,false);
-                p.sendSystemMessage(net.minecraft.network.chat.Component.literal("루나 2.6 · 식당 99 64 44 | 의무실 65 64 44 | 전기실 62 64 82"));
+                p.sendSystemMessage(net.minecraft.network.chat.Component.literal("루나 2.9 · 식당 99 64 44 | 의무실 65 64 44 | 전기실 62 64 82"));
             }
         });
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(s->integrated=null);
@@ -153,7 +178,7 @@ public final class Hull implements ClientModInitializer {
                 if(Link.remote&&mc.level!=null&&System.nanoTime()-Link.received>6500000000L)Link.clear();
                 local=Link.remote?mc.level:null;
                 if(local!=null&&Link.dirty){Link.dirty=false;mc.levelExtractor.allChanged();}
-                if(local!=null)Link.update();
+                // Remote recording is managed by the server.
                 return;
             } if(active(mc.level)){Link.update();kr.jurumarble.ui.LunaDesk.tick(mc);} if(last==mc.level)return;
             last=mc.level;
@@ -172,33 +197,65 @@ public final class Hull implements ClientModInitializer {
             x=v[0];y=v[1];z=v[2];
             String material=p[1];
             boolean led=material.startsWith("led");
+            boolean paint=material.startsWith("coat");
+            boolean medical=x>=55.9&&x<=82.2&&z>=32.8&&z<=57.3;
+            boolean storage=x>=80&&x<107&&z>66&&z<106;
+            boolean panel=x>59&&x<78&&z>=61&&z<74;
             luminous=led||material.equals("sea_lantern");
             boolean cafe=x>77 && x<124 && z<51;
             boolean wire=p[0].equals("W")||p[0].equals("C");
             boolean round=p[0].equals("R");
             String texture=switch(material){
                 case "recordLamp" -> "white_concrete";
-                case "gray_concrete" -> wire?"gray_wool":"polished_andesite";
-                case "black_concrete" -> wire?"black_wool":"polished_blackstone";
-                case "light_blue_concrete" -> cafe?"light_blue_wool":"light_blue_concrete";
-                case "blue_concrete" -> "blue_wool";
-                case "white_concrete" -> "quartz_block_side";
-                case "cyan_concrete" -> cafe?"cyan_wool":"oxidized_cut_copper";
-                case "red_concrete" -> "red_wool";
-                case "yellow_concrete" -> "yellow_wool";
-                case "red_terracotta" -> p[0].equals("M")?"red_nether_bricks":wire?"red_wool":"red_terracotta";
-                case "purple_terracotta" -> round?"purpur_block":"purple_terracotta";
-                case "iron_block" -> "iron_block";
-                case "sea_lantern" -> "white_wool";
-                default -> led?"white_wool":material;
+                case "gray_concrete" -> panel&&!wire?"white_concrete":"gray_concrete";
+                case "black_concrete" -> "black_concrete";
+                case "light_blue_concrete" -> cafe?"white_concrete":"light_blue_concrete";
+                case "blue_concrete" -> wire?"white_concrete":"blue_concrete";
+
+                case "cyan_concrete" -> "white_concrete";
+                case "red_concrete" -> "red_concrete";
+                case "yellow_concrete" -> "yellow_concrete";
+                case "red_terracotta" -> wire||p[0].equals("M")?"white_concrete":"red_terracotta";
+                case "nether_bricks" -> "gray_concrete";
+                case "diamond_block" -> "white_concrete";
+                case "copper_block" -> "orange_terracotta";
+                case "warped_planks" -> "cyan_terracotta";
+                case "spruce_planks" -> "gray_concrete";
+                case "redstone_block" -> "red_concrete";
+                case "purple_terracotta" -> "purple_terracotta";
+                case "iron_block", "white_concrete" -> "quartz_block_bottom";
+                case "smooth_stone","polished_andesite" -> "quartz_block_bottom";
+                case "polished_deepslate" -> "gray_concrete";
+                case "emerald_block" -> "lime_wool";
+                case "sea_lantern" -> "white_concrete";
+                default -> paint||led?"white_concrete":material;
             };
             skin=Identifier.withDefaultNamespace("textures/block/"+texture+".png");
-            color=0xff000000 | (led?Integer.parseInt(material.substring(3),16):material.equals("recordLamp")?0x551113:
-                 texture.equals("polished_andesite")&&material.equals("gray_concrete")?0x90989e:
+            color=0xff000000 | (led?Integer.parseInt(material.substring(3),16):paint?Integer.parseInt(material.substring(4),16):
+                 material.equals("recordLamp")?0x551113:
+                 wire&&material.equals("red_terracotta")?0xba3334:
+                 wire&&material.equals("blue_concrete")?0x356abe:
+                 panel&&material.equals("gray_concrete")&&!wire?0x91a5a7:
+                 cafe&&material.equals("light_blue_concrete")?0x539bdb:
+                 medical&&material.equals("iron_block")?0xaac5d9:
+                 material.equals("cyan_concrete")?(cafe?0x37b5c8:p[0].equals("M")?0x43858d:0x338f93):
+                 material.equals("polished_andesite")?0x8899a3:
+                 material.equals("smooth_stone")?0xa8b7c1:
+                 material.equals("diamond_block")?0x76d8da:
+                 material.equals("nether_bricks")?0x8c6971:
+                 material.equals("red_terracotta")&&p[0].equals("M")?0xc0473c:
+                 material.equals("iron_block")?0xb1c0c6:
+                 material.equals("polished_deepslate")?0x959ca8:
+                 material.equals("gray_concrete")&&!wire?0x90989e:
                  texture.equals("polished_blackstone")?0x88919b:
                  material.equals("sea_lantern")?0xc8ffff:0xffffff);
             light=luminous?0xf000f0:0x2000d0;
             switch(p[0]){
+                case "D" -> {
+                    for(int i=3;i<v.length;i+=8)
+                        quad(new Vec3(v[i],y,v[i+1]),new Vec3(v[i+2],y,v[i+3]),
+                             new Vec3(v[i+4],y,v[i+5]),new Vec3(v[i+6],y,v[i+7]));
+                }
                 case "R","M"->ring(v,p[0].equals("M"));
                 case "W","C"->cable(v,p[0].equals("C"));
                 default->box(v,p[0].charAt(1));
@@ -213,6 +270,13 @@ public final class Hull implements ClientModInitializer {
             }
             double nx=abs(n.x),ny=abs(n.y),nz=abs(n.z);
             int axis=ny>=nx&&ny>=nz?1:nx>=nz?0:2;
+            var fragments=patches[sourceFace++];
+            if(fragments==null)emit(a,b,c,d,n,axis);
+            else for(int j=0;j<fragments.length;j+=12)
+                emit(corner(fragments,j),corner(fragments,j+3),corner(fragments,j+6),corner(fragments,j+9),n,axis);
+        }
+        private static Vec3 corner(double[] data,int j){return new Vec3(data[j],data[j+1],data[j+2]);}
+        private void emit(Vec3 a,Vec3 b,Vec3 c,Vec3 d,Vec3 n,int axis){
             float[] uv=new float[8];int offset=0;
             for(Vec3 point:new Vec3[]{a,b,c,d}){
                 uv[offset++]=(float)(axis==0?point.z:point.x);

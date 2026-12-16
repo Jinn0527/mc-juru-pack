@@ -1,1 +1,1 @@
-{"schemaVersion": 1, "id": "luna_glass", "version": "1.1.0", "environment": "client", "mixins": ["lunaglass.mixins.json"], "depends": {"juru_luna": ">=2.6.0", "sodium": "0.9.4", "iris": "1.12.3", "minecraft": "26.3"}}
+{"schemaVersion": 1, "id": "luna_glass", "entrypoints": {"client": ["kr.jurumarble.cabin.SlidingGates"]}, "version": "1.8.0", "environment": "client", "mixins": ["lunaglass.mixins.json"], "depends": {"juru_luna": ">=2.9.0", "sodium": "0.9.4", "iris": "1.12.3", "minecraft": "26.3"}}

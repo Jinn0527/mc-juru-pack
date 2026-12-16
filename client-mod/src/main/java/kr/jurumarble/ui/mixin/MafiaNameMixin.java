@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 마피아 게임 중 벽 너머 이름표 숨기기 */
+/** 마피아 게임 중 참가자 이름표 숨기기 */
 @Mixin(EntityRenderer.class)
 abstract class MafiaNameMixin {
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
