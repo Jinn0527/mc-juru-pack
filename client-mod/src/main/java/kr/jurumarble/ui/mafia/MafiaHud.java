@@ -46,7 +46,7 @@ public final class MafiaHud {
 
 	public static boolean on;
 	static String role = "", phase = "", now = "";
-	static boolean alive, vent;
+	public static boolean alive, vent;
 	private static long killAt, sabAt, leftAt;
 	private static float killMax = 1, sabMax = 1;
 	private static List<Pt> pts = List.of();
@@ -158,6 +158,7 @@ public final class MafiaHud {
 	static boolean walks() { return !on || playing() && alive && !vent; }
 	/** 산소·원자로가 터질 때까지 남은 ms */
 	static long leftMs() { return leftAt - System.currentTimeMillis(); }
+	public static boolean on() { return on; }
 	public static boolean playing() { return on && phase.equals("play"); }
 	public static boolean meeting() { return on && phase.equals("meet"); }
 	/** 게임 중엔 접속 목록을 가림 (누가 죽었는지 보이니까) */
@@ -339,7 +340,7 @@ public final class MafiaHud {
 			String s = switch (now) {
 				case "lights" -> "정전! 전기실에서 불을 켜세요";
 				case "comms" -> "통신 마비! 통신실에서 고치세요";
-				case "oxygen" -> "산소 부족! 산소실과 관리실에 암호 입력 — " + Math.max(0, (leftAt - t + 999) / 1000) + "초";
+				case "oxygen" -> "산소 부족! 산소실에 암호 입력 — " + Math.max(0, (leftAt - t + 999) / 1000) + "초";
 				default -> "원자로 폭발! 양쪽 손바닥 판을 같이 누르세요 — " + Math.max(0, (leftAt - t + 999) / 1000) + "초";
 			};
 			int c = crit && t / 400 % 2 == 0 ? 0xFFFF5A5A : 0xFFFFE14D, tw = mc.font.width(s), cx = Math.min(Math.max(w / 2, kr.jurumarble.ui.TaskHud.right + tw / 2 + 14), w - tw / 2 - 10);   // 할 일 판과 안 겹치게

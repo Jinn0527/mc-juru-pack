@@ -30,7 +30,7 @@ import java.util.UUID;
 /**
  * 시체와 피 그리기. 계산은 Gore (모두 같은 씨앗이라 모든 화면에서 같은 자리).
  * 서버: {"op":"corpse","id","u":스킨 주인,"x","y","z","yaw","part":"HEAD","h":[찔린 점, 몸 기준 칸],"d":[칼 방향],"seed","age":지난 ms}
- *       {"op":"corpse_clear"} = 몸만 치움 (핏자국은 마른 채로 남음), "all":true = 피까지 전부
+ *       {"op":"corpse_clear"} = 몸만 치움 (핏자국은 남음. 예전 서버용), "all":true = 피까지 전부
  */
 public final class CorpseFx {
 	private static final int TW = 1024, TH = 512, COLS = TW / Gore.RES, SOLID = 480, MEAT = 481, JAG = 482, STAIN = 483;
@@ -140,6 +140,8 @@ public final class CorpseFx {
 		}
 	}
 
+	/** 이만큼 지나면 몸도 피도 식음: 김이 안 나고, 밟아도 발자국이 안 남음 */
+	static final long COLD = 36_000;
 	static final List<Corpse> ALL = new ArrayList<>();
 
 	public static void init() {
@@ -267,11 +269,11 @@ public final class CorpseFx {
 
 	// ───────────── 김 ─────────────
 
-	/** 막 죽은 몸에서 피어오르는 김 덩이 {x, y, z, 크기, 짙기, 무늬}. 35초쯤이면 다 식어서 안 남. 그리기는 Torch */
+	/** 막 죽은 몸에서 피어오르는 김 덩이 {x, y, z, 크기, 짙기, 무늬}. COLD 가 지나면 다 식어서 안 남. 그리기는 Torch */
 	static List<double[]> steam(Vec3 cam, long now, int max) {
 		List<double[]> l = new ArrayList<>();
 		for (Corpse c : ALL) {
-			double age = (now - c.born) / 1000.0, warm = Math.min(1, (age - 1.5) / 2) * Math.max(0, Math.min(1, (36 - age) / 26));
+			double age = (now - c.born) / 1000.0, warm = Math.min(1, (age - 1.5) / 2) * Math.max(0, Math.min(1, (COLD / 1000.0 - age) / 26));
 			if (warm <= 0 || c.pos.distanceToSqr(cam) > 40 * 40) continue;
 			for (int i = 0; i < 12 && l.size() < max; i++) {
 				double f = age * 0.24 + i * 0.618, life = f - Math.floor(f);

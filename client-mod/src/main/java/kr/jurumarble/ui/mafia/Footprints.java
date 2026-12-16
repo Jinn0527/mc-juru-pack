@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 피를 밟고 걸으면 남는 발자국 (다섯 걸음, 점점 옅어짐).
+ * 아직 따뜻한 피를 밟고 걸으면 남는 발자국 (다섯 걸음, 점점 옅어짐). 식은 피는 안 묻음.
  * 내 발이 피에 닿았는지는 내 모드가 보고 서버에 알림 → 서버가 모두에게 보냄 (그래서 모든 화면에서 같은 자리).
  * 모드: {"op":"maf","a":"step","x","y","z","yaw":발끝 방향,"n":진하기 5~1,"l":왼발} / 서버: {"op":"step", 나머지 같음}
  */
@@ -103,7 +103,7 @@ public final class Footprints {
 	private static boolean wet(Vec3 f, double yaw) {
 		List<Gore.Face> near = new ArrayList<>();
 		for (CorpseFx.Corpse c : CorpseFx.ALL) {
-			if (c.pos.distanceToSqr(f) > 144) continue;
+			if (c.pos.distanceToSqr(f) > 144 || System.currentTimeMillis() - c.born > CorpseFx.COLD) continue;
 			for (Gore.Face q : c.g.faces)
 				if (q.axis == 1 && q.sign > 0 && !q.hidden && Math.abs(q.plane - f.y) < 0.08 && Math.abs(q.a + 0.5 - f.x) < 0.8 && Math.abs(q.b + 0.5 - f.z) < 0.8) near.add(q);
 		}
