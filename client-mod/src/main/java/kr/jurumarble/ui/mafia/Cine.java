@@ -35,7 +35,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 마피아 우주 장면 (화면 전체를 셰이더로 그림): 추방 eject = 블랙홀, 원자로 폭발 boom, 시작 워프 warp, 산소가 떨어짐 air = 불 꺼진 식당에서 떠다님.
+ * 마피아 우주 장면 (화면 전체를 셰이더로 그림): 추방 eject = 블랙홀, 원자로 폭발 boom, 시작 워프 warp, 산소가 떨어짐 air = 불 꺼진 식당에서 떠다님. 그리고 다 같이 별 보기 star (StarShow).
  * boom·warp 는 진짜 우주선을 밖에서 찍은 그림(textures/cine: 색, 면의 방향, 거리)을 조각내거나 움직임. 셰이더팩·시야 거리와 상관없이 똑같이 보임.
  * 우주선 겉모습이 바뀌면 -Djurumarble.film=true 로 켜서 다시 찍고 (카메라를 배 밖에 놓고 찍어 screenshots 에 저장) 그림과 INV·EYE 를 바꿈. 세상 그리기가 끝난 뒤 OUT 에 그려 두고 MafiaShow 가 화면에 붙임.
  */
@@ -64,7 +64,7 @@ public final class Cine {
 	}
 	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
 
-	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air");
+	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star");
 
 	private static String kind = "";
 	private static long at, last;
@@ -77,9 +77,10 @@ public final class Cine {
 	private static Marker eye;
 	private static Entity before;
 	/** 한 프레임에 여러 번 그리므로 그리는 일마다 따로 (섞이면 앞의 값이 덮임) */
-	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[5];
+	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[6];
 	/** grab·grabD: 찍은 그대로 / ship: 색+조각, 방향+금, 거리 / still·stillN: 장면 직전 화면과 그 면 방향 */
-	private static RenderTarget out, grab, still, stillN, skins;
+	private static RenderTarget out, grab, still, stillN, skins, skins2;
+	private static float[] plan = new float[4];   // star: 장면의 시각들
 	private static final RenderTarget[] ship = new RenderTarget[3];
 	private static final Matrix4f inv = new Matrix4f(), fwd = new Matrix4f();
 	private static Vec3 cam = Vec3.ZERO;
@@ -106,12 +107,18 @@ public final class Cine {
 		frames = 0;
 	}
 
+	/** 별 보기: 열 명까지 */
+	static void stars(float seconds, List<UUID> many, float[] times) {
+		start("star", seconds, null, many);
+		plan = times;
+	}
+
 	static void stop() {
 		home();
 		kind = "";
 		ready = false;
-		free(out); free(grab); free(still); free(stillN); free(skins);
-		out = grab = still = stillN = skins = null;
+		free(out); free(grab); free(still); free(stillN); free(skins); free(skins2);
+		out = grab = still = stillN = skins = skins2 = null;
 		for (int i = 0; i < 3; i++) { free(ship[i]); ship[i] = null; }
 	}
 
@@ -138,7 +145,7 @@ public final class Cine {
 		if (kind.isEmpty()) return;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null || now() > len + 1) { stop(); return; }
-		if (!FILM || shot || CamScreen.active() || kind.equals("eject") || (kind.equals("boom") || kind.equals("air")) && still == null) return;
+		if (!FILM || kind.equals("star") || shot || CamScreen.active() || kind.equals("eject") || (kind.equals("boom") || kind.equals("air")) && still == null) return;
 		if (!outside) {
 			before = mc.getCameraEntity();
 			eye = new Marker(EntityTypes.MARKER, mc.level);
@@ -160,7 +167,8 @@ public final class Cine {
 	public static void beforeHand() {
 		if (kind.isEmpty() || broken) return;
 		try {
-			if ((kind.equals("boom") || kind.equals("air")) && still == null) { still(); return; }
+			if ((kind.equals("boom") || kind.equals("air") || kind.equals("star")) && still == null) { still(); return; }
+			if (kind.equals("star")) return;
 			if (!FILM && !ready && !kind.equals("eject")) { load(kind.equals("boom") ? 0 : kind.equals("warp") ? 1 : 2); return; }
 			// 셰이더팩이 새 자리에 적응하도록 몇 장 흘려보낸 뒤 찍음
 			if (outside && !shot && ++frames >= 12 && System.currentTimeMillis() - outAt > 550) film();
@@ -271,26 +279,41 @@ public final class Cine {
 			}
 			case "boom" -> pass(BOOM, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), view(still), view(stillN));
 			case "air" -> {
-				GpuTextureView[] v = new GpuTextureView[5];
-				int slim = 0, n = Math.min(5, crowd.size());
-				for (int i = 0; i < n; i++) {   // 스킨은 늦게 받아질 수 있어서 매번
-					PlayerSkin k = MafiaHud.skin(crowd.get(i));
-					v[i] = mc.getTextureManager().getTexture(k.body().texturePath()).getTextureView();
-					if (k.model() == PlayerModelType.SLIM) slim |= 1 << i;
-				}
-				skins = size(skins, "skins", 320, 64, false);
-				pass(SKINS, skins, n, slim, v);
+				int n = Math.min(5, crowd.size());
+				skins = skins(skins, 0, 4);
 				pass(AIR, out, ready ? 1 : 0, n, view(ship[0]), view(ship[1]), view(ship[2]), view(still), view(skins));
+			}
+			case "star" -> {
+				skins = skins(skins, 0, 4);
+				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
+				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), null, view(still), null);
 			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
 		}
 	}
 
+	/** 스킨 다섯 장(from 번째부터)을 한 그림으로. 늦게 받아질 수 있어서 매번 */
+	private static RenderTarget skins(RenderTarget to, int from, int slot) {
+		Minecraft mc = Minecraft.getInstance();
+		GpuTextureView[] v = new GpuTextureView[5];
+		int slim = 0, n = Math.min(5, crowd.size() - from);
+		for (int i = 0; i < n; i++) {
+			PlayerSkin k = MafiaHud.skin(crowd.get(from + i));
+			v[i] = mc.getTextureManager().getTexture(k.body().texturePath()).getTextureView();
+			if (k.model() == PlayerModelType.SLIM) slim |= 1 << i;
+		}
+		to = size(to, "skins" + from, 320, 64, false);
+		skinSlot = slot;
+		pass(SKINS, to, n, slim, v);
+		return to;
+	}
+	private static int skinSlot = 4;
+
 	private static GpuTextureView view(RenderTarget t) { return t == null ? null : t.getColorTextureView(); }
 
 	private static void pass(RenderPipeline p, RenderTarget to, float sx, float sy, GpuTextureView... tex) {
 		Minecraft mc = Minecraft.getInstance();
-		int slot = p == BAKE ? (int) sx : p == SKINS ? 4 : 3;
+		int slot = p == BAKE ? (int) sx : p == SKINS ? skinSlot : 3;
 		if (UBO[slot] == null) UBO[slot] = new MappableRingBuffer(() -> "jurumarble cine", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 128 + 64);
 		MappableRingBuffer ubo = UBO[slot];
 		try (var m = ubo.currentBuffer().map(false, true)) {
@@ -298,7 +321,7 @@ public final class Cine {
 					.putVec4(now(), len, (float) to.width / to.height, at % 1000 / 10f)
 					.putVec4(sx, sy, crop, mc.options.screenEffectScale().get().floatValue())
 					.putVec4((float) cam.x, (float) cam.y, (float) cam.z, wide)
-					.putVec4((float) CORE.x, (float) CORE.y, (float) CORE.z, 0);
+					.putVec4(p == STAR ? plan[0] : (float) CORE.x, p == STAR ? plan[1] : (float) CORE.y, p == STAR ? plan[2] : (float) CORE.z, p == STAR ? plan[3] : 0);
 		}
 		GpuTextureView none = mc.getTextureManager().getTexture(Identifier.withDefaultNamespace("textures/block/black_concrete.png")).getTextureView();
 		try (var r = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "jurumarble cine", to.getColorTextureView(), Optional.empty())) {

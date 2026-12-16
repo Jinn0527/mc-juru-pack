@@ -69,6 +69,7 @@ public final class MafiaHud {
 		Torch.register();
 		Cine.register();
 		MafiaShow.init();
+		StarShow.init();
 	}
 
 	private static void reset() {
