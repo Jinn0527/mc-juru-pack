@@ -85,6 +85,7 @@ public final class MafiaHud {
 		MafiaShow.stop();
 		CorpseFx.clear(true);
 		Torch.reset();
+		Weightless.clear();
 		if (Minecraft.getInstance().gui.screen() instanceof MeetingScreen) Minecraft.getInstance().gui.setScreen(null);
 	}
 
@@ -197,6 +198,7 @@ public final class MafiaHud {
 	// ───────────── 누르기 ─────────────
 
 	private static void tick(Minecraft mc) {
+		Weightless.tick(mc);
 		ShipSound.tick(mc, on && (phase.equals("play") || phase.equals("meet")), phase.equals("play") ? now : "");
 		if (mc.level == null || mc.player == null || !on) { target = null; return; }
 		if (mc.player.tickCount % 10 == 0) for (Entity e : mc.level.entitiesForRendering()) if (e instanceof ClientMannequin m && all.contains(m.getUUID())) DUMMY.put(m.getUUID(), m.getSkin());

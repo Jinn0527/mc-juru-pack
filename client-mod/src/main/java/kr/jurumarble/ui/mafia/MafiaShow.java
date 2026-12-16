@@ -17,11 +17,11 @@ import java.util.UUID;
 
 /**
  * 마피아 화면 연출. 서버: {"op":"show","k":"role|report|button|killed|eject|win", ...}
- * role 에 warp:true 면 워프 장면을 먼저, win 에 boom:true 면 우주선이 터지는 장면을 먼저 보여 줌 (그리는 것은 Cine).
+ * role 에 warp:true 면 워프 장면을 먼저, win 에 boom:true 면 우주선이 터지는 장면을, air:true 면 산소가 떨어져 떠다니는 장면(lost[] = 떠다니는 사람들)을 먼저 보여 줌 (그리는 것은 Cine).
  * role: role, title, desc, who[] / report·button: u(시체 또는 부른 사람), by(글) / killed: u(나), by(마피아), part / eject: u 또는 "", text, sub / win: ok, title, sub, who[]
  */
 public final class MafiaShow {
-	static final float WARP = 5.6f, BOOM = 7.4f, EJECT = 9;
+	static final float WARP = 5.6f, BOOM = 7.4f, EJECT = 9, AIR = 9.4f;
 	private static JsonObject cur;
 	private static String k = "";
 	private static long at;
@@ -35,15 +35,17 @@ public final class MafiaShow {
 
 	public static void play(JsonObject o) {
 		cur = o;
-		k = Cine.works() && o.has("warp") ? "warp" : Cine.works() && o.has("boom") ? "boom" : o.get("k").getAsString();
+		k = Cine.works() && o.has("warp") ? "warp" : Cine.works() && o.has("boom") ? "boom" : Cine.works() && o.has("air") ? "air" : o.get("k").getAsString();
 		at = System.currentTimeMillis();
 		said = cue = 0;
 		who.clear();
 		if (o.has("who")) for (JsonElement e : o.getAsJsonArray("who")) who.add(UUID.fromString(e.getAsString()));
-		len = switch (k) { case "role" -> 6.5f; case "eject" -> EJECT; case "warp" -> WARP; case "boom" -> BOOM; case "win" -> 7; case "killed" -> 2.6f; default -> 2.8f; };
+		len = switch (k) { case "role" -> 6.5f; case "eject" -> EJECT; case "warp" -> WARP; case "boom" -> BOOM; case "air" -> AIR; case "win" -> 7; case "killed" -> 2.6f; default -> 2.8f; };
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.gui.screen() != null && !(mc.gui.screen() instanceof PauseScreen)) mc.gui.setScreen(null);
-		if (k.equals("warp") || k.equals("boom") || k.equals("eject")) Cine.start(k, len, id("u")); else Cine.stop();
+		List<UUID> lost = new ArrayList<>();
+		if (o.has("lost")) for (JsonElement e : o.getAsJsonArray("lost")) lost.add(UUID.fromString(e.getAsString()));
+		if (k.equals("warp") || k.equals("boom") || k.equals("air") || k.equals("eject")) Cine.start(k, len, id("u"), lost); else Cine.stop();
 		switch (k) {
 			case "report" -> { MafiaHud.sound("entity.elder_guardian.curse", 0.5f, 1.3f); MafiaHud.sound("block.bell.use", 1, 0.6f); }
 			case "button" -> { MafiaHud.sound("block.bell.use", 1, 1.1f); MafiaHud.sound("block.note_block.bit", 0.8f, 1.4f); }
@@ -57,7 +59,7 @@ public final class MafiaShow {
 	}
 
 	static void stop() {
-		if (cur == null || k.equals("win") || k.equals("boom")) return;
+		if (cur == null || k.equals("win") || k.equals("boom") || k.equals("air")) return;
 		cur = null;
 		Cine.stop();
 	}
@@ -74,7 +76,7 @@ public final class MafiaShow {
 			JsonObject o = cur;
 			cur = null;
 			Cine.stop();
-			if (!k.equals("warp") && !k.equals("boom")) return;
+			if (!k.equals("warp") && !k.equals("boom") && !k.equals("air")) return;
 			o.remove(k);
 			play(o);
 			t = 0;
@@ -87,6 +89,7 @@ public final class MafiaShow {
 			case "eject" -> eject(g, t, w, h);
 			case "warp" -> warp(g, t, w, h);
 			case "boom" -> boom(g, t, w, h);
+			case "air" -> air(g, t, w, h);
 			case "win" -> team(g, t, w, h, cur.get("ok").getAsBoolean() ? 0xFF49A6FF : 0xFFE5242C, str("title"), str("sub"), len);
 			default -> { }
 		}
@@ -242,6 +245,9 @@ public final class MafiaShow {
 			BOOM_S = {{0f, "entity.warden.sonic_charge", 1f, 1f}, {0.1f, "block.beacon.deactivate", 0.8f, 0.5f}, {1.5f, "block.anvil.land", 0.25f, 0.5f}, {2.0f, "block.anvil.land", 0.35f, 0.6f}, {2.4f, "entity.iron_golem.damage", 0.7f, 0.5f}, {2.65f, "block.respawn_anchor.deplete", 0.8f, 0.5f},
 					{3.0f, "entity.generic.explode", 1f, 0.5f}, {3.0f, "entity.lightning_bolt.thunder", 0.8f, 0.5f}, {3.15f, "entity.dragon_fireball.explode", 0.8f, 0.5f}, {3.9f, "entity.warden.sonic_boom", 0.5f, 0.5f}, {4.6f, "entity.generic.explode", 0.35f, 0.6f}, {5.3f, "entity.generic.explode", 0.2f, 0.5f}},
 			WARP_S = {{0.1f, "block.beacon.activate", 0.7f, 0.6f}, {0.9f, "block.portal.trigger", 0.4f, 1.3f}, {1.6f, "block.beacon.power_select", 0.6f, 0.6f}, {2.5f, "entity.warden.sonic_charge", 0.6f, 1.4f}, {3.5f, "entity.warden.sonic_boom", 0.5f, 1.2f}, {3.5f, "entity.firework_rocket.large_blast_far", 0.8f, 0.6f}, {4.1f, "block.beacon.ambient", 1f, 0.7f}};
+	/** 불이 하나씩 꺼지고, 숨과 심장 소리가 느려지다 멎음. 그 뒤로는 조용함 */
+	private static final Object[][] AIR_S = {{0.35f, "block.copper_bulb.turn_off", 0.7f, 0.6f}, {0.35f, "block.beacon.deactivate", 0.4f, 0.7f}, {0.9f, "block.copper_bulb.turn_off", 0.9f, 0.5f}, {1.5f, "block.copper_bulb.turn_off", 1f, 0.5f}, {1.5f, "block.beacon.deactivate", 0.7f, 0.5f},
+			{1.75f, "entity.player.breath", 0.7f, 0.6f}, {2.6f, "entity.warden.heartbeat", 0.9f, 0.8f}, {3.7f, "entity.warden.heartbeat", 0.7f, 0.7f}, {5.2f, "entity.warden.heartbeat", 0.45f, 0.6f}, {6.5f, "block.glass.hit", 0.12f, 0.5f}, {7.3f, "block.chain.hit", 0.15f, 0.5f}};
 	private static int cue;
 
 	private static void cues(Object[][] l, float t) {
@@ -266,6 +272,12 @@ public final class MafiaShow {
 		cues(BOOM_S, t);
 		space(g, w, h);
 		g.fill(0, 0, w, h, alpha(0xFF000000, (t - len + 0.8f) / 0.7f));
+	}
+
+	private static void air(GuiGraphicsExtractor g, float t, int w, int h) {
+		cues(AIR_S, t);
+		space(g, w, h);
+		g.fill(0, 0, w, h, alpha(0xFF000000, (t - len + 1.1f) / 1f));
 	}
 
 	/** 추방: 블랙홀로 떨어짐. 글은 장면이 멀어진 뒤 한 글자씩 */

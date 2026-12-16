@@ -30,11 +30,12 @@ import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 마피아 우주 장면 (화면 전체를 셰이더로 그림): 추방 eject = 블랙홀, 원자로 폭발 boom, 시작 워프 warp.
+ * 마피아 우주 장면 (화면 전체를 셰이더로 그림): 추방 eject = 블랙홀, 원자로 폭발 boom, 시작 워프 warp, 산소가 떨어짐 air = 불 꺼진 식당에서 떠다님.
  * boom·warp 는 진짜 우주선을 밖에서 찍은 그림(textures/cine: 색, 면의 방향, 거리)을 조각내거나 움직임. 셰이더팩·시야 거리와 상관없이 똑같이 보임.
  * 우주선 겉모습이 바뀌면 -Djurumarble.film=true 로 켜서 다시 찍고 (카메라를 배 밖에 놓고 찍어 screenshots 에 저장) 그림과 INV·EYE 를 바꿈. 세상 그리기가 끝난 뒤 OUT 에 그려 두고 MafiaShow 가 화면에 붙임.
  */
@@ -45,10 +46,11 @@ public final class Cine {
 	private static final Vec3 SHIP = new Vec3(2460, 289, -261);
 	private static final Vec3 CORE = new Vec3(9, 9, 50);
 
-	/** 그림을 찍은 카메라: 화면 → 자리, 우주선 기준 자리, 세로 50도 비율 (boom, warp) */
+	/** 그림을 찍은 카메라: 화면 → 자리, 우주선 기준 자리, 세로 50도 비율 (boom, warp, air. air 는 화면을 안 자름) */
 	private static final float[][] INV = {{-0.86207277f, -3.246986e-08f, 0.8979925f, -3.2010724e-12f, 0.20623256f, 0.6391879f, 0.19798325f, 6.303278e-13f, 0f, -0f, 0f, 19.99951f, 0.658522f, -0.40828365f, 0.63218117f, 0.00048828125f},
-			{0.25730953f, -2.4352396e-08f, 1.2179294f, -7.927212e-12f, 0.23889868f, 0.65625495f, -0.050471637f, 0f, -0f, 0f, 0f, 19.999514f, 0.91698813f, -0.3487138f, -0.19373026f, 0.00048828125f}};
-	private static final Vec3[] EYE = {new Vec3(-38.000, 66.001, -44.000), new Vec3(-50.000, 62.001, 84.000)};
+			{0.25730953f, -2.4352396e-08f, 1.2179294f, -7.927212e-12f, 0.23889868f, 0.65625495f, -0.050471637f, 0f, -0f, 0f, 0f, 19.999514f, 0.91698813f, -0.3487138f, -0.19373026f, 0.00048828125f},
+			{1.7446978f, -4.139109e-09f, -0.34135404f, -1.5875431e-11f, 0.028360944f, 0.9890315f, 0.14495589f, 2.1828661e-13f, 0f, 0f, 0f, 19.999512f, -0.18990558f, 0.14770426f, -0.9706282f, 0.00048828125f}};
+	private static final Vec3[] EYE = {new Vec3(-38.000, 66.001, -44.000), new Vec3(-50.000, 62.001, 84.000), new Vec3(97.700, 7.101, 37.800)};
 	private static final float CROP = 0.6659564f;
 	private static final boolean FILM = Boolean.getBoolean("jurumarble.film");
 
@@ -62,21 +64,22 @@ public final class Cine {
 	}
 	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
 
-	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp");
+	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air");
 
 	private static String kind = "";
 	private static long at, last;
 	private static float len, scale = 1, slow;
 	private static UUID who;
+	private static List<UUID> crowd = List.of();   // air: 떠다니는 사람들 (다섯까지)
 	private static boolean broken, outside, shot;
 	private static int frames;
 	private static long outAt;
 	private static Marker eye;
 	private static Entity before;
 	/** 한 프레임에 여러 번 그리므로 그리는 일마다 따로 (섞이면 앞의 값이 덮임) */
-	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[4];
+	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[5];
 	/** grab·grabD: 찍은 그대로 / ship: 색+조각, 방향+금, 거리 / still·stillN: 장면 직전 화면과 그 면 방향 */
-	private static RenderTarget out, grab, still, stillN;
+	private static RenderTarget out, grab, still, stillN, skins;
 	private static final RenderTarget[] ship = new RenderTarget[3];
 	private static final Matrix4f inv = new Matrix4f(), fwd = new Matrix4f();
 	private static Vec3 cam = Vec3.ZERO;
@@ -89,12 +92,13 @@ public final class Cine {
 
 	static boolean works() { return !broken; }
 
-	static void start(String k, float seconds, UUID u) {
+	static void start(String k, float seconds, UUID u, List<UUID> many) {
 		stop();
 		if (broken) return;
 		kind = k;
 		len = seconds;
 		who = u;
+		crowd = many;
 		at = last = System.currentTimeMillis();
 		shot = ready = false;
 		scale = 1;
@@ -106,8 +110,8 @@ public final class Cine {
 		home();
 		kind = "";
 		ready = false;
-		free(out); free(grab); free(still); free(stillN);
-		out = grab = still = stillN = null;
+		free(out); free(grab); free(still); free(stillN); free(skins);
+		out = grab = still = stillN = skins = null;
 		for (int i = 0; i < 3; i++) { free(ship[i]); ship[i] = null; }
 	}
 
@@ -134,12 +138,14 @@ public final class Cine {
 		if (kind.isEmpty()) return;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null || now() > len + 1) { stop(); return; }
-		if (!FILM || shot || CamScreen.active() || kind.equals("eject") || kind.equals("boom") && still == null) return;
+		if (!FILM || shot || CamScreen.active() || kind.equals("eject") || (kind.equals("boom") || kind.equals("air")) && still == null) return;
 		if (!outside) {
 			before = mc.getCameraEntity();
 			eye = new Marker(EntityTypes.MARKER, mc.level);
 			// boom: 배 앞 오른쪽 위에서 원자로가 보이게 비스듬히 / warp: 뒤쪽 위에서 배가 나아가는 쪽으로
-			Vec3 from = kind.equals("boom") ? new Vec3(-38, 66, -44) : new Vec3(-50, 62, 84), to = kind.equals("boom") ? new Vec3(62, 4, 52) : new Vec3(92, 8, 54);
+			// air: 식당 남쪽 문 앞에서 천장 창 쪽으로 (시야각 90 으로 찍을 것)
+			Vec3 from = switch (kind) { case "boom" -> new Vec3(-38, 66, -44); case "warp" -> new Vec3(-50, 62, 84); default -> new Vec3(97.7, 7.1, 37.8); };
+			Vec3 to = switch (kind) { case "boom" -> new Vec3(62, 4, 52); case "warp" -> new Vec3(92, 8, 54); default -> new Vec3(95, 9.2, 24); };
 			Vec3 d = to.subtract(from);
 			eye.snapTo(SHIP.x + from.x, SHIP.y + from.y, SHIP.z + from.z, (float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
 			eye.setOldPosAndRot();
@@ -154,8 +160,8 @@ public final class Cine {
 	public static void beforeHand() {
 		if (kind.isEmpty() || broken) return;
 		try {
-			if (kind.equals("boom") && still == null) { still(); return; }
-			if (!FILM && !ready && !kind.equals("eject")) { load(kind.equals("boom") ? 0 : 1); return; }
+			if ((kind.equals("boom") || kind.equals("air")) && still == null) { still(); return; }
+			if (!FILM && !ready && !kind.equals("eject")) { load(kind.equals("boom") ? 0 : kind.equals("warp") ? 1 : 2); return; }
 			// 셰이더팩이 새 자리에 적응하도록 몇 장 흘려보낸 뒤 찍음
 			if (outside && !shot && ++frames >= 12 && System.currentTimeMillis() - outAt > 550) film();
 		} catch (RuntimeException e) { fail(e); }
@@ -264,6 +270,18 @@ public final class Cine {
 				pass(EJECT, out, skin == null ? 0 : 1, k != null && k.model() == PlayerModelType.SLIM ? 1 : 0, skin, null, null, null, null);
 			}
 			case "boom" -> pass(BOOM, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), view(still), view(stillN));
+			case "air" -> {
+				GpuTextureView[] v = new GpuTextureView[5];
+				int slim = 0, n = Math.min(5, crowd.size());
+				for (int i = 0; i < n; i++) {   // 스킨은 늦게 받아질 수 있어서 매번
+					PlayerSkin k = MafiaHud.skin(crowd.get(i));
+					v[i] = mc.getTextureManager().getTexture(k.body().texturePath()).getTextureView();
+					if (k.model() == PlayerModelType.SLIM) slim |= 1 << i;
+				}
+				skins = size(skins, "skins", 320, 64, false);
+				pass(SKINS, skins, n, slim, v);
+				pass(AIR, out, ready ? 1 : 0, n, view(ship[0]), view(ship[1]), view(ship[2]), view(still), view(skins));
+			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
 		}
 	}
@@ -272,7 +290,7 @@ public final class Cine {
 
 	private static void pass(RenderPipeline p, RenderTarget to, float sx, float sy, GpuTextureView... tex) {
 		Minecraft mc = Minecraft.getInstance();
-		int slot = p == BAKE ? (int) sx : 3;
+		int slot = p == BAKE ? (int) sx : p == SKINS ? 4 : 3;
 		if (UBO[slot] == null) UBO[slot] = new MappableRingBuffer(() -> "jurumarble cine", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 128 + 64);
 		MappableRingBuffer ubo = UBO[slot];
 		try (var m = ubo.currentBuffer().map(false, true)) {
@@ -287,7 +305,7 @@ public final class Cine {
 			r.setPipeline(RenderSystem.getCompiledPipeline(p));
 			RenderSystem.bindDefaultUniforms(r);
 			r.setUniform("Cine", ubo.currentBuffer());
-			for (int i = 0; i < 5; i++) r.setUniform("Tex" + (char) ('A' + i), tex[i] == null ? none : tex[i], RenderSystem.getSamplerCache().getClampToEdge(p == BAKE || p == EJECT ? FilterMode.NEAREST : FilterMode.LINEAR));
+			for (int i = 0; i < 5; i++) r.setUniform("Tex" + (char) ('A' + i), tex[i] == null ? none : tex[i], RenderSystem.getSamplerCache().getClampToEdge(p == BAKE || p == EJECT || p == SKINS ? FilterMode.NEAREST : FilterMode.LINEAR));
 			r.draw(3, 1, 0, 0);
 		}
 		ubo.rotate();

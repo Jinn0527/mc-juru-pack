@@ -40,6 +40,7 @@ public class JuruUi implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		ColoredLights.init();
 		Afterimage.init();
 		TrashDrag.init();
 		BoardHead.register();

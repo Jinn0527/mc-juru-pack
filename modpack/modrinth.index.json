@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.65",
+    "versionId": "1.8.66",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (음성 채팅 + Fresh Animations + 셰이더)",
     "files": [
@@ -184,21 +184,6 @@
                 "https://cdn.modrinth.com/data/YL57xq9U/versions/fvZhQOqk/iris-fabric-1.12.3%2Bmc26.3.jar"
             ],
             "fileSize": 3233440
-        },
-        {
-            "path": "shaderpacks/ComplementaryUnbound_r5.10.1.zip",
-            "hashes": {
-                "sha1": "25b3b06a6101c1e401e1d4074beaa9b23fe77cc5",
-                "sha512": "a4dd92aad49c96db70c12e5958febb45aea39db9d05705b9e7cab564c3e24c7b41ed39ce900a955747f2505728198b996320117429a26854781ec47264dbad02"
-            },
-            "env": {
-                "client": "required",
-                "server": "unsupported"
-            },
-            "downloads": [
-                "https://cdn.modrinth.com/data/R6NEzAwj/versions/6R8q1g3h/ComplementaryUnbound_r5.10.1.zip"
-            ],
-            "fileSize": 567670
         },
         {
             "path": "shaderpacks/photon_v1.4.zip",
