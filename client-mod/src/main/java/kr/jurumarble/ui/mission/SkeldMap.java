@@ -98,10 +98,12 @@ public final class SkeldMap extends Mission {
 		for (int[] r : RUN) g.rect(r[0] - 0.9f, r[1] - 0.9f, r[2] + 1.8f, 2.8f, edge);
 		for (int[] r : RUN) g.rect(r[0], r[1], r[2], 1.05f, floor);
 		g.pop();
+		float bad = admin || sab != null ? 0 : kr.jurumarble.ui.TaskHud.broken();   // 통신 마비: 방 이름이 깨짐 (마피아의 사보타지 지도는 멀쩡)
 		for (int i = 0; i < ROOM.length; i++) {
 			float x = X0 + AT[i][0] * K, y = Y0 + AT[i][1] * K;
-			g.text(ROOM[i], x + 0.6f, y - 3.4f, 0.8f, 0xC0000000, 0);
-			g.text(ROOM[i], x, y - 4, 0.8f, 0xFFFFFFFF, 0);
+			String name = kr.jurumarble.ui.TaskHud.scramble(ROOM[i], bad, 40 + i);
+			g.text(name, x + 0.6f, y - 3.4f, 0.8f, 0xC0000000, 0);
+			g.text(name, x, y - 4, 0.8f, 0xFFFFFFFF, 0);
 			if (admin && count != null && i < count.length) for (int k = 0; k < Math.min(12, count[i]); k++) {   // 사람 = 작은 승무원
 				int in = Math.min(6, count[i] - k / 6 * 6);
 				float px = x + (k % 6 - (in - 1) / 2f) * 8, py = y + 9 + k / 6 * 10;
@@ -112,7 +114,8 @@ public final class SkeldMap extends Mission {
 		}
 		if (admin) return;
 		float p = 0.5f + 0.5f * sin(time * 5);
-		for (float[] m : marks) {
+		if (bad >= 1) g.text("신호 없음", X0 + 24, 182, 0.9f, sin(time * 5) > 0 ? 0xFFFF6A6A : 0xFFB04848, 0);
+		if (bad < 0.5f) for (float[] m : marks) {
 			float x = X0 + m[0] * K, y = Y0 + m[1] * K;
 			g.disc(x, y, 5.5f + p * 2, 0x60FFC53D);
 			g.disc(x, y, 5, 0xFF0D0F14);

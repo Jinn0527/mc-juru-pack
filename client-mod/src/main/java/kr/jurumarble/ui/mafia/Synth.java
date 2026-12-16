@@ -1,0 +1,139 @@
+package kr.jurumarble.ui.mafia;
+
+import java.util.Random;
+
+/**
+ * 그 자리에서 계산해 만드는 소리 (마크 코드에 기대지 않음, 트는 것은 ShipSound).
+ * Geiger = 방사능 측정기의 치지직, Radio = 무전 잡음 + 가끔 알아들을 수 없는 목소리.
+ * fill 은 소리 스레드가, 공개 값은 게임 스레드가 씀.
+ */
+abstract class Synth {
+	static final int RATE = 22050;
+	protected final Random r = new Random();
+
+	/** 다음 n 칸을 채움 (-1~1) */
+	abstract void fill(float[] out, int n);
+
+	/** 천천히 흔들리는 0~1 */
+	protected final class Drift {
+		private final float hz;
+		private float from = r.nextFloat(), to = r.nextFloat(), t;
+		Drift(float hz) { this.hz = hz; }
+		float next() {
+			t += hz / RATE;
+			if (t >= 1) { t -= 1; from = to; to = r.nextFloat(); }
+			float s = t * t * (3 - 2 * t);
+			return from + (to - from) * s;
+		}
+	}
+
+	/** 한 음높이만 울리게 (공명) */
+	protected static final class Ring {
+		private float a, b;
+		float next(float in, float hz, float width) {
+			double q = Math.exp(-Math.PI * width / RATE), c = 2 * q * Math.cos(2 * Math.PI * hz / RATE);
+			float y = (float) ((1 - q) * in + c * a - q * q * b);
+			b = a;
+			return a = y;
+		}
+	}
+
+	static final class Geiger extends Synth {
+		/** 1초에 몇 번 튀는지 */
+		volatile float perSec = 4;
+		private final Drift swell = new Drift(2.6f), tone = new Drift(0.7f);
+		private float amp, phase, step;
+		private int age;
+
+		@Override void fill(float[] out, int n) {
+			for (int i = 0; i < n; i++) {
+				float s = swell.next(), hi = tone.next();
+				if (r.nextFloat() < perSec * (0.25f + 2.2f * s * s) / RATE) {   // 고르지 않게 몰려서 튐
+					amp = 0.45f + 0.55f * r.nextFloat();
+					step = (float) (2 * Math.PI * (2100 + 900 * hi + 700 * r.nextFloat()) / RATE);
+					phase = 0;
+					age = 0;
+				}
+				float e = amp * (float) Math.exp(-age / (RATE * 0.0011));
+				out[i] = age < 3 ? amp * (1 - 2 * (age & 1)) * 0.8f : e * ((float) Math.sin(phase) * 0.75f + (r.nextFloat() * 2 - 1) * 0.35f);
+				phase += step;
+				age++;
+			}
+		}
+	}
+
+	static final class Radio extends Synth {
+		/** 모음마다 입안이 울리는 높이 */
+		private static final int[][] VOWEL = {{760, 1250, 2550}, {310, 2250, 2950}, {340, 820, 2350}, {500, 1800, 2500}, {520, 920, 2450}, {390, 1450, 2350}};
+		/** 켜질 때 잡음이 확 커졌다 잦아듦 */
+		private float start = 1;
+		private int wait = (int) (RATE * 3.5), talk, syl, sylLen, cut, squelch;
+		private float lo, lo2, hp, hpIn, f0 = 120, glottal, whistle, hiss, low1, low2;
+		private boolean mute;
+		private int[] v = VOWEL[0], next = VOWEL[1];
+		private final Ring[] mouth = {new Ring(), new Ring(), new Ring()};
+		private final Drift level = new Drift(1.7f), chop = new Drift(9), pitch = new Drift(3), tune = new Drift(0.25f);
+
+		@Override void fill(float[] out, int n) {
+			for (int i = 0; i < n; i++) {
+				float w = r.nextFloat() * 2 - 1;
+				start = Math.max(0, start - 0.8f / RATE);
+				float lv = level.next(), ch = chop.next(), noise = w * (0.16f + 0.16f * lv);
+				if (start > 0) noise += w * start * (ch > 0.5f ? 0.55f : 0.1f);
+				if (r.nextFloat() < 9f / RATE) hiss = 0.8f;                    // 탁탁 튀는 잡음
+				hiss *= 0.985f;
+				noise += w * hiss * 0.5f;
+				whistle += (float) (2 * Math.PI * (700 + 900 * tune.next()) / RATE);
+				noise += (float) Math.sin(whistle) * 0.018f;
+
+				float voice = voice(w);
+				if (talk > 0) noise *= 0.55f;
+				if (squelch > 0) { squelch--; noise += w * 0.5f; }            // 말이 끝나면 칙
+				float x = noise + voice;
+				lo += (x - lo) * 0.45f;                                         // 무전기처럼 가운데 높이만 남김
+				lo2 += (lo - lo2) * 0.5f;
+				hp = 0.84f * (hp + lo2 - hpIn);
+				hpIn = lo2;
+				out[i] = (float) Math.tanh(hp * 1.5f) * 0.9f;
+			}
+		}
+
+		private float voice(float w) {
+			if (talk <= 0) {
+				if (--wait > 0) return 0;
+				talk = (int) (RATE * (1.3f + r.nextFloat() * 1.7f));
+				f0 = 95 + r.nextFloat() * 75;
+				sylLen = 0;
+				cut = 0;
+				mute = false;
+				squelch = RATE / 18;
+			}
+			if (--talk <= 0) {
+				wait = (int) (RATE * (6 + r.nextFloat() * 8));
+				squelch = RATE / 9;
+				return 0;
+			}
+			if (syl >= sylLen) {
+				syl = 0;
+				sylLen = (int) (RATE * (0.11f + r.nextFloat() * 0.12f));
+				v = next;
+				next = VOWEL[r.nextInt(VOWEL.length)];
+			}
+			if (--cut <= 0) {                                                  // 군데군데 끊겨서 못 알아들음
+				mute = !mute && r.nextFloat() < 0.55f;
+				cut = (int) (RATE * (mute ? 0.03f + r.nextFloat() * 0.07f : 0.10f + r.nextFloat() * 0.22f));
+			}
+			float k = (float) syl++ / sylLen, mix = k * k * (3 - 2 * k);
+			glottal += f0 * (0.85f + 0.35f * pitch.next()) / RATE;
+			if (glottal >= 1) glottal -= 1;
+			float open = glottal < 0.6f ? glottal / 0.6f : (1 - glottal) / 0.4f * -0.6f, env = Math.min(1, k * 7) * Math.min(1, (1 - k) * 4);
+			float src = open * env + w * (k < 0.18f ? 0.5f : 0.05f), y = 0;   // 앞쪽의 바람 소리 = 자음
+			for (int j = 0; j < 3; j++) y += mouth[j].next(src, v[j] + (next[j] - v[j]) * mix, 80 + j * 50) * (j == 0 ? 0.9f : j == 1 ? 3.2f : 5f);
+			low1 += (y - low1) * 0.15f;                                       // 작은 스피커처럼 낮은 소리를 뺌
+			y -= low1;
+			low2 += (y - low2) * 0.12f;
+			y -= low2;
+			return mute ? 0 : y * 0.9f;
+		}
+	}
+}
