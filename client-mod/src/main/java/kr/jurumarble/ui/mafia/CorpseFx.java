@@ -182,6 +182,18 @@ public final class CorpseFx {
 
 	// ───────────── 그리기 ─────────────
 
+	/** 실루엣으로 보일 먼 시체 (Torch 가 그림) */
+	static void far(Vec3 cam, List<double[]> l, int max) {
+		for (Corpse c : ALL) {
+			float k = Torch.away(c.pos);
+			if (c.gone || k <= 0 || k >= 1 || l.size() >= max) continue;
+			double x = 0, z = 0;
+			for (Gore.Piece p : c.g.pieces) { double[] a = p.center(); x += a[0]; z += a[2]; }
+			int n = Math.max(1, c.g.pieces.size());
+			l.add(new double[]{x / n - cam.x, c.pos.y - cam.y, z / n - cam.z, k, 1.25, c.g.t < 1.5 ? 2 : 0.8});
+		}
+	}
+
 	private static void submit(LevelRenderContext ctx) {
 		if (ALL.isEmpty()) return;
 		Minecraft mc = Minecraft.getInstance();
@@ -202,6 +214,7 @@ public final class CorpseFx {
 				c.checked = now;
 				for (Gore.Face f : c.g.faces) f.hidden = w.getBlockState(cell(f, -0.02)).getCollisionShape(w, cell(f, -0.02)).isEmpty();
 			}
+			if (Torch.away(c.pos) >= 1) continue;
 			ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), c.blood, (pose, vc) -> stains(c, w, cam, pose, vc, now));
 			if (c.gone) continue;
 			ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(c.pale.at((now - c.born) / 1000.0)), (pose, vc) -> {
@@ -234,7 +247,7 @@ public final class CorpseFx {
 	/** 벽·바닥 핏자국. 시간이 지나면 검붉게 마름 */
 	private static void stains(Corpse c, ClientLevel w, Vec3 cam, PoseStack.Pose pose, VertexConsumer vc, long now) {
 		double dry = Math.min(1, Math.max(0, (now - c.born - 15000) / 150000.0));
-		int tint = 0xFF000000 | (int) (255 - 105 * dry) << 16 | (int) (255 - 70 * dry) << 8 | (int) (255 - 90 * dry);
+		int tint = (int) (255 * (1 - Torch.away(c.pos))) << 24 | (int) (255 - 105 * dry) << 16 | (int) (255 - 70 * dry) << 8 | (int) (255 - 90 * dry);
 		for (Gore.Face f : c.g.faces) {
 			if (f.hidden) continue;
 			int l = LightCoordsUtil.getLightCoords(w, cell(f, 0.05));
@@ -273,7 +286,7 @@ public final class CorpseFx {
 	static List<double[]> steam(Vec3 cam, long now, int max) {
 		List<double[]> l = new ArrayList<>();
 		for (Corpse c : ALL) {
-			double age = (now - c.born) / 1000.0, warm = Math.min(1, (age - 1.5) / 2) * Math.max(0, Math.min(1, (COLD / 1000.0 - age) / 26));
+			double age = (now - c.born) / 1000.0, warm = Math.min(1, (age - 1.5) / 2) * Math.max(0, Math.min(1, (COLD / 1000.0 - age) / 26)) * (1 - Torch.away(c.pos));
 			if (warm <= 0 || c.pos.distanceToSqr(cam) > 40 * 40) continue;
 			for (int i = 0; i < 12 && l.size() < max; i++) {
 				double f = age * 0.24 + i * 0.618, life = f - Math.floor(f);

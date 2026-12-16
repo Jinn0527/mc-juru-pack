@@ -42,10 +42,11 @@ import java.util.UUID;
 /**
  * 정전: 시민은 캄캄하고 손전등이 비추는 곳만 보임. 남이 든 손전등도 보임 (마피아도 들고 있는 것처럼 보여서 들키지 않음, 마피아 눈에는 그대로 밝음).
  * 막 죽은 시체에서 나는 김도 여기서 그림 (셰이더마다 다르게 보이지 않게).
+ * 절전 조명: 게임 중에는 내 둘레만 밝고, 먼 사람·시체는 실루엣이 됐다가 사라짐 (거리는 서버가 보냄, CCTV·유령·회의는 제한 없음).
  * 산소 부족: 조명이 빨개지고 경고등이 돌아가며 벽을 훑음. 숨이 가빠지고 화면 가장자리에 김이 서림. 모두 세상을 다 그린 화면 위에 한 번에 그림 (셰이더를 켜도 됨).
  */
 public final class Torch {
-	private static final int MAX = 12, PUFFS = 24;
+	private static final int MAX = 12, PUFFS = 24, PEOPLE = 16;
 	private static final float REACH = 8.5f;
 	private static final RenderPipeline PIPE = PipelinesAccessor.jurumarble$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("jurumarble_ui", "pipeline/torch"))
@@ -60,7 +61,7 @@ public final class Torch {
 	private static List<double[]> steam = List.of();
 	private static MappableRingBuffer ubo;
 	private static long darkAt, frame, breathAt;
-	private static float lift, dark, gleam, fog, puff, alarm, ownYaw, ownPitch;
+	private static float lift, dark, gleam, fog, puff, alarm, sight, ownYaw, ownPitch;
 	private static boolean out, clicked, inhale, drawn, broken;
 	/** 손전등을 끈 사람 (서버가 알려 줌), 사람마다 켜진 정도 0~1 */
 	private static final Set<UUID> OFF = new HashSet<>();
@@ -70,7 +71,7 @@ public final class Torch {
 	/** 시작할 때 불러서 PIPE 를 미리 등록 */
 	static void register() {}
 
-	static void reset() { KNIFE.clear(); OFF.clear(); POWER.clear(); lift = dark = gleam = fog = puff = alarm = 0; out = clicked = false; breathAt = 0; REACHED.clear(); }
+	static void reset() { KNIFE.clear(); OFF.clear(); POWER.clear(); lift = dark = gleam = fog = puff = alarm = sight = 0; out = clicked = false; breathAt = 0; REACHED.clear(); }
 
 	// ───────────── 시간에 따라 ─────────────
 
@@ -101,6 +102,8 @@ public final class Torch {
 		ownYaw += Mth.wrapDegrees(yaw - ownYaw) * k;
 		ownPitch += (pitch - ownPitch) * k;
 
+		boolean limit = MafiaHud.playing() && MafiaHud.alive;
+		sight = limit ? Math.min(1, sight + dt * 0.7f) : Math.max(0, sight - dt * 2);
 		boolean leak = MafiaHud.playing() && MafiaHud.now.equals("oxygen");   // 유령에게도 빨갛게
 		alarm = leak ? Math.min(1, alarm + dt * 2) : Math.max(0, alarm - dt * 1.5f);
 		boolean choke = MafiaHud.playing() && MafiaHud.alive && MafiaHud.now.equals("oxygen");
@@ -119,6 +122,48 @@ public final class Torch {
 		}
 		inhale = !inhale;
 		breathAt = now + (long) half;
+	}
+
+	// ───────────── 시야 제한 ─────────────
+
+	/** 서버가 보내는 거리: 시민 또렷·끝, 마피아 또렷·끝 */
+	static final float[] RANGE = {9, 13, 14, 18};
+
+	private static float limit() { return broken || kr.jurumarble.ui.CamScreen.active() ? 0 : sight * sight * (3 - 2 * sight); }
+	private static float near() { return Mth.lerp(limit(), 60, RANGE[MafiaHud.mafia() ? 2 : 0]); }
+	private static float end() { return Mth.lerp(limit(), 90, RANGE[MafiaHud.mafia() ? 3 : 1]); }
+
+	/** 그 자리의 사람·시체가 멀어진 정도: 0 = 또렷함, 1 = 안 보임 */
+	static float away(Vec3 at) { var p = Minecraft.getInstance().player; return p == null ? 0 : away(at, p.position()); }
+	private static float away(Vec3 at, Vec3 me) {
+		if (limit() <= 0) return 0;
+		float n = near();
+		return Mth.clamp(((float) at.distanceTo(me) - n) / (end() - n), 0, 1);
+	}
+
+	private static boolean limited(Entity e) { return e instanceof Avatar && e != Minecraft.getInstance().player && MafiaHud.all.contains(e.getUUID()); }
+
+	/** 너무 멀어서 안 그릴 사람인지 (머리에 얹은 장식 같은 탄 것도 같이) */
+	public static boolean hidden(Entity e) {
+		if (sight <= 0) return false;
+		Entity r = e.getRootVehicle();
+		return limited(e) && away(e.position()) >= 1 || r != e && limited(r) && away(r.position()) >= 0.2f;
+	}
+
+	/** 실루엣이면 누군지 알 수 있는 치장은 안 그림 */
+	public static boolean plain(Entity e) { return sight > 0 && limited(e) && away(e.position()) > 0.1f; }
+
+	private static List<double[]> people(Minecraft mc, Vec3 cam, float pt) {
+		List<double[]> l = new ArrayList<>();
+		if (limit() <= 0) return l;
+		for (Entity e : mc.level.entitiesForRendering()) {
+			if (l.size() >= PEOPLE || !limited(e)) continue;
+			Vec3 at = e.getPosition(pt), p = at.subtract(cam);
+			float k = away(at, mc.player.getPosition(pt));
+			if (k > 0 && k < 1) l.add(new double[]{p.x, p.y, p.z, k, 0.62, 2.35});
+		}
+		CorpseFx.far(cam, l, PEOPLE);
+		return l;
 	}
 
 	// ───────────── 켜고 끄기 ─────────────
@@ -234,14 +279,14 @@ public final class Torch {
 		if (mc.player == null || mc.level == null) return;
 		time(mc, System.currentTimeMillis());
 		steam = CorpseFx.steam(mc.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos, System.currentTimeMillis(), PUFFS);
-		if (broken || dark <= 0 && gleam <= 0 && fog + puff <= 0.001f && alarm <= 0 && steam.isEmpty()) return;
+		if (broken || dark <= 0 && gleam <= 0 && fog + puff <= 0.001f && alarm <= 0 && limit() <= 0 && steam.isEmpty()) return;
 		RenderTarget main = mc.gameRenderer.mainRenderTarget();
 		if (copy == null || copy.width != main.width || copy.height != main.height) {
 			if (copy != null) copy.destroyBuffers();
 			copy = new TextureTarget("jurumarble_torch", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
 		}
 		copy.copyDepthFrom(main);
-		if (dark > 0 && !MafiaHud.mafia()) {   // 팔을 그린 곳을 알아내려고
+		if (dark > 0 && !MafiaHud.mafia() || limit() > 0) {   // 팔을 그린 곳을 알아내려고
 			if (pre == null || pre.width != main.width || pre.height != main.height) {
 				if (pre != null) pre.destroyBuffers();
 				pre = new TextureTarget("jurumarble_torch_pre", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
@@ -262,13 +307,16 @@ public final class Torch {
 		if (mine) l.add(lamp(mc, mc.player, pt, true));
 		if (gleam > 0) for (Entity e : mc.level.entitiesForRendering())
 			if (l.size() < MAX && e != mc.player && e instanceof Avatar && MafiaHud.all.contains(e.getUUID()) && !e.isInvisible() && !e.isSpectator() && e.distanceToSqr(cam.pos) < 60 * 60) l.add(lamp(mc, e, pt, false));
-		if (ubo == null) ubo = new MappableRingBuffer(() -> "jurumarble torch", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64 + 48 + MAX * 32 + PUFFS * 32);
-		Matrix4f inv = new Matrix4f(cam.projectionMatrix).mul(cam.viewRotationMatrix).invert();
+		if (ubo == null) ubo = new MappableRingBuffer(() -> "jurumarble torch", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 128 + 64 + MAX * 32 + PUFFS * 32 + PEOPLE * 32);
+		Matrix4f fwd = new Matrix4f(cam.projectionMatrix).mul(cam.viewRotationMatrix), inv = new Matrix4f(fwd).invert();
+		List<double[]> who = people(mc, cam.pos, pt);
+		boolean hand = mine || limit() > 0;
 		try (var m = ubo.currentBuffer().map(false, true)) {
-			Std140Builder b = Std140Builder.intoBuffer(m.data()).putMat4f(inv)
+			Std140Builder b = Std140Builder.intoBuffer(m.data()).putMat4f(inv).putMat4f(fwd)
 					.putVec4(dark, Math.min(0.95f, fog + puff), System.currentTimeMillis() % 1000000 / 1000f, l.size())
 					.putVec4((float) main.width / main.height, mine ? 1 : 0, gleam * (MafiaHud.mafia() ? 0.45f : 1), steam.size())
-					.putVec4(alarm, (float) (System.currentTimeMillis() % 1900 / 1900.0 * Math.PI * 2), (float) Mth.positiveModulo(cam.pos.x, 14), (float) Mth.positiveModulo(cam.pos.z, 14));
+					.putVec4(alarm, (float) (System.currentTimeMillis() % 1900 / 1900.0 * Math.PI * 2), (float) Mth.positiveModulo(cam.pos.x, 14), (float) Mth.positiveModulo(cam.pos.z, 14))
+					.putVec4(limit(), near(), end(), who.size());
 			for (int i = 0; i < MAX; i++) {
 				if (i >= l.size()) { b.putVec4(0, 0, 0, 1); continue; }
 				Lamp q = l.get(i);
@@ -288,6 +336,10 @@ public final class Torch {
 				double[] p = i < steam.size() ? steam.get(i) : new double[6];
 				b.putVec4((float) p[4], (float) p[5], 0, 0);
 			}
+			for (int j = 0; j < 2; j++) for (int i = 0; i < PEOPLE; i++) {
+				double[] p = i < who.size() ? who.get(i) : new double[6];
+				if (j == 0) b.putVec4((float) p[0], (float) p[1], (float) p[2], (float) p[3]); else b.putVec4((float) p[4], (float) p[5], 0, 0);
+			}
 		}
 		try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "jurumarble torch", main.getColorTextureView(), Optional.empty())) {
 			pass.setPipeline(RenderSystem.getCompiledPipeline(PIPE));
@@ -295,7 +347,7 @@ public final class Torch {
 			pass.setUniform("Torch", ubo.currentBuffer());
 			pass.setUniform("SceneSampler", copy.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
 			pass.setUniform("DepthSampler", copy.getDepthTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-			pass.setUniform("PreSampler", (mine && pre != null ? pre : copy).getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			pass.setUniform("PreSampler", (hand && pre != null ? pre : copy).getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 			pass.draw(3, 1, 0, 0);
 		}
 		ubo.rotate();

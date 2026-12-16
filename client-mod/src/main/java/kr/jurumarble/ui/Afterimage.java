@@ -59,7 +59,7 @@ public final class Afterimage {
 		if (WHO.isEmpty()) return;
 		for (Player p : mc.level.players()) {
 			UUID id = p.getUUID();
-			if (!WHO.contains(id) || p.isInvisible() || p.isSpectator()) { LAST.remove(id); continue; }
+			if (!WHO.contains(id) || kr.jurumarble.ui.mafia.Torch.plain(p) || p.isInvisible() || p.isSpectator()) { LAST.remove(id); continue; }
 			Vec3 now = p.position(), last = LAST.get(id);
 			if (last == null || last.distanceToSqr(now) > 16) { LAST.put(id, now); continue; }   // 처음이거나 텔레포트
 			LAST.put(id, now);

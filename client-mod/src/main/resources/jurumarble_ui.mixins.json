@@ -4,6 +4,6 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": ["LivingEntityRendererMixin", "CustomHeadLayerMixin", "ItemInHandLayerMixin", "MouseHandlerMixin", "ContainerScreenAccessor", "EntityRendererTitleMixin", "SprintLegsMixin", "PostPipelineShareMixin", "ShaderReloadMixin", "CamFeedMixin",
     "DisplayStateMixin", "PhotonCloudMixin", "IrisReloadKeyMixin", "MafiaClickMixin", "MafiaTabMixin", "MafiaNameMixin", "PipelinesAccessor", "GuiBlitInvoker", "StepSoundMixin", "StepPacketMixin", "CineMixin", "FogMixin", "IrisFarMixin",
-    "TorchMixin", "TorchHandMixin", "TorchHandTickMixin", "TorchHeldMixin", "TorchArmMixin", "CameraShakeMixin"],
+    "TorchMixin", "TorchHandMixin", "TorchHandTickMixin", "TorchHeldMixin", "TorchArmMixin", "CameraShakeMixin", "SightMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

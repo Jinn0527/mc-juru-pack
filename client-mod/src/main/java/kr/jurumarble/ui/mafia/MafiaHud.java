@@ -108,6 +108,7 @@ public final class MafiaHud {
 			o.getAsJsonArray("torchOff").forEach(e -> off.add(UUID.fromString(e.getAsString())));
 			Torch.off(off);
 		}
+		if (o.has("sight")) for (int i = 0; i < 4; i++) Torch.RANGE[i] = o.getAsJsonArray("sight").get(i).getAsFloat();
 		killAt = t + o.get("kill").getAsLong();
 		sabAt = t + o.get("sab").getAsLong();
 		leftAt = t + o.get("left").getAsLong();

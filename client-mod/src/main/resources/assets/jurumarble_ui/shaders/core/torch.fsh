@@ -8,13 +8,17 @@ uniform sampler2D PreSampler;   // 팔을 그리기 전 화면
 
 layout(std140) uniform Torch {
     mat4 Inverse;       // 화면 → 카메라 기준 자리
+    mat4 Forward;       // 카메라 기준 자리 → 화면
     vec4 A;             // 어두움, 김, 시간, 빛 개수
     vec4 B;             // 가로세로 비율, 내 빛이 있는지, 남의 불빛 세기, 김 덩이 개수
     vec4 C;             // 산소 경보 세기, 경고등이 도는 각도, 카메라 x·z (14칸으로 나눈 나머지)
+    vec4 D;             // 시야 제한 세기, 또렷한 거리, 안 보이는 거리, 사람·시체 수
     vec4 Pos[12];       // 카메라 기준 자리, 닿는 거리
     vec4 Dir[12];       // 방향, 세기
     vec4 Puff[24];      // 시체에서 나는 김: 자리, 크기
     vec4 Puff2[24];     // 짙기, 무늬
+    vec4 Who[16];       // 멀리 있는 사람·시체: 발 자리, 멀어진 정도 0~1
+    vec4 Who2[16];      // 굵기, 키
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -69,12 +73,39 @@ vec3 alarm(vec3 color, vec3 p, float far) {
     return mix(color, red, C.x * in_ship);
 }
 
+vec2 onScreen(vec3 p) { vec4 c = Forward * vec4(p, 1.0); return clamp(c.xy / c.w * 0.5 + 0.5, 0.001, 0.999); }
+
+// 멀리 있는 사람은 검은 실루엣이 됐다가, 더 멀면 양옆 배경으로 메워져서 사라짐
+vec3 people(vec3 color, vec3 p) {
+    for (int i = 0; i < int(D.w + 0.5); i++) {
+        vec3 q = p - Who[i].xyz;
+        float r = Who2[i].x, k = Who[i].w;
+        if (q.y < 0.04 || q.y > Who2[i].y || dot(q.xz, q.xz) > r * r) continue;
+        vec2 side = normalize(vec2(-Who[i].z, Who[i].x)) * (r + 0.35);
+        vec3 c = vec3(Who[i].x, p.y, Who[i].z);
+        float a = clamp(dot(q.xz, side) / dot(side, side) * 0.5 + 0.5, 0.0, 1.0);
+        vec3 back = mix(texture(SceneSampler, onScreen(c - vec3(side.x, 0.0, side.y))).rgb, texture(SceneSampler, onScreen(c + vec3(side.x, 0.0, side.y))).rgb, a);
+        return mix(color * mix(1.0, 0.035, smoothstep(0.0, 0.35, k)), back, smoothstep(0.55, 0.97, k));
+    }
+    return color;
+}
+
 void main() {
     vec3 scene = texture(SceneSampler, texCoord).rgb;
     vec3 p = place(texCoord, texture(DepthSampler, texCoord).r);
     float far = length(p);
     vec3 ray = p / max(far, 1e-4);
     int n = int(A.w + 0.5);
+    vec3 gap = abs(scene - texture(PreSampler, texCoord).rgb);
+    bool hand = max(gap.r, max(gap.g, gap.b)) > 0.003;
+    if (D.x > 0.001) {
+        if (!hand) {
+            scene = people(scene, p);
+            float away = smoothstep(D.y * 0.5, D.z * 1.05, far) * smoothstep(130.0, 80.0, far) * D.x * (1.0 - A.x);   // 절전: 내 둘레만 불이 켜짐
+            float l = dot(scene, vec3(0.3, 0.59, 0.11));
+            scene = mix(scene, mix(scene, vec3(l), 0.35) * vec3(0.36, 0.40, 0.46), away);
+        }
+    }
     vec3 color = scene;
 
     if (A.x > 0.001 || B.z > 0.001) {
@@ -96,8 +127,7 @@ void main() {
                 glow += (exp(-off * off / (r * r)) * 0.85 + exp(-off / (r * 3.2)) * 0.5 * face) * (0.22 + 0.78 * smoothstep(0.1, 0.95, face)) * Dir[i].w * 0.6 * smoothstep(16.0, 5.0, d);   // 멀면 안 보임
             }
         }
-        vec3 gap = abs(scene - texture(PreSampler, texCoord).rgb);
-        if (max(gap.r, max(gap.g, gap.b)) > 0.003) light = 0.11 + 0.10 * Dir[0].w;   // 내 손과 손전등은 어렴풋이
+        if (hand) light = 0.11 + 0.10 * Dir[0].w;   // 내 손과 손전등은 어렴풋이
         vec3 lit = scene * (0.012 + min(light * 1.7, 0.95) * WARM);
         color = mix(scene, lit, A.x) + glow * B.z * WARM;
     }

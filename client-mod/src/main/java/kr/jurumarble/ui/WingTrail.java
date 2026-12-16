@@ -202,7 +202,7 @@ final class WingTrail {
 		if (who.isEmpty() || mc.player == null) return;
 		for (Player p : mc.level.players()) {
 			String fx = who.get(p.getUUID());
-			if (fx == null || p.isInvisible() || p.isSpectator() || p.distanceToSqr(mc.player) > FAR * FAR) { LAST.remove(p.getUUID()); continue; }
+			if (fx == null || kr.jurumarble.ui.mafia.Torch.plain(p) || p.isInvisible() || p.isSpectator() || p.distanceToSqr(mc.player) > FAR * FAR) { LAST.remove(p.getUUID()); continue; }
 			Vec3 now = p.position(), last = LAST.put(p.getUUID(), now);
 			if (last == null) continue;
 			double d = last.distanceToSqr(now);

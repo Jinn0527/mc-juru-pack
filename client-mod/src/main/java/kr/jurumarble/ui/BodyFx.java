@@ -72,7 +72,7 @@ final class BodyFx {
 			String fx, ring, aura = null;
 			if (pv != null) { fx = pv.fx(); ring = pv.waist(); if (Aura.has(fx)) { aura = fx; fx = null; } }
 			else {
-				if (WHO.isEmpty() && WAIST.isEmpty() && Aura.WHO.isEmpty() || st.isInvisible || st.isSpectator || !(mc.level.getEntity(st.id) instanceof Player p)) return;
+				if (WHO.isEmpty() && WAIST.isEmpty() && Aura.WHO.isEmpty() || st.isInvisible || st.isSpectator || !(mc.level.getEntity(st.id) instanceof Player p) || kr.jurumarble.ui.mafia.Torch.plain(p)) return;
 				fx = WHO.get(p.getUUID());
 				ring = WAIST.get(p.getUUID());
 				aura = Aura.WHO.get(p.getUUID());
