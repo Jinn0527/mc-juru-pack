@@ -44,6 +44,11 @@ public final class Cabin {
  private static int distance(int cell,int center){
   return cell<center?center-1-cell:cell-center;
  }
+ // Keep each outer rail on one axis through every bay. Row zero of the
+ // liner (dz % 6 == 1) is a transverse beam with its own bolt spacing.
+ private static int fixtureColumn(int dx,int dz){
+  return dx>=19 && dx<=22 && dz%6!=1 ? dx+1 : dx;
+ }
  public static int ceiling(BlockState state,int x,int y,int z){
   if(x<0||z<0||x>=192||z>=112)return -1;
   if(y==69||(y==72&&x>=81&&x<107&&z>=66&&z<105)||(y==74&&x>=22&&x<42&&((z>=17&&z<39)||(z>=68&&z<90)))||(y>=75&&x>=5&&x<24&&z>=36&&z<70)){
@@ -60,7 +65,8 @@ public final class Cabin {
   if(!(state.is(Blocks.POLISHED_ANDESITE)||state.is(Blocks.POLISHED_DEEPSLATE)
       ||state.is(Blocks.SEA_LANTERN)||state.getBlock() instanceof net.minecraft.world.level.block.StainedGlassBlock))return -1;
   if(dx<7&&dz<7)return 11;
-  if(dx%6==3&&dz%6>=3&&dx<=21&&dz<=17&&dx+dz-dz%6<=27)return 1;
+  int col=fixtureColumn(dx,dz);
+  if(col%6==3&&dz%6>=3&&col<=21&&dz<=17&&col+dz-dz%6<=27)return 1;
   return 0;
  }
  public static boolean paint(MutableQuadViewImpl q,BlockState state,int x,int y,int z){
@@ -97,7 +103,7 @@ public final class Cabin {
    if(roof==0||roof==1){
     float du=x<99?1-a:a,dv=z<28?1-c:c;
     int dx=distance(x,99),dz=distance(z,28);
-    u=roof==1?du:((dx+5)%6+du)/6;
+    u=roof==1?du:((fixtureColumn(dx,dz)+5)%6+du)/6;
     v=roof==1?dv:((dz+5)%6+dv)/6;
    }
    if(tile==2){u=alongX?a:c;v=alongX?c:a;}
@@ -107,8 +113,9 @@ public final class Cabin {
    if(tile==11){u=(x-92+a)/14;v=(z-21+c)/14;}
    if(tile==10){u=(x-98+a)/2;v=(z-27+c)/2;}
    if(tile==12){
-    u=(id%64+.015625f+a*.96875f)/64;
-    v=(id/64+.015625f+c*.96875f)/64;
+    // The outer 8 pixels repeat the adjacent surface through mip level 4.
+    u=(id%64+.25f+a*.5f)/64;
+    v=(id/64+.25f+c*.5f)/64;
    }
    q.setUV(j,tex.getU(Math.clamp(u,.0005f,.9995f)),tex.getV(Math.clamp(v,.0005f,.9995f)));
   }

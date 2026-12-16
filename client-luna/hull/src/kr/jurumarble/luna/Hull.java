@@ -203,7 +203,7 @@ public final class Hull implements ClientModInitializer {
             boolean panel=x>59&&x<78&&z>=61&&z<74;
             luminous=led||material.equals("sea_lantern");
             boolean cafe=x>77 && x<124 && z<51;
-            boolean wire=p[0].equals("W")||p[0].equals("C");
+            boolean wire=p[0].equals("T")||p[0].equals("W")||p[0].equals("C");
             boolean round=p[0].equals("R");
             String texture=switch(material){
                 case "recordLamp" -> "white_concrete";
@@ -257,7 +257,7 @@ public final class Hull implements ClientModInitializer {
                              new Vec3(v[i+4],y,v[i+5]),new Vec3(v[i+6],y,v[i+7]));
                 }
                 case "R","M"->ring(v,p[0].equals("M"));
-                case "W","C"->cable(v,p[0].equals("C"));
+                case "W","C","T"->cable(v,p[0].equals("C"),p[0].equals("T"));
                 default->box(v,p[0].charAt(1));
             }
             if(!faces.isEmpty())parts.add(new Part(new AABB(left,bottom,near,right,top,far),faces,skin));
@@ -337,7 +337,7 @@ public final class Hull implements ClientModInitializer {
                 }
             }
         }
-        void cable(double[] v,boolean hanging){
+        void cable(double[] v,boolean hanging,boolean spatial){
             List<Vec3> path=new ArrayList<>();
             double radius=hanging?v[5]:v[3];
             if(hanging){
@@ -348,7 +348,11 @@ public final class Hull implements ClientModInitializer {
             }else{
                 List<Vec3> knots=new ArrayList<>();
                 knots.add(new Vec3(x,y,z));
-                for(int i=4;i<v.length;i+=2)knots.add(new Vec3(v[i],y,v[i+1]));
+                // W follows a flat deck. T uses XYZ knots so cables can pass over one another.
+                if(spatial){
+                    if((v.length-4)%3!=0)throw new IllegalArgumentException("Incomplete cable point");
+                    for(int i=4;i<v.length;i+=3)knots.add(new Vec3(v[i],v[i+1],v[i+2]));
+                }else for(int i=4;i<v.length;i+=2)knots.add(new Vec3(v[i],y,v[i+1]));
                 for(int i=0;i<knots.size()-1;i++){
                     var a=knots.get(max(0,i-1));var b=knots.get(i);
                     var c=knots.get(i+1);var d=knots.get(min(i+2,knots.size()-1));

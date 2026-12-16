@@ -76,18 +76,22 @@ public abstract class Joined extends AbstractBlockRenderContext {
   var shift=Hull.offset;
   int ax=pos.getX()-(int)shift.x,ay=pos.getY()-(int)shift.y,az=pos.getZ()-(int)shift.z;
   if(kr.jurumarble.cabin.Cabin.shutter(state,ax,ay,az)){ci.cancel();return;}
-  if(ay>=69 && q.getCullFace()==Direction.DOWN){
+  if(ay>=69){
    int tile=kr.jurumarble.cabin.Cabin.ceiling(state,ax,ay,az);
-   if(tile>=0 && kr.jurumarble.cabin.Cabin.paint(q,state,ax,ay,az)){
+   if(tile>=0){
+    // Photon writes one lighting voxel per block. Every face must agree
+    // on its material even where an old lamp is covered by the new liner.
     int light=tile==12?kr.jurumarble.cabin.Cabin.lighting(ax,az):
       tile==8?32:tile==1?(Math.abs(2*ax-197)==31?75:32):0;
-    luna$roof=light;
-    q.setRenderType(net.minecraft.client.renderer.chunk.ChunkSectionLayer.SOLID);
-    q.setEmissive(light>0);
     String pack=net.irisshaders.iris.Iris.getCurrentPackName();
     if(("photon_v1.4.zip".equalsIgnoreCase(pack)||"photon_v1.4_juru.zip".equalsIgnoreCase(pack)) &&
        (Object)this instanceof net.irisshaders.iris.vertices.sodium.terrain.VertexEncoderInterface iris)
      iris.overrideBlock(light==0?10027:10000+light);
+    if(q.getCullFace()==Direction.DOWN && kr.jurumarble.cabin.Cabin.paint(q,state,ax,ay,az)){
+     luna$roof=light;
+     q.setRenderType(net.minecraft.client.renderer.chunk.ChunkSectionLayer.SOLID);
+     q.setEmissive(light>0);
+    }
     return;
    }
   }
