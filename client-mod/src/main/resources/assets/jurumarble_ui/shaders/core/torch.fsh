@@ -4,6 +4,7 @@
 // 정전 손전등 + 산소 부족 때 서리는 김. 깊이로 그 점의 실제 자리를 되살려서 빛을 계산함
 uniform sampler2D SceneSampler;
 uniform sampler2D DepthSampler;
+uniform sampler2D PreSampler;   // 팔을 그리기 전 화면
 
 layout(std140) uniform Torch {
     mat4 Inverse;       // 화면 → 카메라 기준 자리
@@ -68,6 +69,8 @@ void main() {
                 glow += (exp(-off * off / (r * r)) * 0.85 + exp(-off / (r * 3.2)) * 0.5 * face) * (0.22 + 0.78 * smoothstep(0.1, 0.95, face)) * Dir[i].w * 0.6 * smoothstep(16.0, 5.0, d);   // 멀면 안 보임
             }
         }
+        vec3 gap = abs(scene - texture(PreSampler, texCoord).rgb);
+        if (max(gap.r, max(gap.g, gap.b)) > 0.003) light = 0.11 + 0.10 * Dir[0].w;   // 내 손과 손전등은 어렴풋이
         vec3 lit = scene * (0.012 + min(light * 1.7, 0.95) * WARM);
         color = mix(scene, lit, A.x) + glow * B.z * WARM;
     }

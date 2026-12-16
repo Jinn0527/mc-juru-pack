@@ -94,6 +94,7 @@ public class JuruUi implements ClientModInitializer {
 			case "show" -> MafiaShow.play(o);
 			case "corpse" -> CorpseFx.add(o);
 			case "step" -> Footprints.add(o);
+			case "knife" -> kr.jurumarble.ui.mafia.Torch.knife(java.util.UUID.fromString(o.get("u").getAsString()));
 			case "corpse_clear" -> CorpseFx.clear(o.has("all"));
 			case "cams" -> CamScreen.open(o);
 			case "tasks" -> TaskHud.set(o);

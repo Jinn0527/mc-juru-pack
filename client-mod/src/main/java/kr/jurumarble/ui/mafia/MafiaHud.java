@@ -265,6 +265,7 @@ public final class MafiaHud {
 		o.add("d", d);
 		JuruUi.send(o);
 		mc.player.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+		Torch.knife(mc.player.getUUID());
 		killAt = at + 1500;   // 서버가 답할 때까지
 		return true;
 	}
