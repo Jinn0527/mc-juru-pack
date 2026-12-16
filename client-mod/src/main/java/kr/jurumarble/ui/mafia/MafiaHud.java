@@ -66,6 +66,7 @@ public final class MafiaHud {
 		CorpseFx.init();
 		Footprints.init();
 		Torch.register();
+		Cine.register();
 		MafiaShow.init();
 	}
 

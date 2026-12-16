@@ -1,0 +1,302 @@
+package kr.jurumarble.ui.mafia;
+
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import kr.jurumarble.ui.CamScreen;
+import kr.jurumarble.ui.mixin.GuiBlitInvoker;
+import kr.jurumarble.ui.mixin.PipelinesAccessor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Marker;
+import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 마피아 우주 장면 (화면 전체를 셰이더로 그림): 추방 eject = 블랙홀, 원자로 폭발 boom, 시작 워프 warp.
+ * boom·warp 는 진짜 우주선을 밖에서 찍은 그림(textures/cine: 색, 면의 방향, 거리)을 조각내거나 움직임. 셰이더팩·시야 거리와 상관없이 똑같이 보임.
+ * 우주선 겉모습이 바뀌면 -Djurumarble.film=true 로 켜서 다시 찍고 (카메라를 배 밖에 놓고 찍어 screenshots 에 저장) 그림과 INV·EYE 를 바꿈. 세상 그리기가 끝난 뒤 OUT 에 그려 두고 MafiaShow 가 화면에 붙임.
+ */
+public final class Cine {
+	private Cine() {}
+
+	/** 우주선 (0,0,0) 칸. 서버 Missions.OX/OY/OZ 와 같아야 함 */
+	private static final Vec3 SHIP = new Vec3(2460, 289, -261);
+	private static final Vec3 CORE = new Vec3(9, 9, 50);
+
+	/** 그림을 찍은 카메라: 화면 → 자리, 우주선 기준 자리, 세로 50도 비율 (boom, warp) */
+	private static final float[][] INV = {{-0.86207277f, -3.246986e-08f, 0.8979925f, -3.2010724e-12f, 0.20623256f, 0.6391879f, 0.19798325f, 6.303278e-13f, 0f, -0f, 0f, 19.99951f, 0.658522f, -0.40828365f, 0.63218117f, 0.00048828125f},
+			{0.25730953f, -2.4352396e-08f, 1.2179294f, -7.927212e-12f, 0.23889868f, 0.65625495f, -0.050471637f, 0f, -0f, 0f, 0f, 19.999514f, 0.91698813f, -0.3487138f, -0.19373026f, 0.00048828125f}};
+	private static final Vec3[] EYE = {new Vec3(-38.000, 66.001, -44.000), new Vec3(-50.000, 62.001, 84.000)};
+	private static final float CROP = 0.6659564f;
+	private static final boolean FILM = Boolean.getBoolean("jurumarble.film");
+
+	private static RenderPipeline pipe(String name) {
+		return PipelinesAccessor.jurumarble$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+				.withLocation(id("pipeline/" + name)).withVertexShader("core/screenquad").withFragmentShader(id("core/" + name))
+				.withBindGroupLayout(BindGroupLayout.builder().withUniform("TexA", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexB", UniformType.COMBINED_IMAGE_SAMPLER)
+						.withUniform("TexC", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexD", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexE", UniformType.COMBINED_IMAGE_SAMPLER)
+						.withUniform("Cine", UniformType.UNIFORM_BUFFER).build())
+				.withColorTargetState(ColorTargetState.DEFAULT).build());
+	}
+	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
+
+	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp");
+
+	private static String kind = "";
+	private static long at, last;
+	private static float len, scale = 1, slow;
+	private static UUID who;
+	private static boolean broken, outside, shot;
+	private static int frames;
+	private static long outAt;
+	private static Marker eye;
+	private static Entity before;
+	/** 한 프레임에 여러 번 그리므로 그리는 일마다 따로 (섞이면 앞의 값이 덮임) */
+	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[4];
+	/** grab·grabD: 찍은 그대로 / ship: 색+조각, 방향+금, 거리 / still·stillN: 장면 직전 화면과 그 면 방향 */
+	private static RenderTarget out, grab, still, stillN;
+	private static final RenderTarget[] ship = new RenderTarget[3];
+	private static final Matrix4f inv = new Matrix4f(), fwd = new Matrix4f();
+	private static Vec3 cam = Vec3.ZERO;
+	private static final float wide = 16 / 9f;
+	private static float crop = 1;
+	private static boolean ready;
+
+	/** 시작할 때 불러서 셰이더를 미리 등록 */
+	static void register() {}
+
+	static boolean works() { return !broken; }
+
+	static void start(String k, float seconds, UUID u) {
+		stop();
+		if (broken) return;
+		kind = k;
+		len = seconds;
+		who = u;
+		at = last = System.currentTimeMillis();
+		shot = ready = false;
+		scale = 1;
+		slow = 0;
+		frames = 0;
+	}
+
+	static void stop() {
+		home();
+		kind = "";
+		ready = false;
+		free(out); free(grab); free(still); free(stillN);
+		out = grab = still = stillN = null;
+		for (int i = 0; i < 3; i++) { free(ship[i]); ship[i] = null; }
+	}
+
+	private static void free(RenderTarget t) { if (t != null) t.destroyBuffers(); }
+	private static float now() { return (System.currentTimeMillis() - at) / 1000f; }
+
+	/** 카메라를 원래대로 */
+	private static void home() {
+		if (!outside) return;
+		outside = false;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && mc.level != null) mc.setCameraEntity(before != null && !before.isRemoved() && before.level() == mc.level ? before : mc.player);
+		before = null;
+		eye = null;
+	}
+
+	/** 지금 배 밖에서 찍는 중인지 (내 팔을 안 그림) */
+	public static boolean filming() { return outside; }
+
+	// ───────────── 프레임 ─────────────
+
+	/** 프레임 시작 */
+	public static void beforeFrame() {
+		if (kind.isEmpty()) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || mc.player == null || now() > len + 1) { stop(); return; }
+		if (!FILM || shot || CamScreen.active() || kind.equals("eject") || kind.equals("boom") && still == null) return;
+		if (!outside) {
+			before = mc.getCameraEntity();
+			eye = new Marker(EntityTypes.MARKER, mc.level);
+			// boom: 배 앞 오른쪽 위에서 원자로가 보이게 비스듬히 / warp: 뒤쪽 위에서 배가 나아가는 쪽으로
+			Vec3 from = kind.equals("boom") ? new Vec3(-38, 66, -44) : new Vec3(-50, 62, 84), to = kind.equals("boom") ? new Vec3(62, 4, 52) : new Vec3(92, 8, 54);
+			Vec3 d = to.subtract(from);
+			eye.snapTo(SHIP.x + from.x, SHIP.y + from.y, SHIP.z + from.z, (float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
+			eye.setOldPosAndRot();
+			outside = true;
+			frames = 0;
+			outAt = System.currentTimeMillis();
+		}
+		mc.setCameraEntity(eye);
+	}
+
+	/** 팔을 그리기 전 (깊이가 온전할 때) */
+	public static void beforeHand() {
+		if (kind.isEmpty() || broken) return;
+		try {
+			if (kind.equals("boom") && still == null) { still(); return; }
+			if (!FILM && !ready && !kind.equals("eject")) { load(kind.equals("boom") ? 0 : 1); return; }
+			// 셰이더팩이 새 자리에 적응하도록 몇 장 흘려보낸 뒤 찍음
+			if (outside && !shot && ++frames >= 12 && System.currentTimeMillis() - outAt > 550) film();
+		} catch (RuntimeException e) { fail(e); }
+	}
+
+	/** 세상을 다 그린 뒤 */
+	public static void afterWorld() {
+		if (kind.isEmpty() || broken) return;
+		try { paint(); } catch (RuntimeException e) { fail(e); }
+	}
+
+	private static void fail(RuntimeException e) {
+		broken = true;
+		stop();
+		org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("우주 장면 그리기 실패 → 이제부터 건너뜀", e);
+	}
+
+	private static RenderTarget size(RenderTarget t, String name, int w, int h, boolean depth) {
+		if (t != null && t.width == w && t.height == h) return t;
+		free(t);
+		return new TextureTarget("jurumarble_cine_" + name, w, h, GpuFormat.RGBA8_UNORM, depth ? Minecraft.getInstance().gameRenderer.mainRenderTarget().getDepthTexture().getFormat() : null);
+	}
+
+	/** 지금 화면과 깊이를 grab 에 담고 카메라 값을 기억 */
+	private static void grab() {
+		Minecraft mc = Minecraft.getInstance();
+		RenderTarget main = mc.gameRenderer.mainRenderTarget();
+		grab = size(grab, "grab", main.width, main.height, true);
+		grab.copyColorFrom(main);
+		grab.copyDepthFrom(main);
+		CameraRenderState c = mc.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+		fwd.set(c.projectionMatrix).mul(c.viewRotationMatrix);
+		fwd.invert(inv);
+		cam = c.pos.subtract(SHIP);
+		crop = Math.min(1, (float) Math.tan(Math.toRadians(25)) * Math.abs(c.projectionMatrix.m11()));   // 시야각이 달라도 세로 50도만큼만 씀
+	}
+
+	/** 터지기 직전 화면 */
+	private static void still() {
+		grab();
+		still = size(still, "still", grab.width, grab.height, false);
+		still.copyColorFrom(grab);
+		stillN = size(stillN, "still_n", grab.width, grab.height, false);
+		pass(BAKE, stillN, 1, 0, grab.getColorTextureView(), grab.getDepthTextureView(), null, null, null);
+	}
+
+	/** 모드에 넣어 둔 우주선 그림 세 장을 불러와서 조각을 나눠 둠 */
+	private static void load(int n) {
+		inv.set(INV[n]);
+		inv.invert(fwd);
+		cam = EYE[n];
+		crop = CROP;
+		Minecraft mc = Minecraft.getInstance();
+		Identifier[] id = new Identifier[3];
+		GpuTextureView[] v = new GpuTextureView[5];
+		String[] f = {"color", "normal", "far"};
+		for (int i = 0; i < 3; i++) {
+			id[i] = id("textures/cine/" + kind + "_" + f[i] + ".png");
+			v[i] = mc.getTextureManager().getTexture(id[i]).getTextureView();
+		}
+		for (int i = 0; i < 3; i++) {
+			ship[i] = size(ship[i], f[i], v[0].getWidth(0), v[0].getHeight(0), false);
+			pass(BAKE, ship[i], i, 2, v);
+		}
+		ready = true;
+		done = id;
+	}
+
+	private static Identifier[] done;   // 다 쓴 그림 (다음 프레임에 메모리에서 지움)
+
+	private static void film() {
+		grab();
+		String[] n = {"color", "normal", "far"};
+		for (int i = 0; i < 3; i++) {
+			ship[i] = size(ship[i], n[i], grab.width, grab.height, false);
+			pass(BAKE, ship[i], i, 1, grab.getColorTextureView(), grab.getDepthTextureView(), null, null, null);
+		}
+		shot = ready = true;
+		home();
+		String k = kind;
+		for (int i = 0; i < 3; i++) Screenshot.grab(Minecraft.getInstance().gameDirectory, k + "_" + n[i] + ".png", ship[i], 1, c -> {});
+		org.slf4j.LoggerFactory.getLogger("jurumarble_ui").info("우주선 찍음 {} INV={} EYE={} CROP={}", k, java.util.Arrays.toString(inv.get(new float[16])), cam, crop);
+		free(grab);
+		grab = null;
+	}
+
+	private static void paint() {
+		Minecraft mc = Minecraft.getInstance();
+		if (done != null && ready && now() > 0.3f) { for (Identifier i : done) mc.getTextureManager().release(i); done = null; }
+		long ms = System.currentTimeMillis();
+		float dt = ms - last, t = now();
+		last = ms;
+		if (t > 0.5f && !outside && dt < 400) {   // 버거우면 덜 촘촘하게
+			slow += dt > 40 ? dt : -dt;
+			slow = Math.max(0, slow);
+			if (slow > 350 && scale > 0.45f) { scale *= 0.75f; slow = 0; }
+		}
+		RenderTarget main = mc.gameRenderer.mainRenderTarget();
+		float s = Math.min(1, (kind.equals("warp") ? 1080f : 900f) / main.height) * scale;
+		out = size(out, "out", Math.max(64, Math.round(main.width * s)), Math.max(36, Math.round(main.height * s)), false);
+		switch (kind) {
+			case "eject" -> {
+				PlayerSkin k = who == null ? null : MafiaHud.skin(who);
+				GpuTextureView skin = k == null ? null : mc.getTextureManager().getTexture(k.body().texturePath()).getTextureView();
+				crop = 1;
+				pass(EJECT, out, skin == null ? 0 : 1, k != null && k.model() == PlayerModelType.SLIM ? 1 : 0, skin, null, null, null, null);
+			}
+			case "boom" -> pass(BOOM, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), view(still), view(stillN));
+			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
+		}
+	}
+
+	private static GpuTextureView view(RenderTarget t) { return t == null ? null : t.getColorTextureView(); }
+
+	private static void pass(RenderPipeline p, RenderTarget to, float sx, float sy, GpuTextureView... tex) {
+		Minecraft mc = Minecraft.getInstance();
+		int slot = p == BAKE ? (int) sx : 3;
+		if (UBO[slot] == null) UBO[slot] = new MappableRingBuffer(() -> "jurumarble cine", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 128 + 64);
+		MappableRingBuffer ubo = UBO[slot];
+		try (var m = ubo.currentBuffer().map(false, true)) {
+			Std140Builder.intoBuffer(m.data()).putMat4f(inv).putMat4f(fwd)
+					.putVec4(now(), len, (float) to.width / to.height, at % 1000 / 10f)
+					.putVec4(sx, sy, crop, mc.options.screenEffectScale().get().floatValue())
+					.putVec4((float) cam.x, (float) cam.y, (float) cam.z, wide)
+					.putVec4((float) CORE.x, (float) CORE.y, (float) CORE.z, 0);
+		}
+		GpuTextureView none = mc.getTextureManager().getTexture(Identifier.withDefaultNamespace("textures/block/black_concrete.png")).getTextureView();
+		try (var r = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "jurumarble cine", to.getColorTextureView(), Optional.empty())) {
+			r.setPipeline(RenderSystem.getCompiledPipeline(p));
+			RenderSystem.bindDefaultUniforms(r);
+			r.setUniform("Cine", ubo.currentBuffer());
+			for (int i = 0; i < 5; i++) r.setUniform("Tex" + (char) ('A' + i), tex[i] == null ? none : tex[i], RenderSystem.getSamplerCache().getClampToEdge(p == BAKE || p == EJECT ? FilterMode.NEAREST : FilterMode.LINEAR));
+			r.draw(3, 1, 0, 0);
+		}
+		ubo.rotate();
+	}
+
+	/** 그려 둔 장면을 화면에 붙임. 아직 없으면 false */
+	static boolean draw(GuiGraphicsExtractor g) {
+		if (kind.isEmpty() || out == null) return false;
+		((GuiBlitInvoker) g).jurumarble$blit(CamScreen.FEED, out.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), 0, 0, g.guiWidth(), g.guiHeight(), 0, 1, 1, 0, -1);
+		return true;
+	}
+}

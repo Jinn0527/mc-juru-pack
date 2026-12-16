@@ -17,9 +17,11 @@ import java.util.UUID;
 
 /**
  * 마피아 화면 연출. 서버: {"op":"show","k":"role|report|button|killed|eject|win", ...}
+ * role 에 warp:true 면 워프 장면을 먼저, win 에 boom:true 면 우주선이 터지는 장면을 먼저 보여 줌 (그리는 것은 Cine).
  * role: role, title, desc, who[] / report·button: u(시체 또는 부른 사람), by(글) / killed: u(나), by(마피아), part / eject: u 또는 "", text, sub / win: ok, title, sub, who[]
  */
 public final class MafiaShow {
+	static final float WARP = 5.6f, BOOM = 7.4f, EJECT = 9;
 	private static JsonObject cur;
 	private static String k = "";
 	private static long at;
@@ -33,14 +35,15 @@ public final class MafiaShow {
 
 	public static void play(JsonObject o) {
 		cur = o;
-		k = o.get("k").getAsString();
+		k = Cine.works() && o.has("warp") ? "warp" : Cine.works() && o.has("boom") ? "boom" : o.get("k").getAsString();
 		at = System.currentTimeMillis();
-		said = 0;
+		said = cue = 0;
 		who.clear();
 		if (o.has("who")) for (JsonElement e : o.getAsJsonArray("who")) who.add(UUID.fromString(e.getAsString()));
-		len = switch (k) { case "role" -> 6.5f; case "eject" -> 7.5f; case "win" -> 7; case "killed" -> 2.6f; default -> 2.8f; };
+		len = switch (k) { case "role" -> 6.5f; case "eject" -> EJECT; case "warp" -> WARP; case "boom" -> BOOM; case "win" -> 7; case "killed" -> 2.6f; default -> 2.8f; };
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.gui.screen() != null && !(mc.gui.screen() instanceof PauseScreen)) mc.gui.setScreen(null);
+		if (k.equals("warp") || k.equals("boom") || k.equals("eject")) Cine.start(k, len, id("u")); else Cine.stop();
 		switch (k) {
 			case "report" -> { MafiaHud.sound("entity.elder_guardian.curse", 0.5f, 1.3f); MafiaHud.sound("block.bell.use", 1, 0.6f); }
 			case "button" -> { MafiaHud.sound("block.bell.use", 1, 1.1f); MafiaHud.sound("block.note_block.bit", 0.8f, 1.4f); }
@@ -53,7 +56,11 @@ public final class MafiaShow {
 		}
 	}
 
-	static void stop() { if (cur != null && !k.equals("win")) cur = null; }
+	static void stop() {
+		if (cur == null || k.equals("win") || k.equals("boom")) return;
+		cur = null;
+		Cine.stop();
+	}
 
 	private static String str(String key) { return cur.has(key) ? cur.get(key).getAsString() : ""; }
 	private static UUID id(String key) { return str(key).isEmpty() ? null : UUID.fromString(str(key)); }
@@ -63,13 +70,23 @@ public final class MafiaShow {
 	private static void draw(GuiGraphicsExtractor g) {
 		if (cur == null) return;
 		float t = (System.currentTimeMillis() - at) / 1000f;
-		if (t > len) { cur = null; return; }
+		if (t > len) {
+			JsonObject o = cur;
+			cur = null;
+			Cine.stop();
+			if (!k.equals("warp") && !k.equals("boom")) return;
+			o.remove(k);
+			play(o);
+			t = 0;
+		}
 		int w = g.guiWidth(), h = g.guiHeight();
 		switch (k) {
 			case "role" -> role(g, t, w, h);
 			case "report", "button" -> alarm(g, t, w, h, k.equals("report"));
 			case "killed" -> killed(g, t, w, h);
 			case "eject" -> eject(g, t, w, h);
+			case "warp" -> warp(g, t, w, h);
+			case "boom" -> boom(g, t, w, h);
 			case "win" -> team(g, t, w, h, cur.get("ok").getAsBoolean() ? 0xFF49A6FF : 0xFFE5242C, str("title"), str("sub"), len);
 			default -> { }
 		}
@@ -218,26 +235,53 @@ public final class MafiaShow {
 		}
 	}
 
-	// ───────────── 추방: 별이 흐르는 우주로 떠내려감 ─────────────
+	// ───────────── 우주 장면 (그림은 Cine, 여기서는 소리와 글) ─────────────
 
-	private static void eject(GuiGraphicsExtractor g, float t, int w, int h) {
-		float a = Math.max(0, Math.min(ease(t / 0.4f), (len - t) / 0.5f));
-		g.fill(0, 0, w, h, alpha(0xFF03040A, a));
-		for (int i = 0; i < 130; i++) {
-			int deep = 1 + i % 3, s = deep == 3 ? 2 : 1;
-			float x = w - (float) ((Gore.noise(i * 3.1, 1, 9) * 2 * w + i * 37 + t * 22 * deep) % (w + 10)), y = (float) ((i * 53.7) % h);
-			g.fill(Math.round(x), Math.round(y), Math.round(x) + s, Math.round(y) + s, alpha(deep == 1 ? 0xFF56607A : 0xFFDDE6FF, a * (0.6f + 0.4f * (float) Math.sin(t * 3 + i))));
+	/** 때가 되면 한 번씩 나는 소리 {때, 소리, 크기, 높이} */
+	private static final Object[][] EJECT_S = {{0f, "block.iron_door.open", 0.8f, 0.6f}, {0.05f, "entity.breeze.wind_burst", 0.7f, 0.7f}, {3.1f, "block.portal.trigger", 0.28f, 0.5f}, {5.4f, "entity.warden.heartbeat", 0.9f, 0.7f}, {6.3f, "entity.warden.heartbeat", 1f, 0.6f}, {7.35f, "entity.warden.sonic_boom", 0.5f, 0.5f}},
+			BOOM_S = {{0f, "entity.warden.sonic_charge", 1f, 1f}, {0.1f, "block.beacon.deactivate", 0.8f, 0.5f}, {1.5f, "block.anvil.land", 0.25f, 0.5f}, {2.0f, "block.anvil.land", 0.35f, 0.6f}, {2.4f, "entity.iron_golem.damage", 0.7f, 0.5f}, {2.65f, "block.respawn_anchor.deplete", 0.8f, 0.5f},
+					{3.0f, "entity.generic.explode", 1f, 0.5f}, {3.0f, "entity.lightning_bolt.thunder", 0.8f, 0.5f}, {3.15f, "entity.dragon_fireball.explode", 0.8f, 0.5f}, {3.9f, "entity.warden.sonic_boom", 0.5f, 0.5f}, {4.6f, "entity.generic.explode", 0.35f, 0.6f}, {5.3f, "entity.generic.explode", 0.2f, 0.5f}},
+			WARP_S = {{0.1f, "block.beacon.activate", 0.7f, 0.6f}, {0.9f, "block.portal.trigger", 0.4f, 1.3f}, {1.6f, "block.beacon.power_select", 0.6f, 0.6f}, {2.5f, "entity.warden.sonic_charge", 0.6f, 1.4f}, {3.5f, "entity.warden.sonic_boom", 0.5f, 1.2f}, {3.5f, "entity.firework_rocket.large_blast_far", 0.8f, 0.6f}, {4.1f, "block.beacon.ambient", 1f, 0.7f}};
+	private static int cue;
+
+	private static void cues(Object[][] l, float t) {
+		while (cue < l.length && t >= (float) l[cue][0]) {
+			MafiaHud.sound((String) l[cue][1], (float) l[cue][2], (float) l[cue][3]);
+			cue++;
 		}
-		UUID u = id("u");
-		if (u != null) body(g, u, -60 + (w + 120) * t / 6.2f, h * 0.45f + (float) Math.sin(t * 0.8f) * 12, h / 95f, t * 1.5f, -1, (int) (255 * a) << 24 | 0xFFFFFF);
+	}
+
+	private static boolean space(GuiGraphicsExtractor g, int w, int h) {
+		g.fill(0, 0, w, h, 0xFF000000);
+		return Cine.draw(g);
+	}
+
+	private static void warp(GuiGraphicsExtractor g, float t, int w, int h) {
+		cues(WARP_S, t);
+		space(g, w, h);
+		g.fill(0, 0, w, h, alpha(0xFF000000, Math.max(1 - t / 0.5f, (t - len + 0.45f) / 0.4f)));
+	}
+
+	private static void boom(GuiGraphicsExtractor g, float t, int w, int h) {
+		cues(BOOM_S, t);
+		space(g, w, h);
+		g.fill(0, 0, w, h, alpha(0xFF000000, (t - len + 0.8f) / 0.7f));
+	}
+
+	/** 추방: 블랙홀로 떨어짐. 글은 장면이 멀어진 뒤 한 글자씩 */
+	private static void eject(GuiGraphicsExtractor g, float t, int w, int h) {
+		if (id("u") != null) cues(EJECT_S, t);
+		space(g, w, h);
+		g.fill(0, 0, w, h, alpha(0xFF000000, Math.max(1 - t / 0.35f, (t - len + 0.5f) / 0.45f)));
+		float a = Math.min(1, (len - t) / 0.5f), y = h * 0.80f, from = 3.5f;
 		String s = str("text");
-		int n = Math.max(0, Math.min(s.length(), (int) ((t - 1.8f) * 9)));   // 한 글자씩
+		int n = Math.max(0, Math.min(s.length(), (int) ((t - from) * 9)));
 		if (n > said) {
 			said = n;
 			MafiaHud.sound("block.note_block.hat", 0.5f, 1.3f);
 		}
-		big(g, s.substring(0, n), w / 2f, h * 0.45f, 2, alpha(0xFFFFFFFF, a));
-		if (n == s.length()) big(g, str("sub"), w / 2f, h * 0.45f + 28, 1.2f, alpha(0xFFFF8A8A, Math.min(a, (t - 1.8f - n / 9f) / 0.5f)));
+		big(g, s.substring(0, n), w / 2f, y, 2, alpha(0xFFFFFFFF, a));
+		if (n == s.length()) big(g, str("sub"), w / 2f, y + 24, 1.2f, alpha(0xFFFF9A7A, Math.min(a, (t - from - n / 9f) / 0.5f)));
 	}
 
 	private MafiaShow() {}

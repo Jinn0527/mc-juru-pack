@@ -35,7 +35,7 @@ public final class CamScreen extends Screen {
 	private record Cam(String name, Marker at) {}
 
 	/** 투명도를 무시하고 그리는 방식 (셰이더마다 화면 알파 값이 달라서) */
-	private static final RenderPipeline FEED = PipelinesAccessor.jurumarble$register(RenderPipeline.builder(PipelinesAccessor.jurumarble$guiTextured())
+	public static final RenderPipeline FEED = PipelinesAccessor.jurumarble$register(RenderPipeline.builder(PipelinesAccessor.jurumarble$guiTextured())
 			.withLocation(Identifier.fromNamespaceAndPath("jurumarble_ui", "pipeline/cctv"))
 			.withFragmentShader(Identifier.fromNamespaceAndPath("jurumarble_ui", "core/cctv")).build());
 
