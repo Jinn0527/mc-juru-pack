@@ -1,0 +1,5 @@
+{
+  "ship.hum": { "sounds": ["minecraft:block/beacon/ambient"] },
+  "ship.rumble": { "sounds": ["minecraft:minecart/inside"] },
+  "ship.groan": { "sounds": ["minecraft:ambient/nether/basalt_deltas/twist1", "minecraft:ambient/nether/basalt_deltas/twist2", "minecraft:ambient/nether/basalt_deltas/twist3", "minecraft:ambient/nether/basalt_deltas/twist4"] }
+}
