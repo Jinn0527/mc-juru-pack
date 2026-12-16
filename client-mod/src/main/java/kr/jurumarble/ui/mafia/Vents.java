@@ -115,15 +115,15 @@ public final class Vents {
 
 	private static Vec3 shift() { try { return (Vec3) offset.get(null); } catch (ReflectiveOperationException e) { return Vec3.ZERO; } }
 
-	/** 뚜껑이 들린 각도: 확 튀어 올랐다가 쾅 닫히고 조금 튐 */
+	/** 뚜껑이 들린 각도: 소리에 맞춰 스윽 들렸다가 (0.1~0.3초) 0.55초에 탁 닫히고 조금 튐 */
 	static double angle(long ms) {
 		double t = ms / 1000.0;
-		if (t < 0 || t >= LENGTH / 1000.0) return 0;
-		if (t < 0.13) { double k = 1 - t / 0.13; return 80 * (1 - k * k); }
-		if (t < 0.42) return 74 + 6 * Math.cos((t - 0.13) * 26) * Math.exp(-(t - 0.13) * 7);
-		if (t < 0.55) { double k = (t - 0.42) / 0.13; return 74 * (1 - k * k); }
+		if (t < 0.06 || t >= LENGTH / 1000.0) return 0;
+		if (t < 0.30) { double k = (t - 0.06) / 0.24; return 76 * k * k * (3 - 2 * k); }
+		if (t < 0.43) return 76;
+		if (t < 0.55) { double k = (t - 0.43) / 0.12; return 76 * (1 - k * k); }
 		double k = (t - 0.55) / 0.21;
-		return 7 * Math.abs(Math.sin(k * Math.PI * 2)) * (1 - k);
+		return 5 * Math.abs(Math.sin(k * Math.PI * 2)) * (1 - k);
 	}
 
 	private static void submit(LevelRenderContext ctx) {
