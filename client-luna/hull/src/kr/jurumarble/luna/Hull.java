@@ -152,7 +152,7 @@ public final class Hull implements ClientModInitializer {
             if(mc.getSingleplayerServer()==null){
                 if(Link.remote&&mc.level!=null&&System.nanoTime()-Link.received>6500000000L)Link.clear();
                 local=Link.remote?mc.level:null;
-                if(local!=null&&Link.dirty){Link.dirty=false;mc.levelRenderer.resetLevelRenderData();}
+                if(local!=null&&Link.dirty){Link.dirty=false;mc.levelExtractor.allChanged();}
                 if(local!=null)Link.update();
                 return;
             } if(active(mc.level)){Link.update();kr.jurumarble.ui.LunaDesk.tick(mc);} if(last==mc.level)return;

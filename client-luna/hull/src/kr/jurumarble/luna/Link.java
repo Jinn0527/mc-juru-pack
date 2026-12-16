@@ -32,7 +32,7 @@ public final class Link {
   ClientPlayConnectionEvents.DISCONNECT.register((a,b)->clear());
   ClientPlayNetworking.registerGlobalReceiver(Site.ID,(m,c)->{
    if(c.client().getSingleplayerServer()!=null)return;
-   if(!m.enabled()){if(remote){clear();c.client().levelRenderer.resetLevelRenderData();}return;}
+   if(!m.enabled()){if(remote){clear();c.client().levelExtractor.allChanged();}return;}
    var next=new net.minecraft.world.phys.Vec3(m.x()-4,m.y()-59,m.z()-2);
    dirty|=!remote||!next.equals(Hull.offset);
    Hull.offset=next;received=System.nanoTime();watching=m.lit();remote=true;
