@@ -90,7 +90,7 @@ public final class MissionScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyEvent ev) {
-		if (m instanceof SkeldMap && TaskHud.map.matches(ev)) {   // 지도는 같은 키로 닫기
+		if (m instanceof SkeldMap && TaskHud.isMapKey(ev)) {   // 지도는 같은 키로 닫기
 			onClose();
 			return true;
 		}

@@ -22,7 +22,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
 /**
- * 마피아 할 일 목록 (화면 왼쪽 위) + 다 같이 채우는 작업 막대. Z = 내 지도 (마피아는 사보타지 지도, 회의 중엔 투표판).
+ * 마피아 할 일 목록 (화면 왼쪽 위) + 다 같이 채우는 작업 막대. 마피아 게임 중 Tab (밖에서 미션만 할 때는 Z) = 내 지도 (마피아는 사보타지 지도, 회의 중엔 투표판).
  * 서버: {"op":"tasks","ox":2448,"oz":-244,"bar":0.3,"list":[{"t":"관리실: 출입증 긁기","s":0,"x":1,"z":2}]} (s: 0 안 함 1 하는 중 2 끝).  list 없으면 지움
  *       할 일 자리가 벽 너머에서도 보이게 줄마다 "y" 와 "n":"출입증", 사보타지를 고치는 자리는 "fix":[{"n","x","y","z"}]
  */
@@ -35,12 +35,16 @@ public final class TaskHud {
 	private static List<Mark> spots = List.of();
 	private static float bar, shown;
 	static float ox, oz;
-	static KeyMapping map;
+	private static KeyMapping map;
+	/** 지도 키: 마피아 게임 중에는 접속 목록이 안 나오니 Tab (접속 목록 키), 아니면 Z */
+	private static KeyMapping key() { return MafiaHud.on() ? Minecraft.getInstance().options.keyPlayerList : map; }
 
 	static void init() {
 		map = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.mafia_map", InputConstants.KEY_Z, AdminKey.cat));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-			while (map.consumeClick()) if (mc.gui.screen() == null) {
+			KeyMapping k = key(), other = k == map ? mc.options.keyPlayerList : map;
+			while (other.consumeClick()) {}   // 다른 쪽 키를 눌러 둔 것이 나중에 먹지 않게
+			while (k.consumeClick()) if (mc.gui.screen() == null) {
 				if (MafiaHud.meeting()) MeetingScreen.open(); else if (!rows.isEmpty() || MafiaHud.playing()) MissionScreen.map();
 			}
 			shown += (bar - shown) * 0.15f;
@@ -115,8 +119,8 @@ public final class TaskHud {
 		return l;
 	}
 
-	public static String mapKey() { return map.getTranslatedKeyMessage().getString(); }
-	public static boolean isMapKey(net.minecraft.client.input.KeyEvent ev) { return map.matches(ev); }
+	public static String mapKey() { return key().getTranslatedKeyMessage().getString(); }
+	public static boolean isMapKey(net.minecraft.client.input.KeyEvent ev) { return key().matches(ev); }
 
 	/** 할 일 판 오른쪽 끝 (경고 글이 안 겹치게) */
 	public static int right;
