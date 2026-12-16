@@ -36,6 +36,9 @@ public final class TaskHud {
 	private static List<Mark> spots = List.of(), fixes = List.of();
 	private static boolean comms;
 	private static long flip;
+	/** 벽 너머 할 일 표시를 볼지 (마피아 중 Z). 꺼도 바로 앞의 것과 사보타지 고치는 자리는 보임 */
+	private static boolean markers = true;
+	private static final double CLOSE = 7;
 	private static float bar, shown;
 	static float ox, oz;
 	private static KeyMapping map;
@@ -45,8 +48,12 @@ public final class TaskHud {
 	static void init() {
 		map = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.mafia_map", InputConstants.KEY_Z, AdminKey.cat));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-			KeyMapping k = key(), other = k == map ? mc.options.keyPlayerList : map;
-			while (other.consumeClick()) {}   // 다른 쪽 키를 눌러 둔 것이 나중에 먹지 않게
+			KeyMapping k = key();
+			if (k == map) while (mc.options.keyPlayerList.consumeClick()) {}   // 눌러 둔 것이 나중에 먹지 않게
+			else while (map.consumeClick()) if (MafiaHud.playing() && mc.gui.screen() == null) {
+				markers = !markers;
+				mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), markers ? 1.2f : 0.9f, 0.25f));
+			}
 			while (k.consumeClick()) if (mc.gui.screen() == null) {
 				if (MafiaHud.meeting()) MeetingScreen.open(); else if (!rows.isEmpty() || MafiaHud.playing()) MissionScreen.map();
 			}
@@ -155,6 +162,7 @@ public final class TaskHud {
 		for (int i = 0; i < at.length; i++) {
 			Mark m = spots.get(i);
 			if (m.fix && !MafiaHud.alive) continue;
+			if (!m.fix && !markers && MafiaHud.on() && cam.pos.distanceTo(new net.minecraft.world.phys.Vec3(m.x, m.y, m.z)) > CLOSE) continue;
 			Vector4f v = view.transform(new Vector4f((float) (m.x - cam.pos.x), (float) (m.y - cam.pos.y), (float) (m.z - cam.pos.z), 1));
 			if (v.w < 0.05f || Math.abs(v.x) > v.w * 1.05f || Math.abs(v.y) > v.w * 1.05f) continue;
 			at[i] = new float[]{(v.x / v.w + 1) * w / 2, (1 - v.y / v.w) * h / 2, (float) cam.pos.distanceTo(new net.minecraft.world.phys.Vec3(m.x, m.y, m.z))};
@@ -202,6 +210,8 @@ public final class TaskHud {
 		Minecraft mc = Minecraft.getInstance();
 		if (rows.isEmpty() || mc.gui.screen() instanceof CamScreen || MafiaHud.meeting()) return;
 		int x = 6, y = 6, w = 150, lh = mc.font.lineHeight + 2;
+		String tip = "[" + mapKey() + "] " + (MafiaHud.mafia() ? "사보타지 지도" : "지도") + (MafiaHud.on() ? "  [" + map.getTranslatedKeyMessage().getString() + "] 표시 " + (markers ? "끄기" : "켜기") : "");
+		w = Math.max(w, mc.font.width(tip) + 10);
 		for (Row r : rows) w = Math.max(w, mc.font.width(r.t) + 10);
 		right = x + w;
 		g.fill(x, y, x + w, y + 15, 0xFF0D0F14);   // 다 같이 채우는 막대
@@ -213,7 +223,6 @@ public final class TaskHud {
 		g.fill(x + 2, y + 2, x + 2 + Math.round((w - 4) * full), y + 13, 0xFF3DBB5C);
 		torn(g, "전체 작업", x + 5, y + 3, 0xFFFFFFFF, k, 90);
 		y += 18;
-		String tip = "[" + mapKey() + "] " + (MafiaHud.mafia() ? "사보타지 지도" : "지도");
 		g.fill(x, y, x + w, y + (rows.size() + 1) * lh + 5, 0x90202838);
 		int top = y;
 		g.enableScissor(x, y - 18, x + w, y + (rows.size() + 1) * lh + 5);
