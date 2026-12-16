@@ -114,6 +114,7 @@ public final class Hull implements ClientModInitializer {
         if(local==null)return;
         recording=Link.watching&&(local.getGameTime()%16<8);var camera=ctx.levelState().cameraRenderState;
         var shift=offset;var eye=camera.pos.subtract(shift);
+        Exterior.submit(ctx,eye);
         Map<Identifier,List<Part>> visible=new HashMap<>();
         for(var part:nearby(eye)){
             var b=part.bounds;
@@ -366,9 +367,17 @@ public final class Hull implements ClientModInitializer {
                 path.add(knots.getLast());
             }
             Vec3[] prev=null;
+            Vec3 lastSide=null;
             for(int i=0;i<path.size();i++){
                 var forward=path.get(min(i+1,path.size()-1)).subtract(path.get(max(0,i-1))).normalize();
                 var side=forward.cross(hanging?new Vec3(0,0,1):new Vec3(0,1,0)).normalize();
+                // Transport the cross section along 3D bends. A fixed Y axis
+                // collapses on vertical spans and flips at their endpoints.
+                if(spatial){
+                    if(lastSide!=null)side=lastSide.subtract(forward.scale(lastSide.dot(forward))).normalize();
+                    if(side.lengthSqr()<.5)side=forward.cross(abs(forward.y)>.9?new Vec3(0,0,1):new Vec3(0,1,0)).normalize();
+                    lastSide=side;
+                }
                 var up=forward.cross(side);
                 Vec3[] next=new Vec3[6];
                 for(int j=0;j<6;j++){

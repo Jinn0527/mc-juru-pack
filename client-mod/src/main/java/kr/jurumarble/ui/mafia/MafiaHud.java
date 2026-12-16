@@ -356,15 +356,7 @@ public final class MafiaHud {
 		String tip = null;
 		int tc = 0xFFFFFFFF;
 		if (vent) {
-			String heading = ventHere + "  ·  환풍구 안";
-			String move = ventNext + (ventNext.equals(ventStart) ? " 복귀" : " 이동");
-			String choice = mc.options.keyUse.getTranslatedKeyMessage().getString() + "  " + move
-					+ "    /    " + mc.options.keyShift.getTranslatedKeyMessage().getString() + "  나가기";
-			int half = Math.max(mc.font.width(heading), mc.font.width(choice)) / 2 + 10;
-			int y = h - 83;
-			g.fill(w / 2 - half, y, w / 2 + half, y + 32, 0xE0111B26);
-			g.centeredText(mc.font, heading, w / 2, y + 5, 0xFF80E5D9);
-			g.centeredText(mc.font, choice, w / 2, y + 18, 0xFFFFFFFF);
+			ventHud(g, mc, w, h);
 			sabButton(g, mc, w - 46, h - 46, t);
 			return;
 		}
@@ -374,7 +366,11 @@ public final class MafiaHud {
 			tc = 0xFFFF6A6A;
 		} else {
 			Pt p = point(mc);
-			if (p != null) tip = p.k.equals("vent") ? "우클릭: 환풍구 들어가기" : "우클릭: 긴급 회의";
+			if (p != null && p.k.equals("vent")) {
+				String key = ventKey(mc, true);
+				int width = ventWidth(mc, key, "벤트 타기");
+				ventAction(g, mc, w / 2 - width / 2, h / 2 + 13, width, key, "벤트 타기", 0);
+			} else if (p != null) tip = "우클릭: 긴급 회의";
 		}
 		if (tip != null) {
 			int tw = mc.font.width(tip);
@@ -387,6 +383,80 @@ public final class MafiaHud {
 			button(g, mc, w - 46, h - 46, "찌르기", "좌클릭", 1 - (killAt - t) / killMax, (killAt - t + 999) / 1000, target != null, true);
 			sabButton(g, mc, w - 88, h - 46, t);
 		}
+	}
+
+	// Keep rebound keys visible, but shorten default mouse and sneak labels.
+	private static String ventKey(Minecraft mc, boolean use) {
+		var key = use ? mc.options.keyUse : mc.options.keyShift;
+		if (key.isDefault()) return use ? "우클릭" : "Shift";
+		return key.getTranslatedKeyMessage().getString();
+	}
+
+	private static int ventWidth(Minecraft mc, String key, String label) {
+		return 35 + mc.font.width(key) + mc.font.width(label);
+	}
+
+	private static void ventHud(GuiGraphicsExtractor g, Minecraft mc, int w, int h) {
+		boolean back = ventNext.equals(ventStart);
+		String move = ventNext + (back ? " 복귀" : " 이동"), exit = "나가기";
+		String use = ventKey(mc, true), shift = ventKey(mc, false);
+		int left = ventWidth(mc, use, move), right = ventWidth(mc, shift, exit);
+		int width = left + 5 + right;
+		// Stay above the hotbar, clear of the sabotage control on narrow screens.
+		float scale = Math.min(1f, (w - 16f) / Math.max(width, mc.font.width(ventHere) + 30));
+		g.pose().pushMatrix();
+		g.pose().translate(w / 2f, h - 54);
+		g.pose().scale(scale, scale);
+		int x = -width / 2;
+		int half = (mc.font.width(ventHere) + 25) / 2;
+		ventPlate(g, -half, -39, half * 2, 16, 0xFF101922);
+		ventGrille(g, -half + 6, -35);
+		g.centeredText(mc.font, ventHere, 6, -35, 0xFFFFFFFF);
+		ventAction(g, mc, x, -22, left, use, move, back ? -1 : 1);
+		ventAction(g, mc, x + left + 5, -22, right, shift, exit, 2);
+		g.pose().popMatrix();
+	}
+
+	// Stepped corners, dark rim and a raised key cap match the pixel HUD.
+	private static void ventPlate(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+		for (int layer = 0; layer < 2; layer++) {
+			int c = layer == 0 ? 0xFF070B11 : color;
+			g.fill(x + 4, y, x + w - 4, y + h, c);
+			g.fill(x + 2, y + 1, x + w - 2, y + h - 1, c);
+			g.fill(x + 1, y + 2, x + w - 1, y + h - 2, c);
+			g.fill(x, y + 4, x + w, y + h - 4, c);
+			x++; y++; w -= 2; h -= 2;
+		}
+	}
+
+	private static void ventGrille(GuiGraphicsExtractor g, int x, int y) {
+		g.fill(x, y, x + 10, y + 8, 0xFF9BE5EC);
+		for (int i = 1; i < 7; i += 2) g.fill(x + 1, y + i, x + 9, y + i + 1, 0xFF1D3643);
+	}
+
+	private static void ventAction(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w,
+			String key, String label, int direction) {
+		boolean exit = direction == 2;
+		int accent = exit ? 0xFFFFBC84 : 0xFF84EFE6;
+		ventPlate(g, x, y, w, 22, exit ? 0xFF54282A : 0xFF123A49);
+		g.fill(x + 5, y + 1, x + w - 5, y + 2, accent);
+		int k = mc.font.width(key) + 8;
+		ventPlate(g, x + 3, y + 4, k, 15, accent);
+		g.text(mc.font, key, x + 7, y + 7, 0xFF0A1821, false);
+		int cx = x + k + 11, cy = y + 11;
+		if (direction == 0) ventGrille(g, cx - 5, cy - 4);
+		else if (exit) {
+			g.fill(cx - 1, cy - 4, cx + 2, cy + 3, accent);
+			for (int i = 0; i < 5; i++) g.fill(cx - i, cy - 5 + i, cx + i + 1, cy - 4 + i, accent);
+			g.fill(cx - 5, cy + 4, cx + 6, cy + 6, accent);
+		} else {
+			g.fill(cx - 4, cy - 1, cx + 5, cy + 2, accent);
+			for (int i = -4; i <= 4; i++) {
+				int end = cx + direction * (4 - Math.abs(i));
+				g.fill(Math.min(cx, end), cy + i, Math.max(cx, end) + 1, cy + i + 1, accent);
+			}
+		}
+		g.text(mc.font, label, cx + 9, y + 7, 0xFFFFFFFF, true);
 	}
 
 	private static void sabButton(GuiGraphicsExtractor g, Minecraft mc, int x, int y, long t) {

@@ -16,6 +16,7 @@ public abstract class Joined extends AbstractBlockRenderContext {
   catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
  }
  private static final net.minecraft.resources.Identifier luna$finish=net.minecraft.resources.Identifier.withDefaultNamespace("block/white_concrete");
+ private static final net.minecraft.resources.Identifier luna$wall=net.minecraft.resources.Identifier.withDefaultNamespace("block/gray_concrete");
  private static final int[] luna$deck=luna$deckColors();
  private static int[] luna$deckColors(){
   try(var in=new java.io.DataInputStream(Hull.class.getResourceAsStream("/luna-glass/metal.bin"))){
@@ -77,7 +78,11 @@ public abstract class Joined extends AbstractBlockRenderContext {
   int ax=pos.getX()-(int)shift.x,ay=pos.getY()-(int)shift.y,az=pos.getZ()-(int)shift.z;
   if(kr.jurumarble.cabin.Cabin.shutter(state,ax,ay,az)){ci.cancel();return;}
   if(ay>=69){
-   int tile=kr.jurumarble.cabin.Cabin.ceiling(state,ax,ay,az);
+   // The top course of a vertical window shares the corridor ceiling's Y.
+   // Keep it in the connected-glass pass, including its original shader material.
+   boolean window=state.getBlock() instanceof StainedGlassBlock && slice!=null
+       && slice.getBlockState(pos.getX(),pos.getY()-1,pos.getZ()).is(state.getBlock());
+   int tile=window?-1:kr.jurumarble.cabin.Cabin.ceiling(state,ax,ay,az);
    if(tile>=0){
     // Photon writes one lighting voxel per block. Every face must agree
     // on its material even where an old lamp is covered by the new liner.
@@ -91,6 +96,23 @@ public abstract class Joined extends AbstractBlockRenderContext {
      luna$roof=light;
      q.setRenderType(net.minecraft.client.renderer.chunk.ChunkSectionLayer.SOLID);
      q.setEmissive(light>0);
+    }else if(ay==69 && q.getCullFace()!=null && q.getCullFace().getAxis()!=Direction.Axis.Y
+        && (kr.jurumarble.cabin.Cabin.atGate(ax,az) ||
+            (slice!=null && slice.getBlockState(pos.getX(),pos.getY()+1,pos.getZ()).is(Blocks.CONCRETE.gray())
+             && !(state.getBlock() instanceof StainedGlassBlock)))){
+     // Continue the wall down to the corridor soffit. Keep the same Photon
+     // voxel as the underside, but don't illuminate the vertical face.
+     var wall=Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS).getSprite(luna$wall);
+     boolean alongZ=q.getCullFace().getAxis()==Direction.Axis.X;
+     for(int i=0;i<4;i++){
+      float u=alongZ?q.sodium$getZ(i):q.sodium$getX(i);
+      q.setUV(i,wall.getU(.001f+.998f*u),wall.getV(.999f-.998f*q.sodium$getY(i)));
+      q.setColor(i,0xffffffff);
+     }
+     q.cachedSprite(wall);
+     q.setRenderType(net.minecraft.client.renderer.chunk.ChunkSectionLayer.SOLID);
+     q.setEmissive(false);
+     luna$roof=0;
     }
     return;
    }

@@ -21,6 +21,9 @@ public final class Cabin {
    }
   }
  }
+ public static boolean atGate(int x,int z){
+  return x>=0&&x<192&&z>=0&&z<112&&GATES[x*112+z]!=0;
+ }
  public static boolean shutter(BlockState state,int x,int y,int z){
   if(y<64||y>68||x<0||x>=192||z<0||z>=112)return false;
   int k=GATES[x*112+z];
