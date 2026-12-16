@@ -28,7 +28,7 @@ import java.util.UUID;
 /**
  * 머리 위 칭호 + 신화 칭호 연출을 모드가 직접 그림 (서버 엔티티는 늦게 따라와서).
  * 몸이 안 그려지는 1인칭에선 내 칭호도 안 보임. 웅크리면(이름표처럼) 숨김.
- * 서버 메시지: {"op":"title","players":{"uuid":{"t":<칭호 컴포넌트 JSON>,"fx":"jumong"|"creator"|"chicken"|""}, ...}} (목록 전체)
+ * 서버 메시지: {"op":"title","players":{"uuid":{"t":<칭호 컴포넌트 JSON>,"fx":"jumong"|"creator"|"chicken"|"star"|""}, ...}} (목록 전체)
  */
 public final class TitleFx {
 	private static final int BRIGHT = 0xF000F0;
@@ -79,6 +79,7 @@ public final class TitleFx {
 			case "jumong" -> arrow(pose, out, cam, t, seed, midY, halfW);
 			case "creator" -> blocks(pose, out, t, seed, bottom);
 			case "chicken" -> egg(pose, out, cam, t, seed, bottom, halfW);
+			case "star" -> star(pose, out, cam, ((mc.level.getGameTime() % 24000) + t - (float) Math.floor(t)) / 20f % 6f, bottom + 9 * TEXT_SCALE, halfW);
 			default -> { }
 		}
 	}
@@ -186,6 +187,68 @@ public final class TitleFx {
 				float a = q[0] - 0.5f, b = 0.5f - q[1];
 				Vector3f v = new Vector3f(c).add(new Vector3f(right).mul(a * cs - b * sn)).add(new Vector3f(up).mul(a * sn + b * cs));
 				vc.addVertex(p, v.x, v.y, v.z).setColor(0xFFFFFFFF).setUv(q[0], q[1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, face.x, face.y, face.z);
+			}
+		});
+	}
+
+	// ───────────── 별빛: 별똥별이 글자에 부딪히고, 글자에서 별 다섯 개가 떠올라 별자리가 됐다가 다시 내려앉음 (6초) ─────────────
+
+	private static RenderType skyTex(String n) { return RenderTypes.entityTranslucent(Identifier.fromNamespaceAndPath("jurumarble", "textures/title/" + n + ".png")); }
+	private static final RenderType STAR = skyTex("star"), STAR_S = skyTex("star_small"), METEOR = skyTex("meteor"), DOT = skyTex("dot");
+	private static final float DOTS = TEXT_SCALE / 2;                  // 연출의 한 점 = 글꼴 점의 반
+	private static final float[][] SKY = {{-15, -45}, {15, -47}, {0, -29}, {-16, -12}, {16, -13}};   // 글자 가운데·윗변 기준, y 아래로 +
+	private static final int[][] LINKS = {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 2}, {2, 0}};
+
+	private static float ease(float k) { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }
+
+	private static void star(PoseStack pose, SubmitNodeCollector out, CameraRenderState cam, float s, float top, float halfW) {
+		float w = halfW / DOTS;
+		if (s < 0.45f) {                                               // 별똥별: 왼쪽 위에서 글자 왼쪽 끝으로
+			float k = (float) Math.pow(s / 0.45f, 1.3), ax = -w - 46, ay = -68, bx = -w + 2, by = 4;
+			float ang = (float) Math.atan2(ay - by, bx - ax), x = ax + (bx - ax) * k, y = ay + (by - ay) * k;
+			float len = 34, cx = x - (float) Math.cos(ang) * len / 2, cy = y + (float) Math.sin(ang) * len / 2;
+			quad(pose, out, cam, METEOR, cx, cy, len, 5, ang, 0xFFFFFFFF, top, 0.02f);
+			quad(pose, out, cam, STAR, x, y, 9, 9, 0, 0xFFFFFFFF, top, 0.03f);
+		}
+		float fade = 1 - ease((s - 4.8f) / 0.6f);
+		for (int n = 0; n < LINKS.length; n++) {
+			float k = Math.min(1, (s - 1.5f - n * 0.16f) / 0.2f);
+			if (k <= 0 || fade <= 0) continue;
+			float[] a = SKY[LINKS[n][0]], b = SKY[LINKS[n][1]];
+			float ex = a[0] + (b[0] - a[0]) * k, ey = a[1] + (b[1] - a[1]) * k;
+			float len = (float) Math.hypot(ex - a[0], ey - a[1]), ang = (float) Math.atan2(a[1] - ey, ex - a[0]);
+			int al = (int) (230 * fade) << 24;
+			quad(pose, out, cam, DOT, (a[0] + ex) / 2, (a[1] + ey) / 2 + 1, len, 1, ang, al | 0x101234, top, 0.01f);
+			quad(pose, out, cam, DOT, (a[0] + ex) / 2, (a[1] + ey) / 2, len, 1, ang, al | 0xB0C4FF, top, 0.015f);
+		}
+		for (float s0 : new float[]{2.8f, 3.5f, 4.2f}) {               // 목에서 떨어지는 한 알
+			float k = (s - s0) / 0.55f;
+			if (k > 0 && k < 1) quad(pose, out, cam, DOT, SKY[2][0], SKY[2][1] + 3 + k * k * 13, 1.5f, 2, 0, 0xFFFFD678, top, 0.02f);
+		}
+		for (int n = 0; n < SKY.length; n++) {
+			float up = ease((s - 0.6f - n * 0.14f) / 0.6f), down = ease((s - 5.0f - n * 0.06f) / 0.55f), k = up * (1 - down);
+			if (up <= 0 || down >= 1) continue;
+			float fx = -w + 2 * w * (n + 0.5f) / SKY.length, x = fx + (SKY[n][0] - fx) * k;
+			float y = 6 + (SKY[n][1] - 6) * k - (float) Math.sin(Math.PI * k) * 4;
+			boolean big = k > 0.98f;
+			float size = big ? 9 * (1 + 0.14f * (float) Math.sin(s * Math.PI * 4 / 3 + n * 1.7f)) : 5;
+			quad(pose, out, cam, big ? STAR : STAR_S, x, y, size, size, 0, 0xFFFFFFFF, top, 0.03f);
+		}
+	}
+
+	/** 카메라를 보는 색칠한 네모. x·y·w·h 는 연출 점 단위(y 아래로 +, 칭호 윗변 기준), rot 반시계 라디안, z = 카메라 쪽으로 당기는 거리 */
+	private static void quad(PoseStack pose, SubmitNodeCollector out, CameraRenderState cam, RenderType rt, float x, float y, float w, float h, float rot, int color, float top, float z) {
+		Vector3f right = cam.orientation.transform(new Vector3f(1, 0, 0)), up = cam.orientation.transform(new Vector3f(0, 1, 0));
+		Vector3f face = right.cross(up, new Vector3f()).normalize();
+		// 글자 판과 같은 평면: 칭호 윗변에서 화면 위쪽으로
+		Vector3f c = new Vector3f(right).mul(x * DOTS).add(new Vector3f(up).mul(9 * TEXT_SCALE - y * DOTS)).add(new Vector3f(face).mul(z)).add(0, top - 9 * TEXT_SCALE, 0);
+		float cs = (float) Math.cos(rot) * DOTS, sn = (float) Math.sin(rot) * DOTS;
+		out.submitCustomGeometry(pose, rt, (p, vc) -> {
+			float[][] uv = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+			for (float[] q : uv) {
+				float a = (q[0] - 0.5f) * w, b = (0.5f - q[1]) * h;
+				Vector3f v = new Vector3f(c).add(new Vector3f(right).mul(a * cs - b * sn)).add(new Vector3f(up).mul(a * sn + b * cs));
+				vc.addVertex(p, v.x, v.y, v.z).setColor(color).setUv(q[0], q[1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(BRIGHT).setNormal(p, face.x, face.y, face.z);
 			}
 		});
 	}
