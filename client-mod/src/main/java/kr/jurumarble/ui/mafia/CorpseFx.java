@@ -45,6 +45,7 @@ public final class CorpseFx {
 		final DynamicTexture tex;
 		final Identifier texId;
 		final RenderType blood;
+		final Pallor pale;
 		boolean gone;
 		int drawn = -1, faces;
 		long drawnAt, checked;
@@ -63,6 +64,7 @@ public final class CorpseFx {
 			tex = new DynamicTexture("jurumarble blood " + id, TW, TH, true);
 			Minecraft.getInstance().getTextureManager().register(texId, tex);
 			blood = RenderTypes.entityTranslucent(texId);
+			pale = new Pallor(skin.body().texturePath(), id);
 			fixed();
 		}
 
@@ -132,7 +134,10 @@ public final class CorpseFx {
 			return new Vec3(c[0], c[1], c[2]);
 		}
 
-		void close() { Minecraft.getInstance().getTextureManager().release(texId); }
+		void close() {
+			Minecraft.getInstance().getTextureManager().release(texId);
+			pale.close();
+		}
 	}
 
 	static final List<Corpse> ALL = new ArrayList<>();
@@ -197,7 +202,7 @@ public final class CorpseFx {
 			}
 			ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), c.blood, (pose, vc) -> stains(c, w, cam, pose, vc, now));
 			if (c.gone) continue;
-			ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(c.skin.body().texturePath()), (pose, vc) -> {
+			ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(c.pale.at((now - c.born) / 1000.0)), (pose, vc) -> {
 				for (Gore.Piece p : c.g.pieces) skin(new Box(p, cam, light(w, p.center())), pose, vc);
 			});
 			ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), c.blood, (pose, vc) -> {
@@ -258,6 +263,25 @@ public final class CorpseFx {
 						.setOverlay(OverlayTexture.NO_OVERLAY).setLight(l).setNormal(pose, 0, 1, 0);
 			}
 		}
+	}
+
+	// ───────────── 김 ─────────────
+
+	/** 막 죽은 몸에서 피어오르는 김 덩이 {x, y, z, 크기, 짙기, 무늬}. 35초쯤이면 다 식어서 안 남. 그리기는 Torch */
+	static List<double[]> steam(Vec3 cam, long now, int max) {
+		List<double[]> l = new ArrayList<>();
+		for (Corpse c : ALL) {
+			double age = (now - c.born) / 1000.0, warm = Math.min(1, (age - 1.5) / 2) * Math.max(0, Math.min(1, (36 - age) / 26));
+			if (warm <= 0 || c.pos.distanceToSqr(cam) > 40 * 40) continue;
+			for (int i = 0; i < 12 && l.size() < max; i++) {
+				double f = age * 0.24 + i * 0.618, life = f - Math.floor(f);
+				int n = (int) Math.floor(f);
+				double[] p = c.g.pieces.get(i % c.g.pieces.size()).center();
+				double a = Gore.noise(n * 3.7, i, 5) * 6.3 + life * 1.4, r = 0.08 + 0.16 * life;
+				l.add(new double[]{p[0] + Math.cos(a) * r, p[1] + 0.12 + life * 1.05, p[2] + Math.sin(a) * r, 0.11 + 0.20 * life, 0.62 * warm * Math.sin(Math.PI * life), i * 7.3 + n * 3.1});
+			}
+		}
+		return l;
 	}
 
 	/** 조각 하나의 자리와 방향 */

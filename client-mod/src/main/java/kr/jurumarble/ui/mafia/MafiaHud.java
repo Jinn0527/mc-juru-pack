@@ -65,6 +65,7 @@ public final class MafiaHud {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "mafia"), (g, dt) -> draw(g));
 		CorpseFx.init();
 		Footprints.init();
+		Torch.register();
 		MafiaShow.init();
 	}
 
@@ -82,6 +83,7 @@ public final class MafiaHud {
 		target = null;
 		MafiaShow.stop();
 		CorpseFx.clear(true);
+		Torch.reset();
 		if (Minecraft.getInstance().gui.screen() instanceof MeetingScreen) Minecraft.getInstance().gui.setScreen(null);
 	}
 
@@ -149,6 +151,8 @@ public final class MafiaHud {
 	public static boolean mafia() { return on && role.equals("MAFIA"); }
 	/** 발자국을 남길 수 있는 몸인지 (게임 밖에서는 /board mafia test 확인용) */
 	static boolean walks() { return !on || playing() && alive && !vent; }
+	/** 산소·원자로가 터질 때까지 남은 ms */
+	static long leftMs() { return leftAt - System.currentTimeMillis(); }
 	public static boolean playing() { return on && phase.equals("play"); }
 	public static boolean meeting() { return on && phase.equals("meet"); }
 	/** 게임 중엔 접속 목록을 가림 (누가 죽었는지 보이니까) */
@@ -305,6 +309,7 @@ public final class MafiaHud {
 		if (!on || mc.player == null) return;
 		long t = System.currentTimeMillis();
 		int w = g.guiWidth(), h = g.guiHeight();
+		if (Torch.cover() > 0) g.fill(0, 0, w, h, Torch.cover() << 24);
 		if (!now.isEmpty() && phase.equals("play")) {
 			boolean crit = critical();
 			if (crit) {   // 화면 가장자리가 붉게 맥박침

@@ -1,0 +1,114 @@
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+
+// 정전 손전등 + 산소 부족 때 서리는 김. 깊이로 그 점의 실제 자리를 되살려서 빛을 계산함
+uniform sampler2D SceneSampler;
+uniform sampler2D DepthSampler;
+
+layout(std140) uniform Torch {
+    mat4 Inverse;       // 화면 → 카메라 기준 자리
+    vec4 A;             // 어두움, 김, 시간, 빛 개수
+    vec4 B;             // 가로세로 비율, 내 빛이 있는지, 남의 불빛 세기, 김 덩이 개수
+    vec4 Pos[12];       // 카메라 기준 자리, 닿는 거리
+    vec4 Dir[12];       // 방향, 세기
+    vec4 Puff[24];      // 시체에서 나는 김: 자리, 크기
+    vec4 Puff2[24];     // 짙기, 무늬
+};
+
+layout(location = 0) in vec2 texCoord;
+layout(location = 0) out vec4 fragColor;
+
+const vec3 WARM = vec3(1.0, 0.94, 0.80);
+
+vec3 place(vec2 uv, float depth) {
+    vec4 p = Inverse * vec4(uv * 2.0 - 1.0, max(depth, 1e-6), 1.0);
+    return p.xyz / p.w;
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// 손전등 하나가 그 자리를 얼마나 비추는지: 가운데가 밝고 둘레에 옅은 고리
+float beam(int i, vec3 p) {
+    vec3 v = p - Pos[i].xyz;
+    float d = length(v), c = dot(v / max(d, 1e-3), Dir[i].xyz);
+    float core = smoothstep(0.925, 0.990, c), rim = smoothstep(0.860, 0.935, c) * 0.28;
+    return (core + rim) * smoothstep(Pos[i].w, Pos[i].w * 0.72, d) / (1.0 + d * d / 90.0) * Dir[i].w;
+}
+
+void main() {
+    vec3 scene = texture(SceneSampler, texCoord).rgb;
+    vec3 p = place(texCoord, texture(DepthSampler, texCoord).r);
+    float far = length(p);
+    vec3 ray = p / max(far, 1e-4);
+    int n = int(A.w + 0.5);
+    vec3 color = scene;
+
+    if (A.x > 0.001 || B.z > 0.001) {
+        float light = 0.0, glow = 0.0;
+        for (int i = 0; i < n; i++) light += beam(i, p);
+        if (B.y > 0.5) light += 0.16 * smoothstep(3.2, 0.0, length(p - Pos[0].xyz)) * Dir[0].w;   // 바로 곁은 어렴풋이
+
+        float seg = min(far, 34.0), shift = hash(gl_FragCoord.xy);
+        for (int i = B.y > 0.5 ? 1 : 0; i < n; i++) {
+            float sum = 0.0;
+            for (int k = 0; k < 10; k++) sum += beam(i, ray * seg * (float(k) + shift) / 10.0);   // 공기 중에 보이는 빛줄기
+            glow += sum * seg / 10.0 * 0.028;
+            vec3 to = Pos[i].xyz;
+            float d = length(to);
+            if (far > d - 0.45) {                                                                  // 벽에 안 가렸으면 전구가 반짝
+                float off = length(cross(ray, to / d)) * step(0.0, dot(ray, to)) + step(dot(ray, to), 0.0);
+                float face = max(0.0, dot(Dir[i].xyz, -to / d));
+                float r = 0.012 + 0.05 / d;
+                glow += (exp(-off * off / (r * r)) * 0.85 + exp(-off / (r * 3.2)) * 0.5 * face) * (0.22 + 0.78 * smoothstep(0.1, 0.95, face)) * Dir[i].w;
+            }
+        }
+        vec3 lit = scene * (0.030 + min(light * 1.5, 1.7) * WARM);
+        color = mix(scene, lit, A.x) + glow * B.z * WARM;
+    }
+
+    int m = int(B.w + 0.5);
+    if (m > 0) {   // 시체에서 나는 김
+        float clear = 1.0, at = 0.0, sum = 0.0;
+        for (int i = 0; i < m; i++) {
+            vec3 c = Puff[i].xyz;
+            float t = dot(ray, c), r = Puff[i].w;
+            if (t < 0.1) continue;
+            vec3 off = (ray * t - c) / r;
+            float d2 = dot(off, off);
+            if (d2 > 3.0) continue;
+            float wisp = 0.35 + 1.1 * noise(vec2(off.x - off.z, off.y) * 1.7 + Puff2[i].y);
+            float a = Puff2[i].x * exp(-d2 * 1.5) * (1.0 - d2 / 3.0) * wisp * smoothstep(-r * 0.6, r * 0.8, far - t) * smoothstep(0.2, 0.8, t);
+            clear *= 1.0 - min(a, 0.9);
+            at += t * a; sum += a;
+        }
+        if (sum > 0.002) {
+            vec3 near = vec3(0.0);
+            for (int k = 0; k < 4; k++) near += texture(SceneSampler, texCoord + vec2(k < 2 ? -0.05 : 0.05, k % 2 == 0 ? -0.06 : 0.06)).rgb;
+            float lum = dot(near * 0.25, vec3(0.3, 0.59, 0.11)) * 0.8 + 0.28, light = 0.0;
+            if (A.x > 0.001) for (int i = 0; i < n; i++) light += beam(i, ray * at / sum);
+            color = mix(color, lum * vec3(0.96, 0.98, 1.0) * mix(1.0, 0.03 + min(light * 1.3, 1.3), A.x), 1.0 - clear);
+        }
+    }
+
+    if (A.y > 0.001) {   // 가장자리부터 김이 서림
+        vec2 q = (texCoord - 0.5) * vec2(B.x, 1.0);
+        float edge = length(q) / length(vec2(B.x, 1.0) * 0.5);
+        float spot = noise(q * 7.0 + vec2(0.0, A.z * 0.04)) * 0.6 + noise(q * 19.0) * 0.4;
+        float fog = smoothstep(1.02 - A.y * 0.92, 1.12 - A.y * 0.40, edge + (spot - 0.5) * 0.28);
+        vec3 blur = vec3(0.0);
+        for (int k = 0; k < 8; k++) {
+            float a = 0.785 * float(k) + spot;
+            blur += texture(SceneSampler, texCoord + vec2(cos(a) / B.x, sin(a)) * 0.016 * (k % 2 == 0 ? 1.0 : 0.55)).rgb;
+        }
+        blur /= 8.0;
+        float lum = dot(color, vec3(0.3, 0.59, 0.11));
+        color = mix(color, mix(blur * (A.x > 0.5 ? lum + 0.1 : 1.0), vec3(0.62, 0.70, 0.76), 0.30 + 0.12 * spot), fog * 0.85);
+    }
+    fragColor = vec4(color, 1.0);
+}

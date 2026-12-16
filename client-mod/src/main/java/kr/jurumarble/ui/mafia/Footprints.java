@@ -89,6 +89,11 @@ public final class Footprints {
 		JuruUi.send(o);
 	}
 
+	/** 지금 피를 밟고 있는지 */
+	static boolean onBlood(LocalPlayer p) {
+		return !CorpseFx.ALL.isEmpty() && (wet(foot(p.position(), p.yBodyRot, true), p.yBodyRot) || wet(foot(p.position(), p.yBodyRot, false), p.yBodyRot));
+	}
+
 	private static Vec3 foot(Vec3 at, double yaw, boolean left) {
 		double r = Math.toRadians(yaw), s = left ? -SIDE : SIDE;
 		return new Vec3(at.x - Math.cos(r) * s, at.y, at.z - Math.sin(r) * s);
