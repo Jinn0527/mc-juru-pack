@@ -1,1 +1,1 @@
-{"required": true, "package": "kr.jurumarble.luna.mixin", "compatibilityLevel": "JAVA_25", "client": ["Contacts"], "injectors": {"defaultRequire": 1}}
+{"required": true, "package": "kr.jurumarble.luna.mixin", "compatibilityLevel": "JAVA_25", "client": ["Contacts", "SpaceClouds", "PhotonAltitude"], "injectors": {"defaultRequire": 1}}

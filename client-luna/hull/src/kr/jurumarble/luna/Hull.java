@@ -109,6 +109,11 @@ public final class Hull implements ClientModInitializer {
 
 
 
+    public static boolean spaceCamera(){
+        var mc=net.minecraft.client.Minecraft.getInstance();
+        return local!=null && local==mc.level && mc.gameRenderer!=null
+            && Exterior.inSpace(mc.gameRenderer.mainCamera().position().subtract(offset));
+    }
     private static boolean recording;
     private static void submit(LevelRenderContext ctx){
         if(local==null)return;

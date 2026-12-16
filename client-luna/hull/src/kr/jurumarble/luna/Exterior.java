@@ -41,10 +41,13 @@ final class Exterior {
             });
         }
     }
-    static void submit(LevelRenderContext ctx,Vec3 eye){
-        if(abs(eye.x-94)>190 || abs(eye.z-53)>160 || eye.y<0 || eye.y>216)return;
+    static boolean inSpace(Vec3 eye){
+        if(abs(eye.x-94)>190 || abs(eye.z-53)>160 || eye.y<0 || eye.y>216)return false;
         // The server sends its origin even to players elsewhere in the same world.
-        if(Link.remote && (eye.y<54 || abs(eye.x-94)>144 || abs(eye.z-53)>112))return;
+        return !Link.remote || (eye.y>=54 && abs(eye.x-94)<=144 && abs(eye.z-53)<=112);
+    }
+    static void submit(LevelRenderContext ctx,Vec3 eye){
+        if(!inSpace(eye))return;
         int x=(int)floor(eye.x),z=(int)floor(eye.z);
         boolean inside=x>=0&&x<192&&z>=0&&z<112&&eye.y>=63&&eye.y<ROOF[x*112+z];
         float far=(float)sqrt(pow(abs(eye.x-82)+106,2)+pow(abs(eye.z-54)+55,2)+pow(abs(eye.y-69)+15,2));
