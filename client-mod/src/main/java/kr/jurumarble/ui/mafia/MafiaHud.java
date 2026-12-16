@@ -85,7 +85,6 @@ public final class MafiaHud {
 		MafiaShow.stop();
 		CorpseFx.clear(true);
 		Torch.reset();
-		Weightless.clear();
 		if (Minecraft.getInstance().gui.screen() instanceof MeetingScreen) Minecraft.getInstance().gui.setScreen(null);
 	}
 
@@ -198,7 +197,6 @@ public final class MafiaHud {
 	// ───────────── 누르기 ─────────────
 
 	private static void tick(Minecraft mc) {
-		Weightless.tick(mc);
 		ShipSound.tick(mc, on && (phase.equals("play") || phase.equals("meet")), phase.equals("play") ? now : "");
 		if (mc.level == null || mc.player == null || !on) { target = null; return; }
 		if (mc.player.tickCount % 10 == 0) for (Entity e : mc.level.entitiesForRendering()) if (e instanceof ClientMannequin m && all.contains(m.getUUID())) DUMMY.put(m.getUUID(), m.getSkin());
@@ -207,7 +205,7 @@ public final class MafiaHud {
 		if (!mc.options.keyUse.isDown()) useDown = false;
 		if (vent && s && !sneak && mc.gui.screen() == null) send("unvent", null, null);
 		sneak = s;
-		if (critical() && phase.equals("play") && System.currentTimeMillis() - siren > 1100) {
+		if (now.equals("reactor") && phase.equals("play") && System.currentTimeMillis() - siren > 1100) {
 			siren = System.currentTimeMillis();
 			sound("block.note_block.bit", 0.5f, 0.7f);
 			sound("block.note_block.bit", 0.3f, 1.05f);
@@ -329,7 +327,7 @@ public final class MafiaHud {
 		if (Torch.cover() > 0) g.fill(0, 0, w, h, Torch.cover() << 24);
 		if (!now.isEmpty() && phase.equals("play")) {
 			boolean crit = critical();
-			if (crit) {   // 화면 가장자리가 붉게 맥박침
+			if (now.equals("reactor") || crit && Torch.broken()) {   // 산소는 조명이 빨개짐 (Torch). 화면 가장자리가 붉게 맥박침
 				float k = 0.5f + 0.5f * (float) Math.sin(t / 175.0);
 				int a = (int) (28 + 50 * k);
 				for (int i = 0; i < 14; i++) {

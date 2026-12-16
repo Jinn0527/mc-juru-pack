@@ -10,6 +10,7 @@ layout(std140) uniform Torch {
     mat4 Inverse;       // 화면 → 카메라 기준 자리
     vec4 A;             // 어두움, 김, 시간, 빛 개수
     vec4 B;             // 가로세로 비율, 내 빛이 있는지, 남의 불빛 세기, 김 덩이 개수
+    vec4 C;             // 산소 경보 세기, 경고등이 도는 각도, 카메라 x·z (14칸으로 나눈 나머지)
     vec4 Pos[12];       // 카메라 기준 자리, 닿는 거리
     vec4 Dir[12];       // 방향, 세기
     vec4 Puff[24];      // 시체에서 나는 김: 자리, 크기
@@ -40,6 +41,32 @@ float beam(int i, vec3 p) {
     float d = length(v), c = dot(v / max(d, 1e-3), Dir[i].xyz);
     float core = smoothstep(0.950, 0.996, c), rim = smoothstep(0.885, 0.960, c) * 0.22;
     return (core + rim) * smoothstep(Pos[i].w, Pos[i].w * 0.35, d) / (1.0 + d * d / 40.0) * Dir[i].w;
+}
+
+// 깊이가 덜 꺾이는 쪽 이웃으로 벽이 보는 방향을 구함 (모서리에서 번지지 않게)
+vec3 facing(vec3 p) {
+    vec2 s = 1.0 / vec2(textureSize(DepthSampler, 0));
+    vec3 r = place(texCoord + vec2(s.x, 0), texture(DepthSampler, texCoord + vec2(s.x, 0)).r) - p, l = p - place(texCoord - vec2(s.x, 0), texture(DepthSampler, texCoord - vec2(s.x, 0)).r);
+    vec3 u = place(texCoord + vec2(0, s.y), texture(DepthSampler, texCoord + vec2(0, s.y)).r) - p, d = p - place(texCoord - vec2(0, s.y), texture(DepthSampler, texCoord - vec2(0, s.y)).r);
+    vec3 n = cross(dot(r, r) < dot(l, l) ? r : l, dot(u, u) < dot(d, d) ? u : d);
+    n /= max(length(n), 1e-9);
+    return dot(n, p) > 0.0 ? -n : n;
+}
+
+// 비상 조명: 방이 붉게 가라앉고 경고등 빛이 벽 → 벽, 바닥을 돌며 훑음
+vec3 alarm(vec3 color, vec3 p, float far) {
+    float in_ship = smoothstep(130.0, 80.0, far), lum = dot(color, vec3(0.3, 0.59, 0.11));   // 창밖 우주는 그대로
+    vec3 n = facing(p);
+    vec2 d = vec2(cos(C.y), sin(C.y)), q = mod(p.xz + C.zw, 14.0) - 7.0;
+    float r = length(q), flat_ = smoothstep(0.5, 0.8, abs(n.y));
+    float wall = pow(max(dot(-n.xz, d), 0.0), 5.0);
+    float ground = pow(max(dot(q / max(r, 0.01), d), 0.0), 7.0) * smoothstep(7.0, 3.0, r) * smoothstep(0.2, 1.5, r) * 0.8;
+    float sweep = mix(wall, ground, flat_), pulse = 0.5 + 0.5 * cos(C.y);
+    vec3 red = (lum * 0.8 + 0.2 * color.r) * vec3(1.0, 0.09, 0.06) * (0.70 + 0.16 * pulse) + color * 0.22;
+    red += (lum * 1.15 + 0.035) * vec3(1.0, 0.16, 0.09) * sweep;
+    red = mix(red, vec3(1.0, 0.30, 0.22) * (0.82 + 0.18 * pulse), smoothstep(0.78, 0.98, lum) * 0.8);   // 밝은 등은 붉은 등으로
+    red += vec3(0.028, 0.002, 0.001) * (0.6 + 0.4 * pulse);
+    return mix(color, red, C.x * in_ship);
 }
 
 void main() {
@@ -113,5 +140,6 @@ void main() {
         float lum = dot(color, vec3(0.3, 0.59, 0.11));
         color = mix(color, mix(blur * (A.x > 0.5 ? lum + 0.1 : 1.0), vec3(0.62, 0.70, 0.76), 0.30 + 0.12 * spot), fog * 0.85);
     }
+    if (C.x > 0.001) color = alarm(color, p, far);
     fragColor = vec4(color, 1.0);
 }

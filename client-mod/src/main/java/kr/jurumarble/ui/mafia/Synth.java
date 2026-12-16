@@ -62,6 +62,40 @@ abstract class Synth {
 		}
 	}
 
+	/** 산소 경보: 경적이 울리고, 안내 방송이 나올 때는 작아짐 */
+	static final class Alarm extends Synth {
+		private static final int EVERY = RATE * 13 / 2;   // 방송은 6.5초마다
+		private static short[] voice;
+		private int at = EVERY - RATE * 2;                // 경적이 두 번쯤 울린 뒤 첫 방송
+		private float phase, low, duck = 1;
+
+		private static short[] voice() {
+			if (voice != null) return voice;
+			try (var in = Synth.class.getResourceAsStream("/assets/jurumarble_ui/voice/oxygen.pcm")) {
+				var b = java.nio.ByteBuffer.wrap(in.readAllBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+				short[] s = new short[b.remaining()];
+				b.get(s);
+				return voice = s;
+			} catch (Exception e) { return voice = new short[0]; }   // 목소리가 없으면 경적만
+		}
+
+		private int t;
+		@Override void fill(float[] out, int n) {
+			short[] v = voice();
+			for (int i = 0; i < n; i++) {
+				if (++at >= EVERY) at = 0;
+				boolean talk = at < v.length - RATE / 2;
+				duck += ((talk ? 0.16f : 1) - duck) * 0.0006f;
+				float s = (float) (t++ % (RATE * 19 / 10)) / RATE, env = Math.min(1, s * 40) * Math.max(0, Math.min(1, (1.05f - s) * 14));
+				phase += (s < 0.5f ? 415 : 554) / (float) RATE;
+				if (phase >= 1) phase -= 1;
+				float p2 = phase * 2 % 1, raw = (phase * 2 - 1) * 0.7f + (p2 * 2 - 1) * 0.3f;
+				low += (raw - low) * 0.38f;
+				out[i] = (float) Math.tanh(low * 1.6f) * env * 0.34f * duck + (at < v.length ? v[at] / 32768f : 0);
+			}
+		}
+	}
+
 	static final class Radio extends Synth {
 		/** 모음마다 입안이 울리는 높이 */
 		private static final int[][] VOWEL = {{760, 1250, 2550}, {310, 2250, 2950}, {340, 820, 2350}, {500, 1800, 2500}, {520, 920, 2450}, {390, 1450, 2350}};

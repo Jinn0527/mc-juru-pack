@@ -42,7 +42,7 @@ import java.util.UUID;
 /**
  * 정전: 시민은 캄캄하고 손전등이 비추는 곳만 보임. 남이 든 손전등도 보임 (마피아도 들고 있는 것처럼 보여서 들키지 않음, 마피아 눈에는 그대로 밝음).
  * 막 죽은 시체에서 나는 김도 여기서 그림 (셰이더마다 다르게 보이지 않게).
- * 산소 부족: 숨이 가빠지고 화면 가장자리에 김이 서림. 둘 다 세상을 다 그린 화면 위에 한 번에 그림 (셰이더를 켜도 됨).
+ * 산소 부족: 조명이 빨개지고 경고등이 돌아가며 벽을 훑음. 숨이 가빠지고 화면 가장자리에 김이 서림. 모두 세상을 다 그린 화면 위에 한 번에 그림 (셰이더를 켜도 됨).
  */
 public final class Torch {
 	private static final int MAX = 12, PUFFS = 24;
@@ -60,7 +60,7 @@ public final class Torch {
 	private static List<double[]> steam = List.of();
 	private static MappableRingBuffer ubo;
 	private static long darkAt, frame, breathAt;
-	private static float lift, dark, gleam, fog, puff, ownYaw, ownPitch;
+	private static float lift, dark, gleam, fog, puff, alarm, ownYaw, ownPitch;
 	private static boolean out, clicked, inhale, drawn, broken;
 	/** 손전등을 끈 사람 (서버가 알려 줌), 사람마다 켜진 정도 0~1 */
 	private static final Set<UUID> OFF = new HashSet<>();
@@ -70,7 +70,7 @@ public final class Torch {
 	/** 시작할 때 불러서 PIPE 를 미리 등록 */
 	static void register() {}
 
-	static void reset() { KNIFE.clear(); OFF.clear(); POWER.clear(); lift = dark = gleam = fog = puff = 0; out = clicked = false; breathAt = 0; REACHED.clear(); }
+	static void reset() { KNIFE.clear(); OFF.clear(); POWER.clear(); lift = dark = gleam = fog = puff = alarm = 0; out = clicked = false; breathAt = 0; REACHED.clear(); }
 
 	// ───────────── 시간에 따라 ─────────────
 
@@ -101,6 +101,8 @@ public final class Torch {
 		ownYaw += Mth.wrapDegrees(yaw - ownYaw) * k;
 		ownPitch += (pitch - ownPitch) * k;
 
+		boolean leak = MafiaHud.playing() && MafiaHud.now.equals("oxygen");   // 유령에게도 빨갛게
+		alarm = leak ? Math.min(1, alarm + dt * 2) : Math.max(0, alarm - dt * 1.5f);
 		boolean choke = MafiaHud.playing() && MafiaHud.alive && MafiaHud.now.equals("oxygen");
 		puff = Math.max(0, puff - dt * 0.9f);
 		if (!choke) { breathAt = 0; fog = Math.max(0, fog - dt * 0.5f); return; }
@@ -223,6 +225,7 @@ public final class Torch {
 		org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("손전등 그리기 실패 → 어둡게만 함", e);
 	}
 
+	static boolean broken() { return broken; }
 	static int cover() { return broken && !MafiaHud.mafia() ? (int) (215 * dark) : 0; }
 
 	private static void depth() {
@@ -231,7 +234,7 @@ public final class Torch {
 		if (mc.player == null || mc.level == null) return;
 		time(mc, System.currentTimeMillis());
 		steam = CorpseFx.steam(mc.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos, System.currentTimeMillis(), PUFFS);
-		if (broken || dark <= 0 && gleam <= 0 && fog + puff <= 0.001f && steam.isEmpty()) return;
+		if (broken || dark <= 0 && gleam <= 0 && fog + puff <= 0.001f && alarm <= 0 && steam.isEmpty()) return;
 		RenderTarget main = mc.gameRenderer.mainRenderTarget();
 		if (copy == null || copy.width != main.width || copy.height != main.height) {
 			if (copy != null) copy.destroyBuffers();
@@ -259,12 +262,13 @@ public final class Torch {
 		if (mine) l.add(lamp(mc, mc.player, pt, true));
 		if (gleam > 0) for (Entity e : mc.level.entitiesForRendering())
 			if (l.size() < MAX && e != mc.player && e instanceof Avatar && MafiaHud.all.contains(e.getUUID()) && !e.isInvisible() && !e.isSpectator() && e.distanceToSqr(cam.pos) < 60 * 60) l.add(lamp(mc, e, pt, false));
-		if (ubo == null) ubo = new MappableRingBuffer(() -> "jurumarble torch", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64 + 32 + MAX * 32 + PUFFS * 32);
+		if (ubo == null) ubo = new MappableRingBuffer(() -> "jurumarble torch", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64 + 48 + MAX * 32 + PUFFS * 32);
 		Matrix4f inv = new Matrix4f(cam.projectionMatrix).mul(cam.viewRotationMatrix).invert();
 		try (var m = ubo.currentBuffer().map(false, true)) {
 			Std140Builder b = Std140Builder.intoBuffer(m.data()).putMat4f(inv)
 					.putVec4(dark, Math.min(0.95f, fog + puff), System.currentTimeMillis() % 1000000 / 1000f, l.size())
-					.putVec4((float) main.width / main.height, mine ? 1 : 0, gleam * (MafiaHud.mafia() ? 0.45f : 1), steam.size());
+					.putVec4((float) main.width / main.height, mine ? 1 : 0, gleam * (MafiaHud.mafia() ? 0.45f : 1), steam.size())
+					.putVec4(alarm, (float) (System.currentTimeMillis() % 1900 / 1900.0 * Math.PI * 2), (float) Mth.positiveModulo(cam.pos.x, 14), (float) Mth.positiveModulo(cam.pos.z, 14));
 			for (int i = 0; i < MAX; i++) {
 				if (i >= l.size()) { b.putVec4(0, 0, 0, 1); continue; }
 				Lamp q = l.get(i);

@@ -22,6 +22,7 @@ import java.util.function.Supplier;
  * 원자로가 터지려 하면 바닥이 울리고 화면이 조금씩 떨림 (남은 시간이 적을수록 세게).
  *   방사능 측정기가 치지직 튀는데, 시간이 적을수록 · 고치는 자리에 가까울수록 잦아짐.
  * 통신이 마비되면 무전 잡음이 깔리고 (통신실에 가까울수록 큼) 가끔 알아들을 수 없는 목소리가 섞임.
+ * 산소가 새면 경적이 울리고 안내 방송이 되풀이됨.
  * 삐걱 소리는 각자 아무 때나, 방향 없이 남 → 누가 어디 있는지 알려 주지 않음.
  */
 public final class ShipSound {
@@ -29,8 +30,8 @@ public final class ShipSound {
 
 	private static final RandomSource R = RandomSource.create();
 	private static Loop hum, rumble;
-	private static Live geiger, radio;
-	private static float power, tick, hiss, shake;   // 기계가 도는 힘 · 떨림 세기 (0~1)
+	private static Live geiger, radio, alarm;
+	private static float power, tick, hiss, shake, siren;   // 기계가 도는 힘 · 떨림 세기 (0~1)
 	private static long groanAt;
 
 	/** 한 틱마다 (게임 밖에서도 불러야 꺼짐) */
@@ -59,6 +60,10 @@ public final class ShipSound {
 		hiss = fade(hiss, ship && now.equals("comms"), 0.12f);
 		radio = live(mc, radio, Synth.Radio::new, hiss > 0);
 		if (radio != null) radio.set((0.28f + 0.5f * near * near) * hiss, 1);
+
+		siren = fade(siren, ship && now.equals("oxygen"), 0.15f);
+		alarm = live(mc, alarm, Synth.Alarm::new, siren > 0);
+		if (alarm != null) alarm.set(0.6f * siren, 1);
 
 		long t = System.currentTimeMillis();
 		if (!ship || !dark) groanAt = 0;
