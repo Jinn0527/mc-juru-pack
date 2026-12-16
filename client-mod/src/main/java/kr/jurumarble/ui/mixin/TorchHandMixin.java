@@ -30,13 +30,14 @@ abstract class TorchHandMixin {
 		HumanoidArm arm = p.avatarRenderState.mainArm;
 		float f = arm == HumanoidArm.RIGHT ? 1 : -1;
 		pose.pushPose();
-		pose.translate(0, 0.05f, 0);
+		float off = 1 - Torch.own();   // 끄면 조금 내림
+		pose.translate(0, 0.05f - off * 0.14f, 0);
 		renderPlayerArm(pose, out, light, low, swing, arm, p);
 		pose.popPose();
 		pose.pushPose();
-		pose.translate(f * 0.60f, -0.385f - low * 0.6f, -0.95f);
+		pose.translate(f * 0.60f, -0.385f - low * 0.6f - off * 0.14f, -0.95f);
 		pose.rotateDegrees(Axis.YP, f * 14);
-		pose.rotateDegrees(Axis.XP, 8 - low * 35);
+		pose.rotateDegrees(Axis.XP, 8 - low * 35 - off * 14);
 		pose.translate(0, 0, -0.065f);
 		pose.scale(0.5f, 0.5f, 0.36f);   // 꼬리가 팔을 뚫고 나오지 않게 짧게
 		hands.mainHandRenderState.submit(pose, out, light, OverlayTexture.NO_OVERLAY, 0);

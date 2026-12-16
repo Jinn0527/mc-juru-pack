@@ -102,6 +102,11 @@ public final class MafiaHud {
 			ventNext = o.has("ventNext") ? o.get("ventNext").getAsString() : "연결된 환풍구";
 			if (ventStart.isEmpty()) ventStart = ventHere;
 		}
+		if (o.has("torchOff")) {
+			java.util.Set<UUID> off = new java.util.HashSet<>();
+			o.getAsJsonArray("torchOff").forEach(e -> off.add(UUID.fromString(e.getAsString())));
+			Torch.off(off);
+		}
 		killAt = t + o.get("kill").getAsLong();
 		sabAt = t + o.get("sab").getAsLong();
 		leftAt = t + o.get("left").getAsLong();
@@ -282,7 +287,13 @@ public final class MafiaHud {
 		CorpseFx.Corpse c = CorpseFx.near(mc.player.getEyePosition(), mc.player.getLookAngle());
 		if (c != null) { send("report", "id", c.id); return true; }
 		Pt p = point(mc);
-		if (p == null) return false;
+		if (p == null) {   // 미션 자리를 보고 있으면 미션이 먼저, 아니면 손전등
+			if (mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult r && r.getEntity() instanceof net.minecraft.world.entity.Interaction) return false;
+			if (useDown) return now.equals("lights");
+			if (!Torch.toggle(mc.player.getUUID())) return false;
+			useDown = true;
+			return true;
+		}
 		if (p.k.equals("vent")) {
 			if (useDown) return true;
 			useDown = true;
@@ -368,6 +379,8 @@ public final class MafiaHud {
 			g.fill(w / 2 - tw / 2 - 6, h / 2 + 14, w / 2 + tw / 2 + 6, h / 2 + 28, 0xA0101218);
 			g.centeredText(mc.font, tip, w / 2, h / 2 + 17, tc);
 		}
+		String lamp = alive ? Torch.hint(mc.player.getUUID()) : null;
+		if (lamp != null) g.centeredText(mc.font, lamp, w / 2, h - 54, 0xFFB9C0CC);
 		if (mafia()) {
 			button(g, mc, w - 46, h - 46, "찌르기", "좌클릭", 1 - (killAt - t) / killMax, (killAt - t + 999) / 1000, target != null, true);
 			sabButton(g, mc, w - 88, h - 46, t);

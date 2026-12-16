@@ -53,7 +53,7 @@ void main() {
     if (A.x > 0.001 || B.z > 0.001) {
         float light = 0.0, glow = 0.0;
         for (int i = 0; i < n; i++) light += beam(i, p);
-        if (B.y > 0.5) light += 0.34 * smoothstep(3.6, 0.0, length(p - Pos[0].xyz)) * Dir[0].w;   // 바로 곁은 어렴풋이
+        if (B.y > 0.5) light += 0.34 * smoothstep(3.6, 0.0, length(p - Pos[0].xyz)) * (0.45 + 0.55 * Dir[0].w);   // 꺼도 코앞은 조금   // 바로 곁은 어렴풋이
 
         float seg = min(far, 18.0), shift = hash(gl_FragCoord.xy);
         for (int i = B.y > 0.5 ? 1 : 0; i < n; i++) {

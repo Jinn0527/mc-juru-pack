@@ -32,9 +32,11 @@ import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -60,12 +62,15 @@ public final class Torch {
 	private static long darkAt, frame, breathAt;
 	private static float lift, dark, gleam, fog, puff, ownYaw, ownPitch;
 	private static boolean out, clicked, inhale, drawn, broken;
+	/** 손전등을 끈 사람 (서버가 알려 줌), 사람마다 켜진 정도 0~1 */
+	private static final Set<UUID> OFF = new HashSet<>();
+	private static final Map<UUID, Float> POWER = new HashMap<>();
 	private static final Map<UUID, Float> REACHED = new HashMap<>();
 
 	/** 시작할 때 불러서 PIPE 를 미리 등록 */
 	static void register() {}
 
-	static void reset() { KNIFE.clear(); lift = dark = gleam = fog = puff = 0; out = clicked = false; breathAt = 0; REACHED.clear(); }
+	static void reset() { KNIFE.clear(); OFF.clear(); POWER.clear(); lift = dark = gleam = fog = puff = 0; out = clicked = false; breathAt = 0; REACHED.clear(); }
 
 	// ───────────── 시간에 따라 ─────────────
 
@@ -86,6 +91,10 @@ public final class Torch {
 			dark = Math.max(0, dark - dt * 2.5f);
 			lift = Math.max(0, lift - dt * 3);
 			gleam = Math.max(0, gleam - dt * 4);
+		}
+		for (UUID u : MafiaHud.all) {
+			float p = POWER.getOrDefault(u, 1f);
+			POWER.put(u, OFF.contains(u) ? Math.max(0, p - dt * 6) : Math.min(1, p + dt * 6));
 		}
 		float yaw = mc.player.getYRot(), pitch = mc.player.getXRot(), k = 1 - (float) Math.exp(-dt * 13);   // 손이 고개를 조금 늦게 따라감
 		if (Math.abs(Mth.wrapDegrees(yaw - ownYaw)) > 90) { ownYaw = yaw; ownPitch = pitch; }
@@ -108,6 +117,28 @@ public final class Torch {
 		}
 		inhale = !inhale;
 		breathAt = now + (long) half;
+	}
+
+	// ───────────── 켜고 끄기 ─────────────
+
+	static void off(Set<UUID> s) { OFF.clear(); OFF.addAll(s); }
+	static float power(UUID u) { return POWER.getOrDefault(u, 1f); }
+	public static float own() { var p = Minecraft.getInstance().player; return p == null ? 1 : power(p.getUUID()); }
+
+	/** 우클릭: 정전 중이고 손전등을 들었으면 켜고 끔 */
+	static boolean toggle(UUID me) {
+		if (!out || !clicked) return false;
+		boolean on = OFF.remove(me);
+		if (!on) OFF.add(me);
+		MafiaHud.sound("block.lever.click", 0.35f, on ? 1.7f : 1.3f);
+		MafiaHud.send("torch", "on", on ? "1" : "0");
+		return true;
+	}
+
+	/** 화면 아래 안내: 처음 몇 초와 꺼 둔 동안만 */
+	static String hint(UUID me) {
+		if (!out || !clicked) return null;
+		return OFF.contains(me) ? "우클릭: 손전등 켜기" : System.currentTimeMillis() - darkAt < 9000 ? "우클릭: 손전등 끄기" : null;
 	}
 
 	// ───────────── 손 ─────────────
@@ -140,7 +171,8 @@ public final class Torch {
 
 	/** 남이 볼 때: 보는 쪽으로 팔을 뻗음. 불빛 흔들림(lamp)과 같은 박자 */
 	public static void arm(AvatarRenderState st, ModelPart arm, ModelPart head, boolean right) {
-		float k = lift * lift * (3 - 2 * lift) * (1 - Mth.sin(Math.min(1, st.swingAnimation) * Mth.PI) * 0.7f), w = st.walkAnimationPos * 0.6662f, s = Math.min(1, st.walkAnimationSpeed);
+		Entity who = Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.getEntity(st.id);
+		float k = lift * lift * (3 - 2 * lift) * (who == null ? 1 : power(who.getUUID())) * (1 - Mth.sin(Math.min(1, st.swingAnimation) * Mth.PI) * 0.7f), w = st.walkAnimationPos * 0.6662f, s = Math.min(1, st.walkAnimationSpeed);
 		arm.xRot = Mth.lerp(k, arm.xRot, head.xRot - Mth.HALF_PI + 0.06f + Math.abs(Mth.sin(w)) * s * 0.087f);
 		arm.yRot = Mth.lerp(k, arm.yRot, head.yRot + (right ? -0.06f : 0.06f) + Mth.cos(w) * s * 0.105f);
 		arm.zRot = Mth.lerp(k, arm.zRot, 0);
@@ -168,7 +200,7 @@ public final class Torch {
 		Vec3 at = eye.add(side.scale((own ? 0.22 : 0.31) * (left ? -1 : 1))).add(0, own ? -0.2 : -0.34, 0).add(d.scale(own ? 0.05 : Math.min(1.06, Math.max(0.1, hit - 0.1))));   // 뻗은 손에 든 손전등 끝
 		float want = (float) Math.min(REACH, hit * 1.25 + 1.2), old = REACHED.getOrDefault(e.getUUID(), want), now = own ? REACH : old + (want - old) * 0.35f;   // 남의 빛이 벽 너머를 비추지 않게
 		REACHED.put(e.getUUID(), now);
-		return new Lamp(at, d, now, gleam);
+		return new Lamp(at, d, now, gleam * power(e.getUUID()));
 	}
 
 	// ───────────── 그리기 ─────────────
