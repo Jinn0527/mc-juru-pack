@@ -65,6 +65,7 @@ public final class MafiaHud {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "mafia"), (g, dt) -> draw(g));
 		CorpseFx.init();
 		Footprints.init();
+		Vents.init();
 		Torch.register();
 		Cine.register();
 		MafiaShow.init();

@@ -11,6 +11,16 @@ abstract class Synth {
 	static final int RATE = 22050;
 	protected final Random r = new Random();
 
+	/** 모드 안의 voice/이름.pcm (16비트, 22050) */
+	static short[] pcm(String name) {
+		try (var in = Synth.class.getResourceAsStream("/assets/jurumarble_ui/voice/" + name + ".pcm")) {
+			var b = java.nio.ByteBuffer.wrap(in.readAllBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+			short[] s = new short[b.remaining()];
+			b.get(s);
+			return s;
+		} catch (Exception e) { return new short[0]; }
+	}
+
 	/** 다음 n 칸을 채움 (-1~1) */
 	abstract void fill(float[] out, int n);
 
@@ -69,15 +79,7 @@ abstract class Synth {
 		private int at = EVERY - RATE * 2;                // 경적이 두 번쯤 울린 뒤 첫 방송
 		private float phase, low, duck = 1;
 
-		private static short[] voice() {
-			if (voice != null) return voice;
-			try (var in = Synth.class.getResourceAsStream("/assets/jurumarble_ui/voice/oxygen.pcm")) {
-				var b = java.nio.ByteBuffer.wrap(in.readAllBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
-				short[] s = new short[b.remaining()];
-				b.get(s);
-				return voice = s;
-			} catch (Exception e) { return voice = new short[0]; }   // 목소리가 없으면 경적만
-		}
+		private static short[] voice() { return voice != null ? voice : (voice = pcm("oxygen")); }   // 목소리가 없으면 경적만
 
 		private int t;
 		@Override void fill(float[] out, int n) {

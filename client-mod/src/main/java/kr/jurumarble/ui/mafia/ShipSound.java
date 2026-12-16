@@ -120,6 +120,40 @@ public final class ShipSound {
 		}
 	}
 
+	private static final java.util.Map<String, short[]> CLIPS = new java.util.HashMap<>();
+
+	/** voice/이름.pcm 을 한 번 틂 */
+	static void clip(String name) {
+		short[] s = CLIPS.computeIfAbsent(name, Synth::pcm);
+		if (s.length > 0) Minecraft.getInstance().getSoundManager().play(new Clip(s));
+	}
+
+	private static final class Clip extends Loop {
+		private final short[] data;
+		Clip(short[] s) {
+			super(SoundEvent.createVariableRangeEvent(id("ship.live")));
+			data = s;
+			looping = false;
+			volume = 0.75f;
+			pitch = 0.95f + R.nextFloat() * 0.1f;
+		}
+
+		@Override public CompletableFuture<AudioStream> getAudioStream(SoundBufferLibrary lib, Identifier id, boolean repeat) {
+			return CompletableFuture.completedFuture(new AudioStream() {
+				private int at;
+				@Override public AudioFormat getFormat() { return new AudioFormat(Synth.RATE, 16, 1, true, false); }
+				@Override public ByteBuffer read(int size) {
+					int n = Math.min(Synth.RATE / 4, data.length - at);
+					if (n <= 0) return null;   // 끝
+					ByteBuffer b = ByteBuffer.allocateDirect(n * 2).order(ByteOrder.LITTLE_ENDIAN);
+					for (int i = 0; i < n; i++) b.putShort(data[at++]);
+					return b.flip();
+				}
+				@Override public void close() {}
+			});
+		}
+	}
+
 	private static Loop loop(Minecraft mc, Loop l, String name, boolean want) {
 		if (!want) { if (l != null) l.end(); return null; }
 		if (l != null && (mc.getSoundManager().isActive(l) || mc.player != null && mc.player.tickCount % 20 != 0)) return l;

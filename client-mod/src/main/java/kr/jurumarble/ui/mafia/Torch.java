@@ -127,7 +127,7 @@ public final class Torch {
 	// ───────────── 시야 제한 ─────────────
 
 	/** 서버가 보내는 거리: 시민 또렷·끝, 마피아 또렷·끝 */
-	static final float[] RANGE = {9, 13, 14, 18};
+	static final float[] RANGE = {20, 22, 20, 22};
 
 	private static float limit() { return broken || kr.jurumarble.ui.CamScreen.active() ? 0 : sight * sight * (3 - 2 * sight); }
 	private static float near() { return Mth.lerp(limit(), 60, RANGE[MafiaHud.mafia() ? 2 : 0]); }
@@ -150,8 +150,8 @@ public final class Torch {
 		return limited(e) && away(e.position()) >= 1 || r != e && limited(r) && away(r.position()) >= 0.2f;
 	}
 
-	/** 실루엣이면 누군지 알 수 있는 치장은 안 그림 */
-	public static boolean plain(Entity e) { return sight > 0 && limited(e) && away(e.position()) > 0.1f; }
+	/** 마피아 중에는 누군지 알 수 있는 치장을 안 그림 (서버도 안 보내지만 늦게 올 수 있어서) */
+	public static boolean plain(Entity e) { return MafiaHud.on && MafiaHud.all.contains(e.getUUID()); }
 
 	private static List<double[]> people(Minecraft mc, Vec3 cam, float pt) {
 		List<double[]> l = new ArrayList<>();
