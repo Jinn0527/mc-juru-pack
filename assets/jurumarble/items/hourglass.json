@@ -1,0 +1,83 @@
+{
+ "model": {
+  "type": "minecraft:range_dispatch",
+  "property": "minecraft:custom_model_data",
+  "index": 0,
+  "entries": [
+   {
+    "threshold": 1,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_1"
+    }
+   },
+   {
+    "threshold": 2,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_2"
+    }
+   },
+   {
+    "threshold": 3,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_3"
+    }
+   },
+   {
+    "threshold": 4,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_4"
+    }
+   },
+   {
+    "threshold": 5,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_5"
+    }
+   },
+   {
+    "threshold": 6,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_6"
+    }
+   },
+   {
+    "threshold": 7,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_7"
+    }
+   },
+   {
+    "threshold": 8,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_8"
+    }
+   },
+   {
+    "threshold": 9,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_9"
+    }
+   },
+   {
+    "threshold": 10,
+    "model": {
+     "type": "minecraft:model",
+     "model": "jurumarble:item/hourglass_10"
+    }
+   }
+  ],
+  "fallback": {
+   "type": "minecraft:model",
+   "model": "jurumarble:item/hourglass_0"
+  }
+ }
+}
