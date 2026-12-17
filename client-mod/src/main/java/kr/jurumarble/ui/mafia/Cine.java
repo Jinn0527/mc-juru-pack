@@ -64,7 +64,7 @@ public final class Cine {
 	}
 	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
 
-	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star");
+	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star"), COASTER = pipe("coaster");
 
 	private static String kind = "";
 	private static long at, last;
@@ -113,6 +113,12 @@ public final class Cine {
 		plan = times;
 	}
 
+	/** 새해 모래 열차: 앞자리 아홉 명까지 */
+	static void coaster(float seconds, List<UUID> many, float[] times) {
+		start("coaster", seconds, null, many);
+		plan = times;
+	}
+
 	static void stop() {
 		home();
 		kind = "";
@@ -145,7 +151,7 @@ public final class Cine {
 		if (kind.isEmpty()) return;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null || now() > len + 1) { stop(); return; }
-		if (!FILM || kind.equals("star") || shot || CamScreen.active() || kind.equals("eject") || (kind.equals("boom") || kind.equals("air")) && still == null) return;
+		if (!FILM || kind.equals("star") || kind.equals("coaster") || shot || CamScreen.active() || kind.equals("eject") || (kind.equals("boom") || kind.equals("air")) && still == null) return;
 		if (!outside) {
 			before = mc.getCameraEntity();
 			eye = new Marker(EntityTypes.MARKER, mc.level);
@@ -167,8 +173,8 @@ public final class Cine {
 	public static void beforeHand() {
 		if (kind.isEmpty() || broken) return;
 		try {
-			if ((kind.equals("boom") || kind.equals("air") || kind.equals("star")) && still == null) { still(); return; }
-			if (kind.equals("star")) return;
+			if ((kind.equals("boom") || kind.equals("air") || kind.equals("star") || kind.equals("coaster")) && still == null) { still(); return; }
+			if (kind.equals("star") || kind.equals("coaster")) return;
 			if (!FILM && !ready && !kind.equals("eject")) { load(kind.equals("boom") ? 0 : kind.equals("warp") ? 1 : 2); return; }
 			// 셰이더팩이 새 자리에 적응하도록 몇 장 흘려보낸 뒤 찍음
 			if (outside && !shot && ++frames >= 12 && System.currentTimeMillis() - outAt > 550) film();
@@ -288,6 +294,11 @@ public final class Cine {
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
 				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), null, view(still), null);
 			}
+			case "coaster" -> {
+				skins = skins(skins, 0, 4);
+				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
+				pass(COASTER, out, 1, Math.min(9, crowd.size()), view(skins), view(skins2), null, view(still), null);
+			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
 		}
 	}
@@ -321,7 +332,7 @@ public final class Cine {
 					.putVec4(now(), len, (float) to.width / to.height, at % 1000 / 10f)
 					.putVec4(sx, sy, crop, mc.options.screenEffectScale().get().floatValue())
 					.putVec4((float) cam.x, (float) cam.y, (float) cam.z, wide)
-					.putVec4(p == STAR ? plan[0] : (float) CORE.x, p == STAR ? plan[1] : (float) CORE.y, p == STAR ? plan[2] : (float) CORE.z, p == STAR ? plan[3] : 0);
+					.putVec4(p == STAR || p == COASTER ? plan[0] : (float) CORE.x, p == STAR || p == COASTER ? plan[1] : (float) CORE.y, p == STAR || p == COASTER ? plan[2] : (float) CORE.z, p == STAR || p == COASTER ? plan[3] : 0);
 		}
 		GpuTextureView none = mc.getTextureManager().getTexture(Identifier.withDefaultNamespace("textures/block/black_concrete.png")).getTextureView();
 		try (var r = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "jurumarble cine", to.getColorTextureView(), Optional.empty())) {

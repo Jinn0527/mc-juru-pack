@@ -70,6 +70,7 @@ public final class MafiaHud {
 		Cine.register();
 		MafiaShow.init();
 		StarShow.init();
+		CoasterShow.init();
 	}
 
 	private static void reset() {
