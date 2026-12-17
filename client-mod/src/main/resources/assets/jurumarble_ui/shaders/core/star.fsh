@@ -2,11 +2,16 @@
 #extension GL_ARB_separate_shader_objects : require
 #include <jurumarble_ui:cine.glsl>
 
-// 별 보기: 보던 화면이 밤이 되고, 물 위에 뜬 보드판 끝에 다 같이 앉아 하늘을 봄.
+// 별 보기: 보던 화면이 밤이 되고, 굽은 호숫가에 다 같이 앉아 하늘을 봄.
 // 한 사람에 하나씩 별똥별 → 쏟아짐 → 별자리가 이어지고 빛이 한 사람씩 내려옴. 시각은 Boom = (첫 별, 간격, 쏟아지는 때, 앞에서 몇 명이 별을 받는지)
 uniform sampler2D TexA;     // 스킨 0~4
 uniform sampler2D TexB;     // 스킨 5~9
+uniform sampler2D TexC;     // 호숫가 숲
 uniform sampler2D TexD;     // 장면 직전 화면
+uniform sampler2D TexH;     // 투명한 먼 숲
+uniform sampler2D TexG;     // 뿌리 주변 관목과 고사리
+uniform sampler2D TexF;     // 호수 쪽으로 뻗은 가지
+uniform sampler2D TexE;     // 가까운 잎과 잔가지
 
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
@@ -19,7 +24,7 @@ const float SIZE = 1.8 / 32.0, GAP = 1.12, CUT = 1.5;
 const vec3 LAMP_C = vec3(1.0, 0.56, 0.22), GOLD = vec3(1.0, 0.80, 0.42);
 
 int N, W;
-float t, SHOW;          // SHOW = 쏟아지는 때
+float t, SHOW, intro;          // SHOW = 쏟아지는 때
 vec3 lampAt, flash;     // 등불 자리, 별똥별이 세상을 비추는 빛
 vec3 pos[10]; mat3 mat[10];
 
@@ -46,8 +51,12 @@ vec3 streak(vec3 d, vec3 a, vec3 b, float k, float w, vec3 c, float train) {
     return sum;
 }
 
+vec3 leadStart() { return aim(-24.0, 17.0); }
+vec3 leadEnd() { return aim(18.0, 34.0); }
+float leadTime() { return (intro - 10.2) / 2.35; }
+
 vec3 meteors(vec3 d) {
-    vec3 c = streak(d, aim(-34.0, 47.0), aim(26.0, 27.0), (t - 4.1) / 1.5, 0.0050, vec3(0.80, 0.90, 1.0), 0.18);
+    vec3 c = streak(d, leadStart(), leadEnd(), leadTime(), 0.0075, vec3(0.68, 0.79, 1.0), 0.42);
     for (int i = 0; i < W; i++) {
         float k = (t - born(i)) / 0.95; if (k < 0.0 || k > 4.0) continue;
         float h = hash11(float(i) * 3.1 + 1.0), g = hash11(float(i) * 5.7 + 2.0), s = i % 2 == 0 ? 1.0 : -1.0;
@@ -66,24 +75,28 @@ vec3 meteors(vec3 d) {
 }
 
 // 별자리: 자리표 q 에서 (가로 ±0.62, 세로 ±1). on = 얼마나 이어졌나
-vec2 knot(int i) {
-    return i == 0 ? vec2(-0.66, 1) : i == 1 ? vec2(0.66, 1) : i == 2 ? vec2(0.50, 0.56) : i == 3 ? vec2(0.07, 0) : i == 4 ? vec2(0.50, -0.56) : i == 5 ? vec2(0.66, -1) : i == 6 ? vec2(-0.66, -1) : i == 7 ? vec2(-0.50, -0.56) : i == 8 ? vec2(-0.07, 0) : vec2(-0.50, 0.56);
-}
+// 위와 아래가 별 하나(3)를 공유한다. 별 9개와 선 10개를 한꺼번에 밝힌다.
+const vec2 KNOTS[9] = vec2[9](
+    vec2(-0.66,1), vec2(0.66,1), vec2(0.50,0.56), vec2(0,0), vec2(0.50,-0.56),
+    vec2(0.66,-1), vec2(-0.66,-1), vec2(-0.50,-0.56), vec2(-0.50,0.56));
+const int OUTLINE[11] = int[11](0,1,2,3,4,5,6,7,3,8,0);
 vec3 figure(vec2 q, float on, float thin, float big) {
-    if (dot(q, q) > 4.5 || on <= 0.0) return vec3(0);
+    if (dot(q,q) > 4.5 || on <= 0.0) return vec3(0);
     float line = 0.0, star = 0.0;
     for (int i = 0; i < 10; i++) {
-        vec2 a = knot(i), b = knot((i + 1) % 10); float k, go = sat(on * 11.0 - float(i));
-        float r = segment(q, a, mix(a, b, go), k); if (go > 0.0) line += exp(-r * r / (thin * thin)) * 0.55 + 0.0012 / (r * r + 0.012) * smoothstep(2.1, 1.0, length(q));
-        vec2 e = q - a; float f = sat(on * 14.0 - float(i) * 0.9), g = length(e);
-        star += big * f * (exp(-g * g / (thin * thin * 9.0)) * 2.4 + exp(-abs(e.x) * 14.0 - abs(e.y) / thin * 0.9) * 0.8 + exp(-abs(e.y) * 14.0 - abs(e.x) / thin * 0.9) * 0.8);
+        float k, r = segment(q, KNOTS[OUTLINE[i]], KNOTS[OUTLINE[i+1]], k);
+        line += exp(-r*r/(thin*thin))*0.55 + 0.0012/(r*r+0.012)*(1.0-smoothstep(1.0,2.1,length(q)));
     }
-    return GOLD * line * 0.85 + vec3(1.0, 0.95, 0.85) * star;
+    for (int i = 0; i < 9; i++) {
+        vec2 e = q - KNOTS[i];
+        star += big * (exp(-dot(e,e) / (thin * thin * 9.0)) * 2.4 + exp(-abs(e.x) * 14.0 - abs(e.y) / thin * 0.9) * 0.8 + exp(-abs(e.y) * 14.0 - abs(e.x) / thin * 0.9) * 0.8);
+    }
+    return on * (GOLD * line * 0.85 + vec3(1.0, 0.95, 0.85) * star);
 }
 
 vec3 C() { return aim(0.0, 37.0); }
 vec3 sign_(vec3 d) {        // 하늘의 별자리
-    float on = ease(SHOW + 3.4, SHOW + 5.9, t); if (on <= 0.0) return vec3(0);
+    float on = ease(SHOW + 3.4, SHOW + 4.15, t); if (on <= 0.0) return vec3(0);
     vec3 c = C(), x = vec3(1, 0, 0), y = cross(x, c); y *= sign(y.y); float z = dot(d, c); if (z < 0.3) return vec3(0);
     return figure(vec2(dot(d, x), dot(d, y)) / z / 0.235, on, 0.014, 1.0) * (0.9 + 0.1 * sin(t * 2.0));
 }
@@ -167,15 +180,30 @@ vec3 sky(vec3 d, float px, float fine) {
     return mountains(d, c, a);
 }
 
+// 호수는 수평선과 좌우로 열려 있다. 앉는 자리와 가까운 물가만 같은 곡선을 따른다.
+float bankZ(float x) {
+    float r = abs(x);
+    float bend = -1.42 * (1.0 - exp(-0.045 * x * x)) + 0.27 * sin(0.92*x) + 0.075 * sin(2.1*x);
+    float distant = 0.38 + 1.18 * sin(0.27*x) + 0.39 * sin(0.61*x);
+    // 먼 둑은 숲 뒤로 감겨 들어가 수평선까지 직선으로 뻗지 않는다.
+    float turn = max(r - 18.0, 0.0);
+    return mix(bend, distant, smoothstep(4.5, 12.0, r)) + 0.075*turn*turn;
+}
+
+float shore(vec2 p) {
+    float rough = 0.12 + 0.48 * smoothstep(4.5, 12.0, abs(p.x));
+    return p.y - bankZ(p.x) + (noise2(p * 2.8) - 0.5) * rough;
+}
+
 void pose() {
     N = int(S.y + 0.5); W = int(Boom.w + 0.5);
     for (int i = 0; i < N; i++) {
         float s = float((i + 1) / 2) * (i % 2 == 1 ? -1.0 : 1.0) + (N % 2 == 0 ? 0.5 : 0.0), h = hash11(float(i) * 7.1 + 3.0);
         float lean = ease(SHOW + 0.8, SHOW + 2.6, t) * (N > 1 ? 1.0 : 0.0), side = s > 0.0 ? 1.0 : s < 0.0 ? -1.0 : 0.0;     // 별이 쏟아진 뒤 옆 사람 쪽으로 기댐
-        pos[i] = vec3(s * GAP - side * 0.10 * lean, 0.34, 0.42 + 0.10 * (h - 0.5) + 0.012 * s * s);
-        mat[i] = transpose(turn(vec3(-0.20 - 0.05 * h + 0.012 * sin(t * 1.1 + h * 9.0), PI - 0.045 * s + 0.10 * (h - 0.5), 0.025 * sin(t * 0.7 + h * 20.0) + side * 0.16 * lean * (0.8 + 0.4 * h))));
+        pos[i] = vec3(s * GAP - side * 0.10 * lean, 0.34, bankZ(s * GAP) + 0.27 + 0.05 * h);
+        mat[i] = transpose(turn(vec3(-0.20 - 0.05 * h + 0.012 * sin(t * 1.1 + h * 9.0), PI - 0.086 * s + 0.10 * (h - 0.5), 0.025 * sin(t * 0.7 + h * 20.0) + side * 0.16 * lean * (0.8 + 0.4 * h))));
     }
-    flash = vec3(0.55, 0.65, 0.8) * exp(-pow((t - 5.0) / 0.5, 2.0)) * 0.5;
+    flash = vec3(0.55, 0.65, 0.8) * exp(-pow(abs(intro - 11.6) / 0.65, 2.0)) * 0.5;
     for (int i = 0; i < W; i++) flash += tint(i) * exp(-pow((t - born(i) - 0.62) / 0.34, 2.0)) * 1.15;
     flash += vec3(0.72, 0.80, 1.0) * 0.35 * ease(SHOW, SHOW + 1.2, t) * (1.0 - ease(SHOW + 4.6, SHOW + 6.0, t));
     flash += GOLD * 0.55 * ease(SHOW + 4.0, SHOW + 6.0, t);
@@ -201,7 +229,7 @@ float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
     for (int i = 0; i < W; i++) { float k = t - born(i); if (k > 0.0 && k < 1.6) look += (i % 2 == 0 ? 1.0 : -1.0) * mix(-0.45, 0.45, ease(0.0, 0.95, k)) * ease(0.0, 0.2, k) * (1.0 - ease(1.0, 1.6, k)); }
     for (int i = 0; i < 6; i++) {
         vec3 ctr, e, piv, ang; vec2 uv, uv2;
-        if (i == 0) { ctr = vec3(0, 12, 0); e = vec3(4); uv = vec2(0); uv2 = vec2(32, 0); piv = vec3(0, 8, 0); ang = vec3(-0.16 - 0.34 * ease(2.8, 6.5, t) - 0.10 * h, -look + 0.16 * sin(t * 0.5 + f * 2.4), 0.06 * sin(t * 0.6 + f)); }
+        if (i == 0) { ctr = vec3(0, 12, 0); e = vec3(4); uv = vec2(0); uv2 = vec2(32, 0); piv = vec3(0, 8, 0); ang = vec3(-0.16 - 0.34 * ease(2.8, 6.5, intro) - 0.10 * h, -look + 0.16 * sin(t * 0.5 + f * 2.4), 0.06 * sin(t * 0.6 + f)); }
         else if (i == 1) { ctr = vec3(0, 2, 0); e = vec3(4, 6, 2); uv = vec2(16, 16); uv2 = vec2(16, 32); piv = vec3(0); ang = vec3(0); }
         else if (i == 2) { ctr = vec3(-4.0 - arm * 0.5, 2, 0); e = vec3(arm * 0.5, 6, 2); uv = vec2(40, 16); uv2 = vec2(40, 32); piv = vec3(-5, 6, 0); ang = mix(vec3(0.46, 0, -0.16), vec3(-2.72 + wave, 0, 0.10), up.x); }
         else if (i == 3) { ctr = vec3(4.0 + arm * 0.5, 2, 0); e = vec3(arm * 0.5, 6, 2); uv = vec2(32, 48); uv2 = vec2(48, 48); piv = vec3(5, 6, 0); ang = mix(vec3(0.46, 0, 0.16), vec3(-2.72 - wave, 0, -0.10), up.y); }
@@ -233,106 +261,172 @@ vec3 light(vec3 q, vec3 n, vec3 alb, vec3 rd, float dim) {
 
 const float WATER = -0.42;      // 물높이 (땅은 0)
 
-// 뒤쪽 숲 (앞에서 볼 때만 보임): 깊은 곳에서 청록빛이 새어 나오고, 앞으로 올수록 짙은 남색 실루엣.
-// L = 0 가까운 큰 나무(줄기가 휘고 가지가 아치를 이룸), 1 중간 숲, 2 뒤 숲, 3 빛나는 안개 벽
-const float FZ[4] = float[4](6.5, 9.0, 12.5, 18.0);
-const vec3 TEAL = vec3(0.30, 0.85, 0.90);
-float canopy(float x, int L) {      // 나뭇잎 덩어리의 위 끝
-    float cs = L == 1 ? 1.5 : 2.1, base = L == 1 ? 3.4 : 4.2, H = 0.0, g = x / cs, id = floor(g);
-    for (int j = -1; j <= 1; j++) {
-        float i = id + float(j), r = hash11(i * 1.31 + float(L) * 17.0), cx = i + 0.5 + 0.35 * (hash11(i * 2.7 + 5.0) - 0.5), w = 0.65 + 0.45 * r, d = (g - cx) / w;
-        if (abs(d) < 1.0) H = max(H, base * (0.8 + 0.4 * r) + cs * 0.55 * w * sqrt(1.0 - d * d));
+
+
+// 땅에서 자라는 두 겹의 숲. 각 나무의 윤곽 바깥에는 같은 하늘과 산이 보인다.
+vec3 treeline(vec3 ro, vec3 rd, vec3 base, float limit) {
+    if (rd.z < 0.08) return base;
+    for (int i=0; i<2; ++i) {
+        float depth = i==0 ? 54.0 : 27.0;
+        float k = (depth-ro.z)/rd.z;
+        if (k>limit+4.0) continue;
+        vec3 p = ro+rd*k;
+        float x = p.x/(i==0 ? 64.0 : 47.0);
+        float rise = (i==0 ? 0.09 : 0.015) + 0.035*sin(8.3*x+float(i));
+        // 숲 양끝은 높이를 낮추며 능선에 접속해 별이 나무를 뚫고 보이지 않게 한다.
+        float height = mix(0.18,1.0,1.0-smoothstep(0.50,0.82,abs(x)));
+        float v = 0.91 - p.y/((i==0 ? 16.5 : 10.5)*height) + rise;
+        float u = i==0 ? 0.43+x*1.3 : 0.5-x;
+        float edge = 1.0-smoothstep(0.70,0.86,abs(x));
+        if (edge<=0.0 || v<0.0 || v>1.4) continue;
+        vec4 tree = textureLod(TexH,vec2(1.0-abs(1.0-mod(u,2.0)),v),0.0);
+        vec3 mist = i==0 ? vec3(0.044,0.069,0.137) : vec3(0.008,0.017,0.042);
+        vec3 lit = tree.rgb * vec3(0.13,0.125,0.18) + mist;
+        lit *= mix(0.62,1.0,smoothstep(0.0,2.4,p.y));
+        base = mix(base,lit,smoothstep(0.08,0.82,tree.a) * edge * smoothstep(-4.0,0.0,limit-k));
     }
-    return H + 0.10 * cs * (noise2(vec2(x * 6.0 / cs, float(L) * 3.0)) - 0.5);
+    return base;
 }
-// 큰 나무 한 줄: 아래로 갈수록 넓어지며 뿌리가 갈라지고, 위로는 완만하게 휘며 가늘어짐. 옆 나무로 가지가 아치처럼 넘어감
-// rim = 가장자리까지 거리 (빛 테두리용). 0 보다 크면 나무 속
-float bigTrees(vec2 p, float gap, float seed, out float rim) {
-    float best = -1e9, g = p.x / gap, id = floor(g);
-    for (int j = -1; j <= 1; j++) {
-        float i = id + float(j), r = hash11(i * 4.1 + seed);
-        if (r < 0.2) continue;
-        float cx = (i + 0.5 + 0.3 * (hash11(i * 7.3 + seed) - 0.5)) * gap + 0.45 * sin(p.y * 0.35 + r * 9.0);
-        float y = max(p.y, 0.0), w = (0.28 + 0.22 * r) * (1.0 - 0.30 * sat(y / 8.0));
-        float dx = p.x - cx, flare = exp(-y * 1.8);
-        float body = w + 0.9 * w * flare - abs(dx);
-        float roots = -1e9;                                                     // 밑동에서 갈라져 땅을 움켜쥔 뿌리 세 갈래
-        for (int k = -1; k <= 1; k++) {
-            float dir = float(k) * (1.0 + 0.4 * r), rx = dx - dir * (0.55 - y) * 1.6, th = 0.10 * w / 0.3 * sat(1.0 - y / 0.55);
-            roots = max(roots, th - abs(rx));
+
+// 두 고목만 지면에 고정한다. 잎 사이로 보이는 별과 능선은 sky()에서 한 번만 그린다.
+vec3 woodland(vec3 ro, vec3 rd, vec3 base, float limit) {
+    base = treeline(ro,rd,base,limit);
+    // 각 지면의 절반에 해당하는 평면 z + 0.42 * abs(x) = 13.
+    float side = (ro.x*rd.z + (13.0-ro.z)*rd.x < 0.0) ? -1.0 : 1.0;
+    float denom = rd.z + 0.42*side*rd.x;
+    if (denom <= 0.001) return base;
+    float k = (13.0-ro.z-0.42*side*ro.x)/denom;
+    if (k <= 0.0 || k > limit+1.2) return base;
+    vec3 p = ro + rd*k;
+    vec2 uv = vec2(0.5-p.x/32.0,0.80-p.y/14.0);
+    if (abs(p.x)>16.0 || uv.y < -0.36 || uv.y > 1.0) return base;
+    vec4 tree = textureLod(TexC,uv,0.0);
+    float edge = min(min(uv.x,1.0-uv.x),uv.y);
+    float root = smoothstep(-1.2,0.0,limit-k);
+    float alpha = smoothstep(0.05,0.92,tree.a)*smoothstep(0.0,0.045,edge)*root;
+    vec3 forest = mix(base,tree.rgb*(0.155+0.21*tree.rgb),alpha);
+    // 큰 줄기의 위쪽 갈림길부터 안쪽으로 뻗는 수관. 하늘과 만나는 끝은 잎의 알파로 자른다.
+    float reach = (12.0-abs(p.x))/9.5;
+    vec2 crown = vec2(reach, (14.3 + 1.35*reach - p.y)/6.65);
+    if (reach > 0.0 && reach < 1.0 && crown.y > 0.0 && crown.y < 1.0 && k < limit) {
+        crown.y += 0.005*reach*sin(1.1*t+reach*7.0+side);
+        vec4 leaves = textureLod(TexF, crown, 0.0);
+        float cover = smoothstep(0.09,0.90,leaves.a)*smoothstep(0.0,0.10,reach);
+        forest = mix(forest, leaves.rgb*(0.15+0.21*leaves.rgb)*vec3(0.66,0.83,1.0),cover);
+    }
+    return forest;
+}
+
+// 숲 끝의 줄기에서 호수 쪽으로 기울어진 가지. 시선이 옆을 지나도 잎 사이로 하늘이 보인다.
+vec3 lakeBough(vec3 ro, vec3 rd, vec3 color, float limit, bool upper) {
+    const vec2 axis = vec2(-0.6,-0.8), normal = vec2(0.8,-0.6);
+    vec2 origin = ro.xz - (upper ? vec2(-11.8,6.9) : vec2(-11.1,8.0));
+    float facing = -dot(rd.xz,normal);
+    if (facing <= 0.01) return color;
+    float k = dot(origin,normal)/facing;
+    if (k <= 0.0 || k > limit) return color;
+    float along = dot(origin + k*rd.xz,axis);
+    float y = ro.y + k*rd.y;
+    vec2 uv = upper ? vec2(along/7.0,(11.5+0.56*along-y)/6.5)
+                    : vec2(along/11.0,(9.85-y)/7.3);
+    if (any(lessThan(uv,vec2(0))) || any(greaterThan(uv,vec2(1)))) return color;
+    float breeze = sin(t*0.83 + 6.2*uv.x) + 0.38*sin(t*1.7+uv.y*9.0);
+    uv.y += 0.004*uv.x*breeze;
+    vec4 leaf = textureLod(TexF,uv,0.0);
+    float cover = smoothstep(0.08,0.94,leaf.a) * smoothstep(0.0,0.11,uv.x);
+    vec3 lit = leaf.rgb*(0.154+0.24*leaf.rgb)*vec3(0.64,0.85,1.0);
+    return mix(color,lit,cover);
+}
+
+// 뿌리에서 물가까지 높이가 다른 관목을 잇고 잎 사이로 지면과 하늘을 보인다.
+vec3 undergrowth(vec3 ro, vec3 rd, vec3 color, float limit, vec2 start, vec2 span, float height) {
+    vec2 normal = vec2(-span.y,span.x);
+    float facing = -dot(rd.xz,normal);
+    if (facing <= 0.01) return color;
+    vec2 origin = ro.xz-start;
+    float k = dot(origin,normal)/facing;
+    if (k <= 0.0 || k > limit) return color;
+    vec2 uv = vec2(dot(origin+k*rd.xz,span)/dot(span,span), 0.92-(ro.y+k*rd.y)/height);
+    if (any(lessThan(uv,vec2(0))) || any(greaterThan(uv,vec2(1)))) return color;
+    uv.x += 0.0025*sin(t*1.45+uv.x*20.0)*(1.0-uv.y);
+    vec4 shrub = textureLod(TexG,uv,0.0);
+    float alpha = smoothstep(0.09,0.87,shrub.a) * smoothstep(0.0,0.045,min(uv.x,1.0-uv.x));
+    vec3 lit = shrub.rgb*(0.115+0.22*shrub.rgb)*vec3(0.72,0.86,1.0);
+    return mix(color,lit,alpha);
+}
+
+// 나뭇잎은 먼 숲보다 가까운 위치에 걸어 카메라 이동에 따른 시차를 남긴다.
+vec3 canopy(vec3 ro, vec3 rd, vec3 color, float limit) {
+    if (rd.z > 0.2 && rd.y < 0.14) {
+        color = undergrowth(ro,rd,color,limit,vec2(-4.0,19.0),vec2(-16.0,-3.0),3.1);
+        color = undergrowth(ro,rd,color,limit,vec2(16.0,16.0),vec2(-22.0,3.0),2.45);
+    }
+    color = undergrowth(ro,rd,color,limit,vec2(-21.0,7.5),vec2(-8.0,3.0),2.9);
+    color = undergrowth(ro,rd,color,limit,vec2(-15.0,5.8),vec2(-9.0,-2.8),3.65);
+    color = undergrowth(ro,rd,color,limit,vec2(-8.0,8.3),vec2(-9.5,-7.7),3.6);
+    color = undergrowth(ro,rd,color,limit,vec2(-9.2,4.8),vec2(-6.6,-2.6),1.36);
+    color = lakeBough(ro,rd,color,limit,true);
+    color = lakeBough(ro,rd,color,limit,false);
+    if (rd.z <= 0.03 || ro.z > 5.0) return color;
+    float k = (5.5 - ro.z) / rd.z;
+    if (k > limit) return color;
+    vec3 p = ro + k*rd;
+    vec2 uv = vec2(0.5 - p.x/26.0, (9.6-p.y)/9.5);
+    if (uv.y <= 0.0 || uv.y >= 1.0 || abs(uv.x-0.5) >= 0.5) return color;
+    float wind = sin(p.x*0.71 + t*0.83) + 0.42*sin(1.7*t + p.y*1.3 + p.x);
+    uv += vec2(0.0035,0.0055)*wind*uv.y;
+    vec4 leaf = textureLod(TexE,uv,0.0);
+    float opacity = smoothstep(0.0,0.035,uv.y) * (1.0-smoothstep(0.47,0.50,abs(uv.x-0.5)));
+    vec3 lit = leaf.rgb * (0.086 + 0.23*leaf.rgb) * vec3(0.65,0.87,1.0);
+    return mix(color,lit,leaf.a*opacity);
+}
+
+// 2방향으로 엇갈린 풀숲. 밑동은 고정하고 가늘어진 끝만 바람에 기울인다.
+vec3 meadow(vec3 ro, vec3 rd, float limit, vec3 color) {
+    if (rd.y >= -0.02 || ro.y + rd.y*limit > 0.32) return color;
+    float endRay = min(min(-ro.y/rd.y,limit),21.0);
+    if (ro.y + endRay*rd.y > 0.32) return color;
+    for (int axis=0; axis<2; axis++) {
+        mat2 rot = axis==0 ? mat2(0.8,0.6,-0.6,0.8) : mat2(0.28,-0.96,0.96,0.28);
+        vec2 o = rot*ro.xz, d = rot*rd.xz;
+        if (abs(d.y)<0.08) continue;
+        float row = floor((o.y + d.y*endRay)*8.0 + 0.5*float(axis));
+        for (int i=0; i<9; i++, row-=sign(d.y)) {
+            float v = (row + 0.5 - 0.5*float(axis))/8.0;
+            float along = o.x + d.x*(v-o.y)/d.y;
+            v += 0.11*(noise2(vec2(along*6.0,row))-0.5);
+            float k = (v-o.y)/d.y;
+            float y = ro.y + k*rd.y;
+            if (y > 0.32 || k <= 0.0) break;
+            if (k > endRay || y < 0.0) continue;
+            vec2 p = ro.xz + k*rd.xz;
+            if (p.y < bankZ(p.x) + 0.04) continue;
+            float cover = 0.68*noise2(p*1.6 + 2.0) + 0.32*noise2(p*6.2);
+            float clear = smoothstep(0.36,1.2,length(p-lampAt.xz));
+            float height = mix(0.045,0.29,smoothstep(0.27,0.82,cover))*mix(0.26,1.0,clear);
+            if (y>height) continue;
+            float h = y/height;
+            float wind = sin(1.6*t + p.x*1.9 + p.y) * 0.22;
+            float x = o.x + d.x*k - y*h*(wind + 1.15*(noise2(p*3.1)-0.5));
+            float cell = x*22.0 + hash11(row+27.3)*9.0;
+            vec3 seed = hash33(vec3(floor(cell),row,float(axis)+19.0));
+            h /= 0.43 + 0.57*seed.x;
+            float width = (0.23 + 0.16*seed.z) * (1.0-h*h);
+            float dist = abs(fract(cell)-0.5 + (seed.y-0.5)*0.44);
+            float aa = min(0.4,k*0.019);
+            float alpha = (1.0-smoothstep(width-aa,width+aa,dist)) * (1.0-smoothstep(0.88,1.0,h));
+            vec3 blade = mix(vec3(0.012,0.044,0.023),vec3(0.034,0.105,0.11),seed.y);
+            blade *= 0.40 + 0.78*h;
+            blade += LAMP_C * vec3(0.13,0.18,0.04) * (0.35+h) / (0.75+dot(p-lampAt.xz,p-lampAt.xz));
+            color = mix(color,blade,alpha*(1.0-smoothstep(9.0,21.0,k))*0.94);
         }
-        best = max(best, max(body, roots * step(y, 0.55)));
-        float nx = (i + 1.5 + 0.3 * (hash11((i + 1.0) * 7.3 + seed) - 0.5)) * gap, s = (p.x - cx) / (nx - cx);
-        if (s > 0.0 && s < 1.0 && hash11(i * 2.3 + seed + 1.0) > 0.45) {
-            float ay = 3.0 + 1.5 * r + (1.0 + 0.6 * r) * sin(3.14159 * s), th = (0.14 + 0.08 * r) * (1.0 - 0.5 * sin(3.14159 * s));
-            best = max(best, th - abs(p.y - ay));
-        }
     }
-    rim = best;
-    return best;
-}
-// 늘어진 덩굴: 가지·잎 밑에서 가늘게 드리움
-float vines(vec2 p, float from, float seed) {
-    float x = p.x * 2.2, id = floor(x), r = hash11(id + seed); if (r < 0.72) return -1.0;
-    float len = 0.5 + 1.4 * hash11(id * 3.1 + seed), cx = id + 0.5 + 0.3 * sin(p.y * 1.5 + r * 6.0 + t * 0.4) * (from - p.y) / len * 0.4;
-    return (p.y < from && p.y > from - len) ? 0.05 * (1.0 - (from - p.y) / len * 0.7) - abs(x - cx) / 2.2 : -1.0;
-}
-float forestShape(vec2 p, int L, out float rim) {
-    rim = 1.0;
-    if (L == 3) return p.y < 9.0 ? 1.0 : -1.0;
-    float top, bottom;
-    if (L == 0) { top = 6.4 + 0.9 * noise2(vec2(p.x * 0.4, 1.0)) + 0.35 * noise2(vec2(p.x * 1.8, 4.0)); bottom = top - 1.4 - 0.6 * noise2(vec2(p.x * 1.1, 2.0)); }
-    else { top = canopy(p.x, L) + 1.0; bottom = top * (0.60 + 0.10 * noise2(vec2(p.x * 1.7, float(L)))) - 0.3 * noise2(vec2(p.x * 4.0, 2.0)); }
-    float lumpy = 0.18 * (fbm3(vec3(p * 2.5, float(L) * 4.0), 3) - 0.5);                  // 잎 덩어리 아래 끝이 몽글몽글
-    if (p.y < top && p.y > bottom + lumpy) { rim = min(top - p.y, p.y - bottom - lumpy); return 1.0; }
-    if (vines(p, bottom + lumpy + 0.05, float(L) * 7.0) > 0.0) { rim = 0.02; return 1.0; }
-    float a = bigTrees(p, L == 0 ? 3.4 : L == 1 ? 1.9 : 1.4, 11.0 + float(L) * 5.0, rim);
-    return p.y < bottom + 0.4 ? a : -1.0;
-}
-vec3 forestWall(vec3 p, float rim, int L, vec3 rd) {
-    float depth = float(L) / 3.0;
-    vec3 dark = mix(vec3(0.010, 0.016, 0.040), vec3(0.05, 0.20, 0.26), depth * depth);            // 앞은 짙은 남색, 뒤로 갈수록 청록
-    float bark = fbm3(vec3(p.x * 3.0, p.y * 1.2, float(L)), 3);
-    vec3 col = dark * (0.75 + 0.5 * bark);
-    float core = exp(-p.x * p.x * 0.02);                                                        // 가운데(사람들 뒤)가 가장 밝게 열림
-    col += mix(TEAL, vec3(0.70, 0.75, 1.0), 0.3) * exp(-max(rim, 0.0) * (L == 0 ? 8.0 : 5.0)) * (L == 0 ? 0.28 : 0.14) * (0.5 + core);   // 뒤에서 오는 빛이 가장자리를 비춤
-    if (L == 0) { vec3 l = lampAt - p; col += vec3(0.05, 0.04, 0.03) * LAMP_C * 3.0 / (1.0 + dot(l, l) * 0.3); }
-    if (L == 3) {                                                                                 // 숲 깊은 곳의 빛나는 안개
-        float c = exp(-p.x * p.x * 0.012) * (1.0 - sat(p.y / 7.0));
-        col = mix(vec3(0.05, 0.16, 0.26), TEAL * 1.1 + vec3(0.35, 0.25, 0.45) * sat(p.y / 7.0), c) * (0.8 + 0.3 * fbm3(vec3(p.xy * 0.6, 3.0), 3));
-        float trunks = smoothstep(0.55, 0.75, noise2(vec2(p.x * 1.3, 0.5))) * (1.0 - sat(p.y / 6.5));
-        col = mix(col, col * 0.45, trunks);                                                       // 아주 먼 나무들이 희미하게
-    }
-    return col;
-}
-vec3 mist(float depthFrom, float depthTo, float y) {     // 겹 사이의 안개 (아래쪽이 짙음)
-    return TEAL * 0.035 * (depthTo - depthFrom) * exp(-max(y, 0.0) * 0.45);
-}
-vec3 forestScene(vec3 ro, vec3 rd, inout float z, out bool any) {
-    any = false; vec3 fog = vec3(0);
-    for (int L = 0; L < 4; L++) {
-        float k = (FZ[L] - ro.z) / rd.z; if (k <= 0.0 || k > z) return vec3(-1);
-        vec3 p = ro + rd * k; if (p.y < -0.05) return vec3(-1);
-        float rim; if (forestShape(p.xy, L, rim) > 0.0) {
-            any = true; z = k; vec3 c = forestWall(p, rim, L, rd) + fog;
-            if (L == 0 && p.y < 0.35) {                                                           // 밑동의 빛나는 버섯
-                vec2 m = vec2(p.x * 6.0, p.y * 10.0), mi = floor(m); vec3 h = hash33(vec3(mi, 5.0));
-                if (h.x > 0.82 && rim < 0.35 && length((fract(m) - 0.5) * vec2(1.0, 1.6)) < 0.32) c += TEAL * (0.6 + 0.4 * sin(t * 2.0 + h.y * 9.0));
-            }
-            return c;
-        }
-        fog += mist(float(L), float(L + 1), p.y);
-    }
-    return vec3(-1);
-}
-vec3 shafts(vec3 rd) {      // 숲 위에서 비스듬히 내리는 빛줄기
-    float a = atan(rd.x - 0.15, rd.y + 0.35);
-    return mix(TEAL, vec3(0.8, 0.85, 1.0), 0.3) * 0.09 * pow(noise2(vec2(a * 11.0, t * 0.05)), 3.0) * exp(-abs(rd.x) * 2.5) * sat(1.0 - rd.y * 1.2) * sat(rd.z * 3.0);
+    return color;
 }
 
 // 반딧불이: 풀밭과 물가 위를 느리게 떠다니며 깜빡임
 vec3 fireflies(vec3 ro, vec3 rd, float zhit) {
-    vec3 s = vec3(0); float on = ease(2.0, 4.0, t);
+    vec3 s = vec3(0); float on = ease(1.6, 3.0, intro);
     for (int i = 0; i < 26; i++) {
         vec3 h = hash33(vec3(float(i) * 3.3, 1.0, 7.0));
         vec3 p = vec3((h.x - 0.5) * 9.0, 0.12 + 0.95 * h.y, -1.0 + 3.6 * h.z);
@@ -343,14 +437,6 @@ vec3 fireflies(vec3 ro, vec3 rd, float zhit) {
         s += (h.z > 0.55 ? vec3(0.45, 0.95, 1.0) : vec3(0.75, 1.0, 0.35)) * blink * on * (exp(-d2 / (w * w)) * 1.4 + 0.00012 / (d2 + 0.0012));
     }
     return s;
-}
-
-// 물가에 선 풀잎 실루엣 (바람에 끝이 흔들림)
-float tuft(float x, float y) {
-    float sway = (0.006 + 0.010 * noise2(vec2(t * 0.4, 1.0))) * sin(t * 1.6 + x * 0.9) * y / 0.07;
-    x -= sway;
-    float h = 0.022 + 0.050 * pow(noise2(vec2(x * 22.0, 2.0)), 1.5), b = 1.0 - abs(fract(x * 110.0 + noise2(vec2(x * 30.0, 4.0)) * 2.0) - 0.5) * 2.0;
-    return h * (0.45 + 0.55 * b * b) - y;
 }
 
 // 소주병과 잔 (수학으로 깎은 모양). 재료: 1 병 유리, 2 뚜껑, 3 잔
@@ -409,85 +495,113 @@ vec3 glassLook(vec3 p, vec3 n, vec3 rd, float m, vec3 lp) {
 
 vec3 scene(vec2 c) {
     pose();
-    float far = max(3.9, 1.5 + 0.60 * float(N)), k0 = ease(CUT, 7.0, t), up = ease(3.0, 7.0, t), fin = ease(SHOW + 2.6, SHOW + 6.2, t);
-    vec3 ro = vec3(mix(1.3, 0.0, k0) + 0.10 * sin(t * 0.17), mix(1.75, 1.02, k0) + 0.02 * sin(t * 0.6), mix(far + 0.2, far + 0.7, k0) - 0.35 * fin);
-    vec3 f = normalize(mix(vec3(-ro.x * 0.16, -0.06, -1), aim(0.0, 19.0 + 2.5 * fin), up));
-    float rise = ease(T.y - 4.2, T.y - 0.2, t);                     // 끝: 하늘로 천천히 올라감
+    // 서버의 첫 개인 소원까지를 13초로 정규화해 구버전에서도 자막과 겹치지 않는다.
+    float orbit = ease(4.65, 8.45, intro), angle = PI * orbit;
+    float lift = ease(11.0, 12.95, intro), settle = ease(12.1, 14.0, intro);
+    float fin = ease(SHOW + 2.6, SHOW + 6.2, t);
+    float spread = float(N) * GAP * 0.5;
+    float front = max(4.0, 1.3 + spread * 1.06);
+    float back = min(5.55, max(3.5, 1.0 + spread));
+    float lake = ease(6.0, 9.25, intro) * (1.0 - settle);
+    float sweep = ease(5.6, 7.95, intro) * (1.0 - ease(7.95, 11.2, intro));
+    vec3 ro = vec3((spread + 3.0) * sin(angle) + 2.1 * sweep + 0.1 * sin(t * 0.17),
+                   mix(1.53, 1.02, orbit) + lake * (1.55 + back * 0.27) + 0.02 * sin(t * 0.6),
+                   0.42 - cos(angle) * mix(front, back, orbit) - 0.35 * fin);
+    // 호수에 비친 유성부터 보여 준 다음 같은 유성이 보이도록 시선을 들어 올린다.
+    float pitch = mix(-3.0, -16.0, ease(5.3, 9.0, intro)) - 5.5 * ease(9.0, 10.2, intro);
+    pitch = mix(pitch, 19.0 + 2.5 * fin, lift);
+    float yaw = degrees(atan(-ro.x, ro.z - 0.42)) + 9.0 * sweep;
+    vec3 lead = mix(leadStart(), leadEnd(), sat(leadTime()));
+    yaw += degrees(atan(lead.x, -lead.z)) * 0.3 * ease(9.4, 10.4, intro) * (1.0 - lift);
+    vec3 f = aim(yaw, pitch);
+    float rise = ease(T.y - 4.2, T.y - 0.2, t);
     ro += vec3(0, 2.2, 0.6) * rise * rise; f = normalize(mix(f, aim(0.0, 62.0), rise));
-    if (t > 2.7 && t < 5.6) {                                       // 앞에서 다 같이 하늘 보는 얼굴 한 컷
-        float k = (t - 2.7) / 2.9;
-        ro = vec3(0.30 * sin(t * 0.3), 1.75 + 0.08 * k, -3.2 - 0.30 * k);
-        f = normalize(vec3(0.0, 1.35, 0.40) - ro);
-    }
     vec3 r = normalize(cross(f, vec3(0.010 * sin(t * 0.3), 1, 0))), u = cross(r, f);
     float zoom = 1.30, px = 1.0 / (zoom * 450.0); vec3 rd = normalize(f * zoom + r * c.x * T.z + u * c.y);
+
 
     float z = 1e9; vec3 alb = vec3(0), n = vec3(0), col = vec3(0), a, b, q; bool hit = false; float dim = 1.0;
     if (rd.y < 0.0) {
         float k = -ro.y / rd.y; q = ro + rd * k;
-        if (q.z > 0.0 && abs(q.x) < 60.0) {         // 호숫가 땅
+        float land = shore(q.xz);
+
+        if (land >= 0.0) {         // 호숫가 땅
             z = k; hit = true; n = vec3(0, 1, 0);
             // 호숫가 풀밭: 풀잎 결, 이끼 낀 곳과 흙이 드러난 곳, 들꽃, 물가 쪽은 젖은 돌
-            float patch_ = fbm3(vec3(q.xz * 0.9, 1.0), 3), blade = noise2(q.xz * vec2(55.0, 9.0) + noise2(q.xz * 4.0) * 3.0 + vec2(0.35 * sin(t * 1.4 + q.x * 0.8 + q.z * 1.3), 0.0)), fine2 = noise2(q.xz * 140.0);
-            alb = mix(vec3(0.20, 0.30, 0.11), vec3(0.30, 0.38, 0.14), patch_) * (0.80 + 0.30 * blade) * (0.90 + 0.2 * fine2);
-            alb = mix(alb, vec3(0.20, 0.15, 0.10), smoothstep(0.66, 0.76, fbm3(vec3(q.xz * 1.6, 5.0), 3)) * 0.45);       // 흙
-            vec2 fc = q.xz * 7.0, fi = floor(fc); vec3 fh = hash33(vec3(fi, 3.0));
-            if (fh.x > 0.86 && length(fract(fc) - 0.3 - 0.4 * fh.yz) < 0.09 + 0.04 * fh.y)                                   // 들꽃
-                alb = fh.y < 0.4 ? vec3(0.85, 0.85, 0.80) : fh.y < 0.7 ? vec3(0.85, 0.70, 0.25) : vec3(0.55, 0.40, 0.85);
-            alb *= 0.90 + 0.14 * sin(q.x * 1.1 - t * 1.2 + q.z * 2.3);      // 바람결이 풀밭을 쓸고 지나감
+            float patch_ = fbm3(vec3(q.xz * 0.9, 1.0), 3);
+            float blade = noise2(q.xz*23.0), fine2 = noise2(q.xz*82.0);
+            alb = mix(vec3(0.12,0.18,0.11),vec3(0.19,0.37,0.23),patch_) * (0.62+0.36*blade+0.22*fine2);
             n = normalize(vec3((blade - 0.5) * 0.35, 1.0, (fine2 - 0.5) * 0.25));
+            // 달빛을 받는 물가의 이끼와 젖은 자갈
+            float moss = (1.0 - smoothstep(0.1, 2.4, land)) * smoothstep(0.24, 0.70, patch_);
+            alb += vec3(0.02, 0.19, 0.18) * moss * (0.45 + blade);
             float lip = 0.10 + 0.08 * noise2(vec2(q.x * 3.0, 1.0));
-            if (q.z < lip) { float st = noise2(q.xz * vec2(9.0, 30.0)); alb = mix(vec3(0.20, 0.20, 0.22), vec3(0.32, 0.31, 0.30), st) * (0.7 + 0.4 * fine2); n = normalize(vec3((st - 0.5) * 0.8, 1.0, 0.3)); }   // 물가의 젖은 돌
+            if (land < lip) { float st = noise2(q.xz * vec2(9.0, 30.0)); alb = mix(vec3(0.20, 0.20, 0.22), vec3(0.32, 0.31, 0.30), st) * (0.7 + 0.4 * fine2); n = normalize(vec3((st - 0.5) * 0.8, 1.0, 0.3)); }   // 물가의 젖은 돌
             for (int i = 0; i < N; i++) { vec2 w = (q.xz - pos[i].xz) * vec2(1.0, 1.15); dim *= 1.0 - 0.62 * exp(-dot(w, w) * 7.0); }
         } else {                                     // 물: 하늘이 거울처럼 비침
-            float w = (WATER - ro.y) / rd.y; q = ro + rd * w; float fade = 1.0 / (1.0 + w * 0.05);
+            float w = (WATER - ro.y) / rd.y; z = w; q = ro + rd * w; float fade = 1.0 / (1.0 + w * 0.05);
             vec2 wv = vec2(noise2(q.xz * vec2(1.1, 2.6) + t * 0.35) - 0.5, noise2(q.xz * vec2(1.4, 3.1) - t * 0.28 + 9.0) - 0.5) * 0.055 * fade + (vec2(noise2(q.xz * 0.35 + t * 0.12), noise2(q.xz * 0.35 + 4.0 - t * 0.1)) - 0.5) * 0.03;
+            // 물가에서 간헐적으로 번지는 작은 파문
+            vec2 delta = q.xz - vec2(-2.1, -5.5);
+            float radius = length(delta), age = mod(t + 0.6, 4.5);
+            float ring = radius - age * 0.72;
+            wv += delta / max(radius, 0.01) * (0.035 * sin(30.0 * ring) * exp(-ring * ring * 13.0)
+                  * smoothstep(0.0, 0.4, age) * (1.0 - smoothstep(1.0, 3.4, age)));
             vec3 m = normalize(vec3(rd.x + wv.x, abs(rd.y) + 0.004 + abs(wv.y) * 0.4, rd.z));
             float steep = sat(-rd.y * 2.2 - 0.25);                         // 가까이 내려다보는 물은 어둡고 흐릿하게
-            col = sky(m, px * (4.5 + 30.0 * steep), 0.0) * mix(0.82, 0.30, sat(-rd.y * 2.0)) + vec3(0.002, 0.006, 0.014);
+            col = sky(m, px * (1.35 + 0.85 * steep), 0.0) * mix(0.61, 0.19, sat(-rd.y * 2.0)) + vec3(0.002, 0.006, 0.014);
             col = mix(col, vec3(0.010, 0.018, 0.035) + col * 0.08, steep * 0.85);
-            if (m.z > 1e-4) {                                                // 땅 끝 언덕 면과 뒤 숲이 물에 비침
-                float k2 = -q.z / m.z, py = q.y + m.y * k2;
-                if (k2 > 0.0 && py < 0.0) col = vec3(0.010, 0.012, 0.020) + col * 0.15;
-                else if (k2 > 0.0) { float zz = 1e9; bool any; vec3 fc = forestScene(q, m, zz, any); if (any) col = fc * 0.45 + col * 0.1; }
+            // 잔물결에는 별의 중심광을 남기고 긴 보랏빛 반사광만 흩뜨린다.
+            if (intro > 10.2 && intro < 13.0 && m.z < 0.0) {
+                float k = leadTime();
+                vec3 head = normalize(lead);
+                vec2 offset = (m.xy - head.xy) * vec2(38.0, 8.0);
+                col += vec3(0.24, 0.20, 0.55) * exp(-dot(offset, offset)) * smoothstep(0.0, 0.12, k)
+                     * (1.0 - smoothstep(0.93, 1.18, k)) * noise2(q.xz * vec2(2.0, 36.0));
             }
+            vec3 mirror = vec3(ro.x, 2.0*WATER-ro.y, ro.z);
+            col = canopy(mirror, m, woodland(mirror, m, col * 2.5, 1e6), 1e6) / 2.5;
+            float ripple = noise2(q.xz * vec2(5.0, 16.0) + vec2(t*0.16, t*0.8));
+            col += vec3(0.012,0.024,0.044) * smoothstep(0.56,0.93,ripple) * fade * smoothstep(0.0,0.6,-rd.z);
             col += vec3(0.045, 0.075, 0.13) * exp(-abs(rd.y) * 42.0);
+            col += vec3(0.045, 0.08, 0.14) * exp(-ring * ring * 16.0) * pow(abs(sin(ring * 20.0)), 2.0)
+                 * smoothstep(0.0, 0.4, age) * (1.0 - smoothstep(1.0, 3.4, age));
+            // 수면까지의 경사면에서 광선과 만나는 지점을 찾는다.
+            float beach = shore(q.xz);
+            if (beach > -0.68) {
+                float lo = k, hi = w;
+                for (int i = 0; i < 6; ++i) {
+                    float mid = 0.5 * (lo+hi);
+                    vec3 p = ro + rd * mid;
+                    if (shore(p.xz) > 0.68 * p.y / (-WATER)) hi = mid;
+                    else lo = mid;
+                }
+                z = hi;
+                q = ro + rd*z;
+                float stone = fbm3(q*vec3(4.0,7.0,4.0),3);
+                float moss = smoothstep(-0.32,-0.03,q.y+0.17*(stone-0.5));
+                col = mix(vec3(0.035,0.046,0.073),vec3(0.015,0.063,0.050),moss)
+                    * (0.28+stone) * (0.62+0.6*noise2(q.xz*35.0));
+            } else {
+                col += vec3(0.05,0.115,0.165) * exp((beach+0.68)*3.6) * noise2(q.xz*12.0);
+            }
         }
-    } else col = sky(rd, px, 1.0) + vec3(0.045, 0.075, 0.13) * exp(-abs(rd.y) * 42.0);
+    } else col = sky(rd, px, 1.0) + vec3(0.045, 0.075, 0.13) * exp(-abs(rd.y) * 42.0) * (1.0-smoothstep(0.0,0.48,rd.z));
 
-    if (rd.z > 1e-4) {                                              // 앞에서 볼 때: 땅 끝의 흙·돌 언덕 면, 뒤쪽 숲
-        float k = (0.0 - ro.z) / rd.z; vec3 pq = ro + rd * k;
-        if (k > 0.0 && k < z && pq.y < 0.0 && pq.y > WATER && abs(pq.x) < 60.0) {
-            z = k; hit = false; q = pq;
-            float st = fbm3(vec3(pq.x * 3.0, pq.y * 5.0, 2.0), 4), wet = smoothstep(WATER + 0.16, WATER, pq.y);
-            vec3 dirt = mix(vec3(0.060, 0.045, 0.035), vec3(0.100, 0.085, 0.070), st);
-            vec3 rock = mix(vec3(0.07, 0.07, 0.08), vec3(0.15, 0.15, 0.16), noise2(pq.xy * vec2(6.0, 9.0)));
-            vec3 bal = mix(dirt, rock, smoothstep(0.45, 0.6, st + 0.25 * wet)) * (1.0 - 0.45 * wet);
-            bal = mix(bal, vec3(0.10, 0.16, 0.06), smoothstep(-0.10, -0.02, pq.y) * (0.5 + 0.5 * noise2(pq.xy * vec2(20.0, 4.0))));   // 위쪽은 풀과 이끼가 늘어짐
-            col = bal * (vec3(0.10, 0.13, 0.22) + flash * 0.25) + vec3(0.03, 0.05, 0.08) * wet * noise2(pq.xy * 30.0);
-        }
-        bool any; vec3 fc = forestScene(ro, rd, z, any);
-        if (any) { hit = false; col = fc + shafts(rd); }
-        else if (rd.y > 0.0) col += shafts(rd) * 0.6;
-        if (ro.z < -1.2) {                                              // 앞쪽 테두리: 화면 위를 가리는 어두운 가지와 잎 (흐릿하게)
-            k = (-1.2 - ro.z) / rd.z; pq = ro + rd * k;
-            float edge = 2.55 + 0.30 * abs(pq.x) * abs(pq.x) * 0.25 - 0.25 * fbm3(vec3(pq.x * 1.8, 1.0, 3.0), 4) - 0.12 * noise2(vec2(pq.x * 7.0, 2.0));
-            float hang = vines(pq.xy, edge + 0.05, 31.0);
-            float a2 = smoothstep(-0.03, 0.03, pq.y - edge) + (hang > 0.0 ? 1.0 : 0.0);
-            if (a2 > 0.0 && k < z) col = mix(col, vec3(0.004, 0.008, 0.018) + TEAL * 0.03 * exp(-max(pq.y - edge, 0.0) * 12.0), sat(a2));
-        }
-    }
     bool shade = hit; float glow = 0.0; int hid = -1;
-    if (abs(rd.z) > 1e-4) {                                         // 물가 풀잎
-        float k = (0.13 - ro.z) / rd.z; vec3 pq = ro + rd * k;
-        if (k > 0.0 && k < z && pq.y > 0.0 && abs(pq.x) < 16.0 && tuft(pq.x, pq.y) > 0.0) { z = k; shade = true; dim = 1.0; n = normalize(vec3(0, 0.35, sign(-rd.z))); alb = mix(vec3(0.10, 0.16, 0.06), vec3(0.20, 0.27, 0.10), pq.y / 0.07); }
-    }
     for (int i = 0; i < N; i++) { float k = person(i, ro, rd, a, b); if (k > 0.0 && k < z) { z = k; alb = pow(a, vec3(1.7)) + 0.012; n = b; shade = true; dim = 1.0; hid = i; } }
     { // 등불과 술병
         float k = crate(ro, rd, lampAt + vec3(0, -0.02, 0), vec3(0.13, 0.17, 0.13), b, q);
         if (k > 0.0 && k < z) { z = k; n = b; shade = true; float bar = max(step(0.80, abs(q.y)), max(step(0.80, abs(q.x)) * step(0.80, abs(q.z)), 0.0)); alb = vec3(0.10, 0.07, 0.05); if (bar < 0.5) { shade = false; col = LAMP_C * vec3(1.5, 1.35, 1.1) * (1.15 - 0.45 * abs(q.y)) * (0.92 + 0.08 * noise2(vec2(t * 5.0, 7.0))); } }
     }
-    if (shade) { q = ro + rd * z; col = light(q, n, alb, rd, dim); }
+    if (shade) {
+        q = ro + rd * z; col = light(q, n, alb, rd, dim);
+    }
+    if (hid < 0 && z > 6.0) {
+        float haze = smoothstep(15.0, 65.0, z);
+        if (hit) col = mix(col, vec3(0.021,0.041,0.076), haze*0.75);
+        col = woodland(ro, rd, col, z);
+    }
     if (hid >= 0 && hid < W) {                                      // 내 소원 별이 지나갈 때 그 별 색으로 빛남
         float g = exp(-pow((t - born(hid) - 0.9) / 0.7, 2.0)) + 0.25 * ease(gift(hid) + 0.4, gift(hid) + 1.4, t);
         col += tint(hid) * g * (0.10 + 0.35 * pow(1.0 - max(dot(n, -rd), 0.0), 2.0));
@@ -508,6 +622,8 @@ vec3 scene(vec2 c) {
         }
     }
     { vec3 l = lampAt - ro; float k = dot(l, rd); if (k < z + 0.3) { float r2 = dot(l, l) - k * k; col += LAMP_C * 0.016 / (r2 + 0.055); } }
+    col = meadow(ro,rd,z,col);
+    col = canopy(ro,rd,col,z);
     col += fireflies(ro, rd, z);
 
     // 별자리에서 한 사람씩 내려오는 빛, 머리 위에 받아 든 것
@@ -527,8 +643,8 @@ vec3 scene(vec2 c) {
 }
 
 void main() {
-    t = T.x; SHOW = Boom.z; vec2 c = texCoord * 2.0 - 1.0; vec3 col;
-    float into = ease(0.55, 0.0, CUT + 0.75 - t);       // 보던 화면 → 밤
+    t = T.x; intro = t * 13.0 / max(Boom.x, 0.1); SHOW = Boom.z; vec2 c = texCoord * 2.0 - 1.0; vec3 col;
+    float into = ease(0.55, 0.0, CUT + 0.75 - intro);       // 보던 화면 → 밤
     vec3 old = vec3(0);
     if (into < 1.0) {   // 위에서부터 어두워지고 그 자리에 별이 돋음
         float down = sat(t * 1.15 - (1.0 - texCoord.y) * 0.75);

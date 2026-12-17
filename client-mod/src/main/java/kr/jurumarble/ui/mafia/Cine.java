@@ -56,11 +56,12 @@ public final class Cine {
 	private static final boolean FILM = Boolean.getBoolean("jurumarble.film");
 
 	private static RenderPipeline pipe(String name) {
+		var layout = BindGroupLayout.builder().withUniform("TexA", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexB", UniformType.COMBINED_IMAGE_SAMPLER)
+						.withUniform("TexC", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexD", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexE", UniformType.COMBINED_IMAGE_SAMPLER);
+		if ("star".equals(name)) layout.withUniform("TexF", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexG", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexH", UniformType.COMBINED_IMAGE_SAMPLER);
 		return PipelinesAccessor.jurumarble$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
 				.withLocation(id("pipeline/" + name)).withVertexShader("core/screenquad").withFragmentShader(id("core/" + name))
-				.withBindGroupLayout(BindGroupLayout.builder().withUniform("TexA", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexB", UniformType.COMBINED_IMAGE_SAMPLER)
-						.withUniform("TexC", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexD", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexE", UniformType.COMBINED_IMAGE_SAMPLER)
-						.withUniform("Cine", UniformType.UNIFORM_BUFFER).build())
+				.withBindGroupLayout(layout.withUniform("Cine", UniformType.UNIFORM_BUFFER).build())
 				.withColorTargetState(ColorTargetState.DEFAULT).build());
 	}
 	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
@@ -316,7 +317,12 @@ public final class Cine {
 			case "star" -> {
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
-				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), null, view(still), null);
+				var woodland = mc.getTextureManager().getTexture(id("textures/star/trees.png")).getTextureView();
+				var canopy = mc.getTextureManager().getTexture(id("textures/star/canopy.png")).getTextureView();
+				var bough = mc.getTextureManager().getTexture(id("textures/star/bough.png")).getTextureView();
+				var ferns = mc.getTextureManager().getTexture(id("textures/star/ferns.png")).getTextureView();
+				var treeline = mc.getTextureManager().getTexture(id("textures/star/treeline.png")).getTextureView();
+				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), woodland, view(still), canopy, bough, ferns, treeline);
 			}
 			case "coaster" -> {
 				skins = skins(skins, 0, 4);
@@ -364,7 +370,7 @@ public final class Cine {
 			r.setPipeline(RenderSystem.getCompiledPipeline(p));
 			RenderSystem.bindDefaultUniforms(r);
 			r.setUniform("Cine", ubo.currentBuffer());
-			for (int i = 0; i < 5; i++) r.setUniform("Tex" + (char) ('A' + i), tex[i] == null ? none : tex[i], RenderSystem.getSamplerCache().getClampToEdge(p == BAKE || p == EJECT || p == SKINS ? FilterMode.NEAREST : FilterMode.LINEAR));
+			for (int i = 0; i < tex.length; i++) r.setUniform("Tex" + (char) ('A' + i), tex[i] == null ? none : tex[i], RenderSystem.getSamplerCache().getClampToEdge(p == BAKE || p == EJECT || p == SKINS ? FilterMode.NEAREST : FilterMode.LINEAR));
 			r.draw(3, 1, 0, 0);
 		}
 		ubo.rotate();

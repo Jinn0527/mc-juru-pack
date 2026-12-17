@@ -75,11 +75,16 @@ public final class ShipSound {
 	}
 
 	/** 별 보기 장면의 밤 소리. vol 0 이면 끔 (화면을 그릴 때마다 불러도 됨) */
-	static void night(float vol) {
+	static void night(float vol) { night(vol, 0); }
+
+	static void night(float vol, float lake) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) { night = null; return; }
 		night = live(mc, night, Synth.Night::new, vol > 0.001f);
-		if (night != null) night.set(vol, 1);
+		if (night != null) {
+			((Synth.Night) night.synth).lake = lake;
+			night.set(vol, 1);
+		}
 	}
 
 	/** 화면을 돌릴 각도 (도). axis 0 = 좌우, 1 = 위아래. 설정의 "왜곡 효과"를 줄이면 같이 줄어듦 */

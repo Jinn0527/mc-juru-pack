@@ -25,7 +25,7 @@ public final class StarShow {
 
 	private static boolean on;
 	private static long at;
-	private static float len;
+	private static float len, firstWish;
 	private static int cue;
 	private static final List<Line> lines = new ArrayList<>();
 	private static final List<Cue> cues = new ArrayList<>();
@@ -52,6 +52,7 @@ public final class StarShow {
 			JsonObject l = e.getAsJsonObject();
 			lines.add(new Line(l.get("t").getAsFloat(), l.get("d").getAsFloat(), l.get("s").getAsString(), l.get("c").getAsInt()));
 		}
+		firstWish = plan[0];
 		score(plan);
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.gui.screen() != null && !(mc.gui.screen() instanceof PauseScreen)) mc.gui.setScreen(null);
@@ -69,8 +70,8 @@ public final class StarShow {
 		float[] scale = {0.5f, 0.561f, 0.63f, 0.749f, 0.841f, 1f, 1.122f, 1.26f, 1.498f, 1.682f};
 		cues.add(new Cue(0.1f, "block.beacon.deactivate", 0.35f, 0.6f));
 		cues.add(new Cue(0.9f, "block.amethyst_block.resonate", 0.8f, 0.6f));
-		cues.add(new Cue(4.2f, "item.trident.riptide_1", 0.18f, 1.5f));
-		cues.add(new Cue(4.3f, "block.amethyst_block.chime", 1f, 0.7f));
+		cues.add(new Cue(plan[0] * (10.4f / 13f), "item.trident.riptide_1", 0.18f, 1.5f));
+		cues.add(new Cue(plan[0] * (11.55f / 13f), "block.amethyst_block.chime", 1f, 0.7f));
 		for (int i = 0; i < n; i++) {
 			float t = plan[0] + i * plan[1];
 			cues.add(new Cue(t, "item.trident.riptide_2", 0.22f, 1.3f));
@@ -101,7 +102,10 @@ public final class StarShow {
 			if (k >= 1) on = false; else g.fill(0, 0, w, h, fade(0, 1 - k));
 			return;
 		}
-		ShipSound.night(0.5f * Math.min(1, Math.max(0, (t - 0.8f) / 2.5f)));   // 풀벌레·물·바람이 밤이 되면서 천천히 깔림
+		// 셰이더와 같은 도입부 시계. 미리 채우는 오디오 버퍼만큼 조금 앞서 조절한다.
+		float intro = (t + 0.45f) * 13f / Math.max(firstWish, 0.1f);
+		float lake = Math.clamp(Math.min((intro - 6f) / 2.5f, (13f - intro) / 2f), 0f, 1f);
+		ShipSound.night(0.5f * Math.min(1, Math.max(0, (t - 0.8f) / 2.5f)), lake);   // 풀벌레·물·바람이 밤이 되면서 천천히 깔림
 		while (cue < cues.size() && t >= cues.get(cue).t) {
 			Cue c = cues.get(cue++);
 			if (t - c.t < 0.5f) MafiaHud.sound(c.id, c.vol, c.pitch);

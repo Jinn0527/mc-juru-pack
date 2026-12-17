@@ -175,6 +175,8 @@ abstract class Synth {
 
 	/** 별 보는 밤: 풀벌레 몇 마리가 제각각 울고, 물가에 잔물결이 찰랑이고, 바람이 가끔 스침 */
 	static final class Night extends Synth {
+		volatile float lake;
+		private float shore;
 		private final float[] hz = new float[5], gap = new float[5], wait = new float[5], loud = new float[5], ph = new float[5];
 		private final int[] pulse = new int[5], age = new int[5];
 		private final Drift wind = new Drift(0.12f), lap = new Drift(0.45f);
@@ -201,7 +203,8 @@ abstract class Synth {
 				v += w2 * (0.25f + 1.4f * ws * ws * ws);
 				float ln = r.nextFloat() * 2 - 1, ls = lap.next();         // 물가: 낮은 찰랑임
 				l1 += (ln - l1) * 0.06f; l2 += (l1 - l2) * 0.1f;
-				v += l2 * (0.10f + 0.35f * ls * ls);
+				shore += (lake - shore) * 0.0005f;
+				v += l2 * (0.10f + 0.35f * ls * ls) * (0.65f + 1.6f * shore);
 				if (plip <= 0.001f && r.nextFloat() < 0.6f / RATE) { plip = 0.10f + 0.08f * r.nextFloat(); plipHz = 500 + 500 * r.nextFloat(); plipPh = 0; }   // 가끔 퐁
 				if (plip > 0.001f) { plipPh += plipHz / RATE; plipHz *= 1.00012f; v += (float) Math.sin(2 * Math.PI * plipPh) * plip; plip *= 0.9993f; }
 				out[k] = v;
