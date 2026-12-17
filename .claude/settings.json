@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 모든 응답은 한국어로 한다. 사용자에게 보이는 답변, 설명, 커밋 메시지를 모두 한국어로 쓴다."
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/korean-stop.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}
