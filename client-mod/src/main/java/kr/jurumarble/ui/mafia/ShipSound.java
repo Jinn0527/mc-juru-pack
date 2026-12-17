@@ -30,7 +30,7 @@ public final class ShipSound {
 
 	private static final RandomSource R = RandomSource.create();
 	private static Loop hum, rumble;
-	private static Live geiger, radio, alarm;
+	private static Live geiger, radio, alarm, night;
 	private static float power, tick, hiss, shake, siren;   // 기계가 도는 힘 · 떨림 세기 (0~1)
 	private static long groanAt;
 
@@ -72,6 +72,14 @@ public final class ShipSound {
 			groanAt = t + 13000 + R.nextInt(15000);
 			mc.getSoundManager().play(new SimpleSoundInstance(id("ship.groan"), SoundSource.AMBIENT, 0.22f + R.nextFloat() * 0.13f, 0.6f + R.nextFloat() * 0.25f, R, false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true));
 		}
+	}
+
+	/** 별 보기 장면의 밤 소리. vol 0 이면 끔 (화면을 그릴 때마다 불러도 됨) */
+	static void night(float vol) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) { night = null; return; }
+		night = live(mc, night, Synth.Night::new, vol > 0.001f);
+		if (night != null) night.set(vol, 1);
 	}
 
 	/** 화면을 돌릴 각도 (도). axis 0 = 좌우, 1 = 위아래. 설정의 "왜곡 효과"를 줄이면 같이 줄어듦 */

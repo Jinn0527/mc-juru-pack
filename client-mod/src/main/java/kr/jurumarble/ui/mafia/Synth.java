@@ -172,4 +172,40 @@ abstract class Synth {
 			return mute ? 0 : y * 0.9f;
 		}
 	}
+
+	/** 별 보는 밤: 풀벌레 몇 마리가 제각각 울고, 물가에 잔물결이 찰랑이고, 바람이 가끔 스침 */
+	static final class Night extends Synth {
+		private final float[] hz = new float[5], gap = new float[5], wait = new float[5], loud = new float[5], ph = new float[5];
+		private final int[] pulse = new int[5], age = new int[5];
+		private final Drift wind = new Drift(0.12f), lap = new Drift(0.45f);
+		private float w1, w2, l1, l2, plip, plipHz, plipPh;
+		Night() {
+			for (int i = 0; i < 5; i++) {
+				hz[i] = 3900 + r.nextFloat() * 1300; gap[i] = 0.55f + r.nextFloat() * 0.8f;
+				wait[i] = r.nextFloat() * gap[i] * RATE; loud[i] = (i < 2 ? 0.07f : 0.035f) * (0.6f + 0.4f * r.nextFloat());
+			}
+		}
+		@Override void fill(float[] out, int n) {
+			for (int k = 0; k < n; k++) {
+				float v = 0;
+				for (int i = 0; i < 5; i++) {               // 귀뚜라미: 짧은 울림 세 번 → 쉼
+					if (pulse[i] == 0 && --wait[i] <= 0) { pulse[i] = 3; age[i] = 0; wait[i] = gap[i] * RATE * (0.85f + 0.3f * r.nextFloat()); }
+					if (pulse[i] > 0) {
+						int len = RATE * 22 / 1000, a = age[i]++ % (len + RATE * 14 / 1000);
+						if (a < len) { float e = (float) Math.sin(Math.PI * a / len); ph[i] += hz[i] / RATE; v += (float) Math.sin(2 * Math.PI * ph[i]) * e * e * loud[i]; }
+						if (age[i] >= 3 * (len + RATE * 14 / 1000)) pulse[i] = 0;
+					}
+				}
+				float wn = r.nextFloat() * 2 - 1, ws = wind.next();       // 바람: 아주 낮게 쉬익
+				w1 += (wn - w1) * 0.02f; w2 += (w1 - w2) * 0.02f;
+				v += w2 * (0.25f + 1.4f * ws * ws * ws);
+				float ln = r.nextFloat() * 2 - 1, ls = lap.next();         // 물가: 낮은 찰랑임
+				l1 += (ln - l1) * 0.06f; l2 += (l1 - l2) * 0.1f;
+				v += l2 * (0.10f + 0.35f * ls * ls);
+				if (plip <= 0.001f && r.nextFloat() < 0.6f / RATE) { plip = 0.10f + 0.08f * r.nextFloat(); plipHz = 500 + 500 * r.nextFloat(); plipPh = 0; }   // 가끔 퐁
+				if (plip > 0.001f) { plipPh += plipHz / RATE; plipHz *= 1.00012f; v += (float) Math.sin(2 * Math.PI * plipPh) * plip; plip *= 0.9993f; }
+				out[k] = v;
+			}
+		}
+	}
 }

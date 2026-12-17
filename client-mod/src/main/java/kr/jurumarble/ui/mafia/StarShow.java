@@ -37,6 +37,7 @@ public final class StarShow {
 	public static void set(JsonObject o) {
 		if (o.has("stop")) {
 			if (on) Cine.stop();
+			ShipSound.night(0);
 			on = false;
 			return;
 		}
@@ -96,9 +97,11 @@ public final class StarShow {
 		if (t > len) {      // 어두운 데서 게임 화면으로
 			Cine.stop();
 			float k = (t - len) / 0.9f;
+			ShipSound.night(k >= 1 ? 0 : 0.5f * (1 - k));
 			if (k >= 1) on = false; else g.fill(0, 0, w, h, fade(0, 1 - k));
 			return;
 		}
+		ShipSound.night(0.5f * Math.min(1, Math.max(0, (t - 0.8f) / 2.5f)));   // 풀벌레·물·바람이 밤이 되면서 천천히 깔림
 		while (cue < cues.size() && t >= cues.get(cue).t) {
 			Cue c = cues.get(cue++);
 			if (t - c.t < 0.5f) MafiaHud.sound(c.id, c.vol, c.pitch);
