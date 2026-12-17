@@ -88,7 +88,43 @@ vec3 sign_(vec3 d) {        // 하늘의 별자리
     return figure(vec2(dot(d, x), dot(d, y)) / z / 0.235, on, 0.014, 1.0) * (0.9 + 0.1 * sin(t * 2.0));
 }
 
-float ridge(float a) { return 0.030 + 0.050 * noise2(vec2(a * 2.6 + 3.0, 1.0)) + 0.022 * noise2(vec2(a * 9.0, 5.0)) + 0.006 * noise2(vec2(a * 31.0, 8.0)); }
+// 뒤쪽 산: 세 겹. 먼 겹일수록 높고 뾰족하며 안개에 묻혀 밝고 푸름. 가까운 겹은 침엽수 숲
+float crest(float x, int n) {      // 깎인 능선 (봉우리가 뾰족, 골짜기가 둥긂)
+    float s = 0.0, a = 0.5, w = 0.0;
+    for (int i = 0; i < 5; i++) { if (i >= n) break; float v = 1.0 - abs(2.0 * noise2(vec2(x, 3.7 * float(i))) - 1.0); s += a * v * v; w += a; x = x * 2.1 + 5.3; a *= 0.48; }
+    return s / w;
+}
+float range(float a, int k) {     // k = 0 먼 산, 1 중간, 2 앞 숲. 높이는 d.y
+    if (k == 0) return 0.040 + 0.150 * pow(crest(a * 1.5 + 11.0, 5), 1.5) * (0.55 + 0.45 * noise2(vec2(a * 0.6, 2.0)));
+    if (k == 1) return 0.030 + 0.075 * pow(crest(a * 2.6 + 2.0, 4), 1.3);
+    float h = 0.018 + 0.022 * noise2(vec2(a * 3.0 + 7.0, 4.0)) + 0.008 * noise2(vec2(a * 11.0, 9.0));
+    float wood = smoothstep(0.30, 0.65, noise2(vec2(a * 9.0 + 1.0, 6.0))), t = 0.0;     // 숲이 우거진 곳과 빈 곳
+    for (int j = 0; j < 2; j++) {           // 엇갈린 두 줄의 침엽수: 크기와 자리가 제각각
+        float f = j == 0 ? 130.0 : 83.0, x = a * f + 0.37 * float(j), id = floor(x), r = hash11(id + 17.0 * float(j)), c = fract(x) - 0.2 - 0.6 * hash11(id * 1.3 + 4.0);
+        float tall = (0.008 + 0.018 * r) * wood * step(0.12, r) * (j == 0 ? 1.0 : 0.75);
+        t = max(t, tall * max(0.0, 1.0 - abs(c) * (1.6 + 0.8 * r) / (0.5 + 0.5 * r)) - 0.002 * step(0.5, fract(abs(c) * 9.0)) * tall / 0.026);   // 가지 층 톱니
+    }
+    return h + t;
+}
+vec3 mountains(vec3 d, vec3 c, float a) {
+    vec3 haze = vec3(0.060, 0.098, 0.190), glow = vec3(0.10, 0.12, 0.22);
+    float h0 = range(a, 0), h1 = range(a, 1), h2 = range(a, 2);
+    if (d.y < h0) {
+        float u = d.y / h0, top = h0 - d.y;
+        float rock = fbm3(vec3(a * 40.0, d.y * 120.0, 3.0), 3);          // 바위 결과 골짜기 그늘
+        vec3 m = mix(haze * 0.78, haze * 1.05, u) * (0.82 + 0.30 * rock);
+        float snow = smoothstep(0.110, 0.140, h0) * smoothstep(0.040, 0.008, top) * smoothstep(0.42, 0.60, rock + 0.25 * noise2(vec2(a * 70.0, d.y * 300.0)));
+        m = mix(m, vec3(0.34, 0.40, 0.55), snow * 0.55);                 // 별빛에 비친 봉우리 눈
+        c = mix(m, glow, 0.35 * exp(-d.y * 40.0));                        // 아래쪽은 물안개
+    }
+    if (d.y < h1) {
+        float u = d.y / h1;
+        vec3 m = mix(vec3(0.030, 0.052, 0.110), vec3(0.042, 0.070, 0.135), u) * (0.85 + 0.25 * fbm3(vec3(a * 60.0, d.y * 160.0, 7.0), 3));
+        c = mix(m, glow, 0.30 * exp(-d.y * 55.0));
+    }
+    if (d.y < h2) c = mix(vec3(0.010, 0.016, 0.034), vec3(0.016, 0.026, 0.052), d.y / h2) + flash * 0.012;
+    return c;
+}
 
 vec3 sky(vec3 d, float px, float fine) {
     float a = atan(d.x, -d.z), h = max(d.y, 0.0);
@@ -101,8 +137,7 @@ vec3 sky(vec3 d, float px, float fine) {
     s *= 0.80 + 0.35 * sin(t * (2.0 + 3.0 * hash31(floor(d * 60.0))) + 40.0 * hash31(floor(d * 60.0) + 3.0));
     c += s * smoothstep(0.02, 0.20, d.y) * (1.0 - 0.35 * ease(SHOW + 3.4, SHOW + 5.0, t));
     c += meteors(d) + sign_(d);
-    float r = ridge(a); if (d.y < r) { float k = d.y / r; c = mix(vec3(0.042, 0.070, 0.135), vec3(0.012, 0.020, 0.045), k) + flash * 0.015; }
-    return c;
+    return mountains(d, c, a);
 }
 
 void pose() {
