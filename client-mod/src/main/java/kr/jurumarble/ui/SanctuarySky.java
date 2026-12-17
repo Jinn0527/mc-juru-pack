@@ -22,10 +22,23 @@ final class SanctuarySky {
         void write(FriendlyByteBuf b){b.writeByte(mode);}
         static Sky read(FriendlyByteBuf b){return new Sky(b.readUnsignedByte());}
     }
+    private record Ride(boolean on,java.util.List<java.util.UUID> riders) implements CustomPacketPayload {
+        static final Type<Ride> ID=new Type<>(Identifier.fromNamespaceAndPath("juru","sanctuary_ride"));
+        public Type<Ride> type(){return ID;}
+        void write(FriendlyByteBuf b){b.writeBoolean(on);riders.forEach(b::writeUUID);}
+        static Ride read(FriendlyByteBuf b){
+            boolean on=b.readBoolean();
+            var ids=new java.util.ArrayList<java.util.UUID>();
+            while(b.readableBytes()>=16 && ids.size()<9)ids.add(b.readUUID());
+            return new Ride(on,ids);
+        }
+    }
     static void init(){
+        PayloadTypeRegistry.clientboundPlay().register(Ride.ID,CustomPacketPayload.codec(Ride::write,Ride::read));
+        ClientPlayNetworking.registerGlobalReceiver(Ride.ID,(m,c)->kr.jurumarble.ui.mafia.CoasterShow.ride(m.on(),m.riders()));
         PayloadTypeRegistry.clientboundPlay().register(Sky.ID,CustomPacketPayload.codec(Sky::write,Sky::read));
         ClientPlayNetworking.registerGlobalReceiver(Sky.ID,(m,c)->{expires=System.nanoTime()+3500000000L;mode=m.mode();});
-        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{mode=0;expires=0;});
+        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
         LevelRenderEvents.COLLECT_SUBMITS.register(SanctuarySky::draw);
     }
     static void draw(LevelRenderContext ctx){

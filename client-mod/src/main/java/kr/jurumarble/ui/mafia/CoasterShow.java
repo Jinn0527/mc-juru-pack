@@ -35,6 +35,22 @@ public final class CoasterShow {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "coaster_show"), (g, dt) -> draw(g));
 	}
 
+    public static void ride(boolean start,List<UUID> riders) {
+        if(!start) {
+            if(on){ on=false; Cine.stop(); }
+            return;
+        }
+        float[] plan={2.1f,1.18f,17.05f,riders.size()};
+        lines.clear();
+        for(int i=0;i<13;i++)
+            lines.add(new Line(plan[0]+plan[1]*i-.22f,i==12?1.65f:1.15f,
+                i==12?"12월 31일":(i+1)+"월",0xffe5a1));
+        score(plan);
+        at=System.currentTimeMillis();
+        len=20.85f; cue=0; on=true;
+        Cine.coaster(len,riders,plan);
+    }
+
 	public static void set(JsonObject o) {
 		if (o.has("stop")) {
 			if (on) Cine.stop();
@@ -92,7 +108,7 @@ public final class CoasterShow {
 		float t = (System.currentTimeMillis() - at) / 1000f;
 		int w = g.guiWidth(), h = g.guiHeight();
 		if (t > len) {      // 어두운 데서 게임 화면으로
-			Cine.stop();
+			if(Cine.sanctuaryScene()) Cine.stop();
 			float k = (t - len) / 0.9f;
 			if (k >= 1) on = false; else g.fill(0, 0, w, h, fade(0, 1 - k));
 			return;
@@ -102,7 +118,7 @@ public final class CoasterShow {
 			if (t - c.t < 0.5f) MafiaHud.sound(c.id, c.vol, c.pitch);
 		}
 		if (!Cine.draw(g) && t > 0.3f) g.fill(0, 0, w, h, 0xFF120E0A);     // 그래픽카드가 못 그리면 모래빛 어둠에 글만
-		g.fill(0, 0, w, h, fade(0, (t - len + 1.3f) / 1.2f));
+		g.fill(0, 0, w, h, fade(0, (t - len + 1.1f) / 1.05f));
 		Minecraft mc = Minecraft.getInstance();
 		for (Line l : lines) {
 			float a = Math.min((t - l.t) / 0.4f, (l.t + l.d - t) / 0.4f);
@@ -110,7 +126,7 @@ public final class CoasterShow {
 			int tw = mc.font.width(l.s);
 			float s = Math.min(Math.max(1.5f, h / 165f), w * 0.9f / Math.max(1, tw));
 			g.pose().pushMatrix();
-			g.pose().translate(w / 2f, h * 0.89f);
+			g.pose().translate(w / 2f, h * 0.1f);
 			g.pose().scale(s, s);
 			g.fill(-tw / 2 - 6, -4, tw / 2 + 6, 12, fade(0x04060F, a * 0.45f));
 			g.text(mc.font, l.s, -tw / 2, 0, fade(l.c, a), true);

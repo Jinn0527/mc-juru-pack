@@ -300,7 +300,8 @@ public final class Cine {
 			case "coaster" -> {
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
-				pass(COASTER, out, 1, Math.min(9, crowd.size()), view(skins), view(skins2), null, view(still), null);
+				var sky = mc.getTextureManager().getTexture(id("textures/sanctuary/starpath.png")).getTextureView();
+                pass(COASTER, out, 1, Math.min(9, crowd.size()), view(skins), view(skins2), sky, view(still), null);
 			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
 		}
