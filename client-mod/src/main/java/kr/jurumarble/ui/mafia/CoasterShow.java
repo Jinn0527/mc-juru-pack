@@ -8,6 +8,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +18,7 @@ import java.util.UUID;
 /**
  * 새해 이벤트의 마법의 모래 열차 (그림은 Cine + shaders/core/coaster.fsh, 여기서는 글과 소리).
  * 서버: {"op":"coaster", "who":[탄 사람들], "plan":[첫 고리, 고리 간격, 도착 시작], "len":초, "lines":[{"t":언제,"d":얼마나,"s":글,"c":색}]} / {"op":"coaster","stop":true}
- * 내 좌석부터 앞쪽으로 최대 아홉 명
+ * 탑승 명단 순서대로 한 칸에 두 명
  */
 public final class CoasterShow {
 	private CoasterShow() {}
@@ -24,7 +26,14 @@ public final class CoasterShow {
 	private record Line(float t, float d, String s, int c) {}
 	private record Cue(float t, String id, float vol, float pitch) {}
 
-	private static boolean on;
+	private static final FontDescription GALMURI=new FontDescription.Resource(Identifier.parse("jurumarble:galmuri"));
+    private static boolean on;
+    private static boolean awaitingLanding;
+    private static long revealAt;
+    private static float smooth(float x) {
+        x=Math.clamp(x,0f,1f);
+        return x*x*(3-2*x);
+    }
 	private static long at;
 	private static float len;
 	private static int cue;
@@ -37,7 +46,14 @@ public final class CoasterShow {
 
     public static void ride(boolean start,List<UUID> riders) {
         if(!start) {
-            if(on){ on=false; Cine.stop(); }
+            if(on && awaitingLanding){
+                Cine.stop();
+                awaitingLanding=false;
+                long now=System.currentTimeMillis();
+                // The stop packet precedes teleport and dock spawns. Cover those frames.
+                if(now-at>=19000 && Minecraft.getInstance().level!=null) revealAt=now+180;
+                else on=false;
+            }
             return;
         }
         var player=Minecraft.getInstance().player;
@@ -48,18 +64,20 @@ public final class CoasterShow {
             riders.add(0,player.getUUID());
         }
         riders=riders.subList(0,Math.min(9,riders.size()));
-        float[] plan={2.1f,1.18f,17.05f,riders.size()};
+        float[] plan={2.1f,1.18f,17.05f,riders.size(),riders.indexOf(player.getUUID())};
         lines.clear();
         for(int i=0;i<13;i++)
             lines.add(new Line(gate(plan,i)-.22f,i==12?1.65f:1.15f,
                 i==12?"12월 31일":(i+1)+"월",0xffe5a1));
         score(plan);
         at=System.currentTimeMillis();
+        awaitingLanding=true; revealAt=0;
         len=20.85f; cue=0; on=true;
         Cine.coaster(len,riders,plan);
     }
 
 	public static void set(JsonObject o) {
+        awaitingLanding=false; revealAt=0;
 		if (o.has("stop")) {
 			if (on) Cine.stop();
 			on = false;
@@ -90,7 +108,7 @@ public final class CoasterShow {
 	/** 소리: 빨려 드는 바람 → 레일 덜컹이는 박자(점점 빨라짐) → 고리마다 휙 + 한 음씩 올라감 → 마지막 금빛 고리에 종 → 도착하면 화음 */
 	private static float gate(float[] plan,int i) {
         float t=plan[0]+i*plan[1], v=9f+.36f*t;
-        float offset=1.85f*Math.max(0,plan[3]-1);
+        float offset=plan.length>4 ? 2.25f*((int)plan[4]/2) : 0;
         return t+2*offset/(v+(float)Math.sqrt(v*v+.72f*offset));
     }
 
@@ -122,7 +140,21 @@ public final class CoasterShow {
 		if (!on) return;
 		float t = (System.currentTimeMillis() - at) / 1000f;
 		int w = g.guiWidth(), h = g.guiHeight();
-		if (t > len) {      // 어두운 데서 게임 화면으로
+		if(awaitingLanding && t>=len){
+            if(t<len+4f){
+                g.fill(0,0,w,h,0xFF000000);
+                return;
+            }
+            // A lost server notification must never leave the screen black.
+            ride(false,List.of());
+        }
+        if(revealAt!=0){
+            float k=(System.currentTimeMillis()-revealAt)/1050f;
+            if(k>=1){ on=false; revealAt=0; }
+            else g.fill(0,0,w,h,fade(0,1-smooth(k)));
+            return;
+        }
+        if (t > len) {      // 어두운 데서 게임 화면으로
 			if(Cine.sanctuaryScene()) Cine.stop();
 			float k = (t - len) / 0.9f;
 			if (k >= 1) on = false; else g.fill(0, 0, w, h, fade(0, 1 - k));
@@ -133,18 +165,19 @@ public final class CoasterShow {
 			if (t - c.t < 0.5f) MafiaHud.sound(c.id, c.vol, c.pitch);
 		}
 		if (!Cine.draw(g) && t > 0.3f) g.fill(0, 0, w, h, 0xFF120E0A);     // 그래픽카드가 못 그리면 모래빛 어둠에 글만
-		g.fill(0, 0, w, h, fade(0, (t - len + .75f) / .7f));
+		g.fill(0, 0, w, h, fade(0, awaitingLanding ? smooth((t-18.75f)/1.05f) : (t - len + .82f) / .49f));
 		Minecraft mc = Minecraft.getInstance();
 		for (Line l : lines) {
 			float a = Math.min((t - l.t) / 0.4f, (l.t + l.d - t) / 0.4f);
 			if (a <= 0.04f) continue;
-			int tw = mc.font.width(l.s);
+			var label=Component.literal(l.s).withStyle(style->style.withFont(GALMURI));
+			int tw = mc.font.width(label);
 			float s = Math.min(Math.max(1.5f, h / 165f), w * 0.9f / Math.max(1, tw));
 			g.pose().pushMatrix();
 			g.pose().translate(w / 2f, h * 0.1f);
 			g.pose().scale(s, s);
-			g.fill(-tw / 2 - 6, -4, tw / 2 + 6, 12, fade(0x04060F, a * 0.45f));
-			g.text(mc.font, l.s, -tw / 2, 0, fade(l.c, a), true);
+			g.fill(-tw / 2 - 6, -5, tw / 2 + 6, 15, fade(0x04060F, a * 0.45f));
+			g.text(mc.font, label, -tw / 2, 0, fade(l.c, a), true);
 			g.pose().popMatrix();
 		}
 	}

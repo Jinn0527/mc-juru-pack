@@ -13,6 +13,7 @@ import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import kr.jurumarble.ui.CamScreen;
+import kr.jurumarble.ui.SanctuarySky;
 import kr.jurumarble.ui.mixin.GuiBlitInvoker;
 import kr.jurumarble.ui.mixin.PipelinesAccessor;
 import net.minecraft.client.Minecraft;
@@ -64,7 +65,7 @@ public final class Cine {
 	}
 	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
 
-	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star"), COASTER = pipe("coaster");
+	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star"), COASTER = pipe("coaster"), SANCTUARY_FADE = pipe("sanctuary_fade");
 
 	private static String kind = "";
 	private static long at, last;
@@ -77,7 +78,7 @@ public final class Cine {
 	private static Marker eye;
 	private static Entity before;
 	/** 한 프레임에 여러 번 그리므로 그리는 일마다 따로 (섞이면 앞의 값이 덮임) */
-	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[6];
+	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[7];
 	/** grab·grabD: 찍은 그대로 / ship: 색+조각, 방향+금, 거리 / still·stillN: 장면 직전 화면과 그 면 방향 */
 	private static RenderTarget out, grab, still, stillN, skins, skins2;
 	private static float[] plan = new float[4];   // star: 장면의 시각들
@@ -185,7 +186,27 @@ public final class Cine {
 	}
 
 	/** 세상을 다 그린 뒤 */
+    private static RenderTarget sanctuaryFrame;
+    private static boolean postFailed;
+    private static void sanctuaryPost(){
+        double tick=SanctuarySky.filming()?SanctuarySky.sceneTick():-1;
+        if(postFailed || !(tick>=496 && tick<545)){
+            if(sanctuaryFrame!=null){free(sanctuaryFrame);sanctuaryFrame=null;}
+            return;
+        }
+        try{
+            var renderer=Minecraft.getInstance().gameRenderer;
+            RenderTarget main=renderer.mainRenderTarget();
+            sanctuaryFrame=size(sanctuaryFrame,"sanctuary",main.width,main.height,false);
+            sanctuaryFrame.copyColorFrom(main);
+            pass(SANCTUARY_FADE,main,(float)tick,0,view(sanctuaryFrame),null,null,null,null);
+        }catch(RuntimeException error){
+            postFailed=true;
+            org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("성소 화면 효과 오류",error);
+        }
+    }
 	public static void afterWorld() {
+        sanctuaryPost();
 		if (kind.isEmpty() || broken) return;
 		try { paint(); } catch (RuntimeException e) { fail(e); }
 	}
@@ -301,7 +322,7 @@ public final class Cine {
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
 				var sky = mc.getTextureManager().getTexture(id("textures/sanctuary/starpath.png")).getTextureView();
-                pass(COASTER, out, 1, Math.min(9, crowd.size()), view(skins), view(skins2), sky, view(still), null);
+                pass(COASTER, out, plan.length>4?plan[4]:0, Math.min(9, crowd.size()), view(skins), view(skins2), sky, view(still), null);
 			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
 		}
@@ -328,7 +349,7 @@ public final class Cine {
 
 	private static void pass(RenderPipeline p, RenderTarget to, float sx, float sy, GpuTextureView... tex) {
 		Minecraft mc = Minecraft.getInstance();
-		int slot = p == BAKE ? (int) sx : p == SKINS ? skinSlot : 3;
+		int slot = p == SANCTUARY_FADE ? 6 : p == BAKE ? (int) sx : p == SKINS ? skinSlot : 3;
 		if (UBO[slot] == null) UBO[slot] = new MappableRingBuffer(() -> "jurumarble cine", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 128 + 64);
 		MappableRingBuffer ubo = UBO[slot];
 		try (var m = ubo.currentBuffer().map(false, true)) {
