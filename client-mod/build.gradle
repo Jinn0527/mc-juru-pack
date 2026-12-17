@@ -22,3 +22,39 @@ java {
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
 }
+
+// The fullscreen star shader cannot draw item meshes. Pack the empty item's
+// three texture tiles and its box bounds in one lossless, nearest-read atlas.
+def itemRoot = file('../assets/jurumarble')
+def emptyGlass = new File(itemRoot, 'models/item/hourglass_0.json')
+def glassOutput = layout.buildDirectory.dir('generated/hourglass')
+def bakeGlass = tasks.register('bakeHourglass') {
+    inputs.file(emptyGlass)
+    inputs.dir(new File(itemRoot, 'textures/item/cos'))
+    outputs.dir(glassOutput)
+    doLast {
+        def model = new groovy.json.JsonSlurper().parse(emptyGlass)
+        def materials = ['wood', 'gold', 'glass']
+        def atlas = new java.awt.image.BufferedImage(32, model.elements.size(),
+                java.awt.image.BufferedImage.TYPE_INT_RGB)
+        materials.eachWithIndex { key, index ->
+            def path = model.textures[key].replace('jurumarble:', 'textures/') + '.png'
+            def tile = javax.imageio.ImageIO.read(new File(itemRoot, path))
+            assert tile.width == 16 && tile.height == 16
+            atlas.setRGB(0, index * 16, 16, 16, tile.getRGB(0, 0, 16, 16, null, 0, 16), 0, 16)
+        }
+        model.elements.eachWithIndex { box, row ->
+            def material = materials.indexOf(box.faces.north.texture.substring(1))
+            assert material >= 0 && !box.rotation
+            // Columns 16..21 store min.xyz and max.xyz in hundredths, high byte first.
+            (box.from + box.to).eachWithIndex { value, column ->
+                atlas.setRGB(16 + column, row, (value.toBigDecimal() * 100).intValueExact())
+            }
+            atlas.setRGB(22, row, material)
+        }
+        def dest = glassOutput.get().file('assets/jurumarble_ui/textures/star/hourglass.png').asFile
+        dest.parentFile.mkdirs()
+        javax.imageio.ImageIO.write(atlas, 'png', dest)
+    }
+}
+processResources { from(bakeGlass) }

@@ -8,6 +8,7 @@ uniform sampler2D TexA;     // 스킨 0~4
 uniform sampler2D TexB;     // 스킨 5~9
 uniform sampler2D TexC;     // 호숫가 숲
 uniform sampler2D TexD;     // 장면 직전 화면
+uniform sampler2D TexI;     // 빈 모래시계 재질과 상자 좌표
 uniform sampler2D TexH;     // 투명한 먼 숲
 uniform sampler2D TexG;     // 뿌리 주변 관목과 고사리
 uniform sampler2D TexF;     // 호수 쪽으로 뻗은 가지
@@ -245,7 +246,7 @@ vec3 acting(int id,int part,vec3 a,float h,float look){
     }
     if((part==2||part==3) && id<W){
         float take=ease(.43,1.20,t-gift(id));
-        vec3 upDir=mat[id]*normalize(vec3(part==2?.13:-.13,1.,.16));
+        vec3 upDir=mat[id]*normalize(vec3(part==2?-.054:.054,1.,.16));
         a=mix(a,vec3(-3.14159+asin(upDir.z),0.,atan(-upDir.x,upDir.y)),take);
     }
     if(part>=4){
@@ -281,7 +282,7 @@ vec2 arms(int i) {
     vec2 a = h < 0.5 ? vec2(own, 0) : vec2(0, own);
     return max(a, max(vec2(i==3 || i==5, i==5 || i==6 || i==1) * joy, vec2(take)));
 }
-vec3 palm(int i) { return pos[i] + transpose(mat[i])*vec3(0,.3375,0) + vec3(0, .965 + .012*sin(t*2.+float(i)), .10); }
+vec3 palm(int i) { return pos[i] + transpose(mat[i])*vec3(0,.3375,0) + vec3(0, .855 + .008*sin(t*2.+float(i)), .105); }
 
 float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
     vec3 o = ro - pos[id]; float b = dot(o, rd), c = dot(o, o) - 1.75;
@@ -572,6 +573,39 @@ vec3 glassLook(vec3 p, vec3 n, vec3 rd, float m, vec3 lp) {
     return mix(tr, env, fres) + env * 0.05 + green * 0.02;
 }
 
+// hourglass_0: 한 줄에 상자 하나. 좌표는 아이템 모델 단위의 1/100.
+vec3 glassCorner(int offset, int row) {
+    vec3 p;
+    for (int axis=0; axis<3; ++axis) {
+        vec2 bytes = round(texelFetch(TexI, ivec2(offset+axis,row), 0).gb * 255.);
+        p[axis] = dot(bytes,vec2(256,1)) * .01;
+    }
+    return p;
+}
+vec3 receiveModel(vec3 org,vec3 ray,vec3 center,float id,float age,vec3 bg){
+    float theta=.33+.12*sin(id*2.8)+.48*(1.-ease(2.,2.9,age));
+    mat3 inv=transpose(turn(vec3(0,theta,0)));
+    vec3 o=inv*(org-center)*24.+8.,d=inv*ray;
+    float best=1.e6,material=-1.;
+    vec3 n=vec3(0),q,h;
+    for(int j=0;j<textureSize(TexI,0).y;j++){
+        vec3 a = glassCorner(16,j), b = glassCorner(19,j);
+        float dist=crate(o,d,(a+b)*.5,(b-a)*.5,h,q);
+        if(dist>0. && dist<best){best=dist;n=h;material=round(texelFetch(TexI,ivec2(22,j),0).b*255.);}
+    }
+    if(material<0.)return bg;
+    vec3 pt=o+d*best;
+    vec2 uv=abs(n.y)>.5?pt.xz:vec2(abs(n.z)>.5?pt.x:pt.z,16.-pt.y);
+    vec3 al=texelFetch(TexI,ivec2(clamp(uv,0.,15.99))+ivec2(0,int(material)*16),0).rgb;
+    float key=.46+.35*n.z+.25*n.y-.17*n.x;
+    vec3 lit=pow(al,vec3(1.8))*(key+.3);
+    float trim=exp(-pow(abs(abs(pt.y-8.)-6.91)*8.,2.));
+    if(material<.5)lit+=vec3(.12,.075,.24)+GOLD*trim*.64;
+    if(material==1.)lit+=GOLD*(.23+.73*exp(-pow(abs(pt.y-8.-4.*sin(age*3.+id))*.89,2.)));
+    if(material==2.)lit+=vec3(.2,.45,.7);
+    return lit;
+}
+
 vec3 scene(vec2 c) {
     pose();
     // 서버의 첫 개인 소원까지를 13초로 정규화해 구버전에서도 자막과 겹치지 않는다.
@@ -593,7 +627,7 @@ vec3 scene(vec2 c) {
     vec3 lead = mix(leadStart(), leadEnd(), sat(leadTime()));
     yaw += degrees(atan(lead.x, -lead.z)) * 0.66 * ease(9.0, 10.32, intro) * (1.0 - lift);
     vec3 f = aim(yaw, pitch); f=normalize(mix(f,normalize(vec3(1.08,.60,.82)-ro),.87*beat(5.74,7.2,8.33,9.91)));
-    float rise = ease(SHOW+9.53, SHOW+12.52,t);
+    float rise = ease(SHOW+10.12, SHOW+12.75,t);
     ro += vec3(0, 2.2, 0.6) * rise * rise; f = normalize(mix(f, C(), rise));
     vec3 r = normalize(cross(f, vec3(0.010 * (1.-rise) * sin(t * 0.3), 1, 0))), u = cross(r, f);
     float zoom = (1.30 + .85*beat(5.7,7.23,8.3,9.83)) * (1.0 + 1.15 * ease(8.75,10.42,intro) * (pow(1.0-ease(10.83,12.65,intro),2.0))), px = 1.0 / (zoom * 450.0); vec3 rd = normalize(f * zoom + r * c.x * T.z + u * c.y);
@@ -737,8 +771,21 @@ vec3 scene(vec2 c) {
         float d = segment(me, h0, h1, s), w = 0.006; float live = 1.0 - ease(1.5, 2.2, g);
         col += GOLD * live * (exp(-d * d / (w * w)) * s * s * 1.6 + s * s * 0.0035 / (d + 0.008));
         vec2 m = me - h1; float gl = length(m), on = ease(1.2, 1.8, g);
-        col += GOLD * (exp(-gl * gl / 0.00035) * 1.6 * (1.0 - on) + 0.0030 / (gl + 0.05));
-        col += figure(m / (0.25 * zoom / dot(e1, f)), on, 0.065, 0.12) * 1.5 * on;
+        col += GOLD * (exp(-gl * gl / 0.00035) * 1.6 * (1.0 - on) + 0.0030*(1.-ease(1.86,2.2,g)) / (gl + 0.05));
+        col += figure(m / (0.25 * zoom / dot(e1, f)), on, 0.065, 0.12) * 1.5 * on * (1.-ease(1.94,2.09,g));
+        float bloom=exp(-pow(abs(g-2.06)/.162,2.));
+        float solid=ease(1.98,2.16,g);
+        float distToSpot=length(cross(to-ro,rd));
+        if(dot(to-ro,rd)>0. && distToSpot<.80){
+            float radius=distToSpot;
+            col+=vec3(1.,.50,.11)*.12*exp(-10.*radius*radius)*solid;
+            if(solid>0. && radius<.405)
+                col=mix(col,receiveModel(ro,rd,to,float(i),g,col),solid);
+            col+=vec3(1.,.78,.41)*bloom*(3.1*exp(-19.*radius*radius)+.28*exp(-5.*radius*radius));
+            vec2 xy=vec2(dot(rd,r)-dot(normalize(to-ro),r),dot(rd,u)-dot(normalize(to-ro),u))*length(to-ro);
+            col+=GOLD*bloom*1.25*exp(-min(abs(xy.x),abs(xy.y))*92.-radius*3.);
+        }
+
         col += GOLD * 0.25 * exp(-pow((g - 1.4) / 0.16, 2.0)) * 0.03 / (gl * gl + 0.03);
     }
     return col;

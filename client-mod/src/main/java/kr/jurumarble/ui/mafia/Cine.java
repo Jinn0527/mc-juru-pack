@@ -58,7 +58,8 @@ public final class Cine {
 	private static RenderPipeline pipe(String name) {
 		var layout = BindGroupLayout.builder().withUniform("TexA", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexB", UniformType.COMBINED_IMAGE_SAMPLER)
 						.withUniform("TexC", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexD", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexE", UniformType.COMBINED_IMAGE_SAMPLER);
-		if ("star".equals(name)) layout.withUniform("TexF", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexG", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexH", UniformType.COMBINED_IMAGE_SAMPLER);
+		if ("star".equals(name)) layout.withUniform("TexF", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexG", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexH", UniformType.COMBINED_IMAGE_SAMPLER)
+				.withUniform("TexI", UniformType.COMBINED_IMAGE_SAMPLER);
 		return PipelinesAccessor.jurumarble$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
 				.withLocation(id("pipeline/" + name)).withVertexShader("core/screenquad").withFragmentShader(id("core/" + name))
 				.withBindGroupLayout(layout.withUniform("Cine", UniformType.UNIFORM_BUFFER).build())
@@ -322,7 +323,8 @@ public final class Cine {
 				var bough = mc.getTextureManager().getTexture(id("textures/star/bough.png")).getTextureView();
 				var ferns = mc.getTextureManager().getTexture(id("textures/star/ferns.png")).getTextureView();
 				var treeline = mc.getTextureManager().getTexture(id("textures/star/treeline.png")).getTextureView();
-				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), woodland, view(still), canopy, bough, ferns, treeline);
+				var hourglass = mc.getTextureManager().getTexture(id("textures/star/hourglass.png")).getTextureView();
+				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), woodland, view(still), canopy, bough, ferns, treeline, hourglass);
 			}
 			case "coaster" -> {
 				skins = skins(skins, 0, 4);
