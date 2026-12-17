@@ -26,12 +26,13 @@ public final class SanctuarySky {
         }
     }
     static boolean active(){return mode!=0 && System.nanoTime()-expires<0;}
-    private static long orbitStart;
+    private static long orbitStart,skyStart;
     private static boolean filming;
     private static long approachStart;
     private static boolean approaching;
     private static void sync(int scene,int tick){
         long now=System.nanoTime();
+        if(scene!=2)layers=null;
         boolean near=scene==1 && tick==0;
         if(near && (!approaching || !active()))approachStart=now;
         approaching=near;
@@ -44,8 +45,8 @@ public final class SanctuarySky {
     }
     public static boolean approaching(){return approaching && active() && mode==1;}
     // Ease back to the exact first orbit pose without moving the player off the bridge.
-    public static Pose approach(){
-        var eye=net.minecraft.client.Minecraft.getInstance().player.getEyePosition();
+    public static Pose approach(float partial){
+        var eye=net.minecraft.client.Minecraft.getInstance().player.getEyePosition(partial);
         double k=ramp((System.nanoTime()-approachStart)/1300000000.);
         double x=eye.x+(38*sin(toRadians(-12))-eye.x)*k;
         double z=eye.z-.65+(18-38*cos(toRadians(-12))-eye.z+.65)*k;
@@ -60,8 +61,23 @@ public final class SanctuarySky {
         return t*t*(3-2*t);
     }
     public static double sceneTick(){return (System.nanoTime()-orbitStart)/50000000.;}
-    public static boolean orbiting(){return filming() && sceneTick()<520;}
-    // Align to the rotation axis before the turn. Both cameras switch under black at tick 520.
+    private static int buildTicks(){return layers==null?280:layers.length-1;}
+    // Keep the fade shader's local clock centred on the switch back to first person.
+    public static double fadeTick(){return sceneTick()+280-buildTicks();}
+    public static boolean orbiting(){return filming() && fadeTick()<520;}
+    // Align to the rotation axis before the turn. Switch cameras under black after the roof settles.
+    private static byte[] layers;
+    // Triangular smoothing across adjacent layers keeps the tracking shot continuous.
+    private static double layerRise(double t){
+        if(layers==null)return ramp((t-68)/212);
+        double sum=0,weight=0;
+        for(int k=(int)floor(t)-11;k<=(int)floor(t)+12;k++){
+            double w=max(0,12-abs(t-k));
+            sum+=w*layers[clamp(k,0,layers.length-1)];
+            weight+=w;
+        }
+        return sum/(weight*37);
+    }
     public static Pose orbit(){
         double elapsed=sceneTick();
         if(elapsed<100){
@@ -74,16 +90,28 @@ public final class SanctuarySky {
         double tick=elapsed-20;
         double push=ramp((tick-80)/34), fall=clamp((tick-108)/52,0.,1.);
         // Reframe the near walkway before widening to the full orbit.
-        double reveal=ramp((tick-154)/38), wide=ramp((tick-196)/58);
-        double rise=ramp((tick-180)/260),turn=ramp((tick-186)/292);
-        double angle=toRadians(-2*push-12*reveal-13*wide+243*turn);
+        double reveal=ramp((tick-154)/38), wide=ramp((tick-196)/50);
+        double rise=layerRise(elapsed-180),turn=ramp((tick-186)/(buildTicks()+12.));
+        double angle=toRadians(-2*push-12*reveal-13*wide+(buildTicks()==160?148:243)*turn);
         double radius=40-34.25*push+50.25*reveal+38*wide;
         double grain=17.1-8.95*fall*fall;
-        double height=5*(1-ramp((elapsed-100)/26))+16.5+(grain-16.5)*push+(13-grain)*reveal+(20+31*rise)*wide;
-        double bottom=atan2(height,radius-45), top=atan2(height-37*rise,radius+45);
+        double height=5*(1-ramp((elapsed-100)/26))+16.5+(grain-16.5)*push+(13-grain)*reveal+(10+41*rise)*wide;
+        double bottom=atan2(height,radius-45), top=atan2(height-max(20,37*rise),radius+45);
         double pitch=toRadians(11)*reveal*(1-wide)+(bottom+top)*.5*wide;
         return new Pose(radius*sin(angle),168+height,18-radius*cos(angle),
             (float)toDegrees(angle),(float)toDegrees(pitch));
+    }
+    private record Heights(byte[] levels) implements CustomPacketPayload {
+        static final Type<Heights> ID=new Type<>(Identifier.fromNamespaceAndPath("juru","sanctuary_heights"));
+        public Type<Heights> type(){return ID;}
+        void write(FriendlyByteBuf b){b.writeBytes(levels);}
+        static Heights read(FriendlyByteBuf b){
+            if(b.readableBytes()!=161 && b.readableBytes()!=281)throw new IllegalArgumentException("Invalid layer count");
+            byte[] curve=new byte[b.readableBytes()];
+            b.readBytes(curve);
+            for(byte y:curve)if(y<0 || y>37)throw new IllegalArgumentException("Invalid layer height");
+            return new Heights(curve);
+        }
     }
     private record Sky(int mode,int tick) implements CustomPacketPayload {
         static final Type<Sky> ID=new Type<>(Identifier.fromNamespaceAndPath("juru","sanctuary_sky"));
@@ -105,19 +133,30 @@ public final class SanctuarySky {
     static void init(){
         PayloadTypeRegistry.clientboundPlay().register(Ride.ID,CustomPacketPayload.codec(Ride::write,Ride::read));
         ClientPlayNetworking.registerGlobalReceiver(Ride.ID,(m,c)->{
-            if(m.on())beforeRide=net.minecraft.client.Minecraft.getInstance().options.getCameraType();
+            if(m.on()){
+                skyStart=System.nanoTime();
+                beforeRide=net.minecraft.client.Minecraft.getInstance().options.getCameraType();
+            }
             else camera(false);
             kr.jurumarble.ui.mafia.CoasterShow.ride(m.on(),m.riders());
         });
+        PayloadTypeRegistry.clientboundPlay().register(Heights.ID,CustomPacketPayload.codec(Heights::write,Heights::read));
+        ClientPlayNetworking.registerGlobalReceiver(Heights.ID,(m,c)->layers=m.levels());
         PayloadTypeRegistry.clientboundPlay().register(Sky.ID,CustomPacketPayload.codec(Sky::write,Sky::read));
-        ClientPlayNetworking.registerGlobalReceiver(Sky.ID,(m,c)->{sync(m.mode(),m.tick());expires=System.nanoTime()+3500000000L;mode=m.mode();if(mode==0)camera(true);});
+        ClientPlayNetworking.registerGlobalReceiver(Sky.ID,(m,c)->{
+            if(m.mode()==3 || m.mode()==0)kr.jurumarble.ui.mafia.CoasterShow.entrance(m.mode()==3);
+            if(m.mode()==3)return;
+            sync(m.mode(),m.tick());expires=System.nanoTime()+3500000000L;mode=m.mode();if(mode==0)camera(true);});
         ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
         LevelRenderEvents.COLLECT_SUBMITS.register(SanctuarySky::draw);
     }
     static void draw(LevelRenderContext ctx){
         if(filming())SanctuaryWave.draw(ctx,sceneTick()-180);
         if(!active())return;
-        double phase=(System.nanoTime()/1e9*.003)%(2*PI);
+        // Same steady sidereal drift as the original dome. Only the initial bearing is cued
+        // to the ride, so the new star at atlas X=1006 passes over the entry around the reveal.
+        double seconds=(System.nanoTime()-skyStart)/1e9;
+        double phase=((seconds-75)*.003-1006.5*2*PI/4096)%(2*PI);
         float spin=(float)sin(phase),turn=(float)cos(phase);
         // The raised camera must see the player and the bottom of the floating glass.
         Point[][] sky=mode==2 || approaching()?SPHERE:MESH;

@@ -21,7 +21,7 @@ abstract class CameraShakeMixin {
 	@Inject(method = "alignWithEntity", at = @At("TAIL"))
 	private void jurumarble$shake(float partial, CallbackInfo ci) {
 		if(SanctuarySky.orbiting() || SanctuarySky.approaching()){
-			var pose=SanctuarySky.orbiting()?SanctuarySky.orbit():SanctuarySky.approach();
+			var pose=SanctuarySky.orbiting()?SanctuarySky.orbit():SanctuarySky.approach(partial);
 			detached=true;
 			setRotation(pose.yaw(),pose.pitch());
 			setPosition(pose.x(),pose.y(),pose.z());

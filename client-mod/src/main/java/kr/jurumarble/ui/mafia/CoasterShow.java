@@ -30,6 +30,11 @@ public final class CoasterShow {
     private static boolean on;
     private static boolean awaitingLanding;
     private static long revealAt;
+    private static long darkenAt,firstFrame;
+    public static void entrance(boolean start){
+        darkenAt=start?System.nanoTime():0;
+        firstFrame=0;
+    }
     private static float smooth(float x) {
         x=Math.clamp(x,0f,1f);
         return x*x*(3-2*x);
@@ -46,6 +51,7 @@ public final class CoasterShow {
 
     public static void ride(boolean start,List<UUID> riders) {
         if(!start) {
+            entrance(false);
             if(on && awaitingLanding){
                 Cine.stop();
                 awaitingLanding=false;
@@ -137,7 +143,13 @@ public final class CoasterShow {
 	private static int fade(int c, float a) { return (int) (255 * Math.max(0, Math.min(1, a))) << 24 | c & 0xFFFFFF; }
 
 	private static void draw(GuiGraphicsExtractor g) {
-		if (!on) return;
+        if(darkenAt!=0 && !on){
+            float age=(System.nanoTime()-darkenAt)/1e9f;
+            if(age<25)g.fill(0,0,g.guiWidth(),g.guiHeight(),fade(0,smooth(age/.62f)));
+            else entrance(false);
+            return;
+        }
+        if (!on) return;
 		float t = (System.currentTimeMillis() - at) / 1000f;
 		int w = g.guiWidth(), h = g.guiHeight();
 		if(awaitingLanding && t>=len){
@@ -164,7 +176,17 @@ public final class CoasterShow {
 			Cue c = cues.get(cue++);
 			if (t - c.t < 0.5f) MafiaHud.sound(c.id, c.vol, c.pitch);
 		}
-		if (!Cine.draw(g) && t > 0.3f) g.fill(0, 0, w, h, 0xFF120E0A);     // 그래픽카드가 못 그리면 모래빛 어둠에 글만
+        boolean ready=Cine.draw(g);
+        if(darkenAt!=0){
+            if(!ready){
+                g.fill(0,0,w,h,0xFF000000);
+                return;
+            }
+            if(firstFrame==0)firstFrame=System.nanoTime();
+            float k=(System.nanoTime()-firstFrame)/900000000f;
+            if(k<1)g.fill(0,0,w,h,fade(0,1-smooth(k)));
+            else entrance(false);
+        }else if(!ready && t>.3f)g.fill(0,0,w,h,0xFF120E0A);
 		g.fill(0, 0, w, h, fade(0, awaitingLanding ? smooth((t-18.75f)/1.05f) : (t - len + .82f) / .49f));
 		Minecraft mc = Minecraft.getInstance();
 		for (Line l : lines) {
@@ -172,7 +194,7 @@ public final class CoasterShow {
 			if (a <= 0.04f) continue;
 			var label=Component.literal(l.s).withStyle(style->style.withFont(GALMURI));
 			int tw = mc.font.width(label);
-			float s = Math.min(Math.max(1.5f, h / 165f), w * 0.9f / Math.max(1, tw));
+			float s = Math.min(h / 235f, w * 0.84f / (tw + 12));
 			g.pose().pushMatrix();
 			g.pose().translate(w / 2f, h * 0.1f);
 			g.pose().scale(s, s);

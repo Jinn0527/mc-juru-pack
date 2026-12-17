@@ -26,9 +26,9 @@ final class SanctuaryWave {
                 double k=first+.41*second;
                 if(k<.02)continue;
                 float height=(float)(1.20*first+.46*second);
-                int alpha=(int)(232*sqrt(k));
+                int alpha=(int)(232*sqrt(k)*min(1.,d/.8)*min(1.,(90-age)/6.));
                 int tint=(alpha<<24)|0xff0000|((int)(164+80*k)<<8)|(int)(62+112*k);
-                float px=(float)(x-cam.x),pz=(float)(18+z-cam.z),base=(float)(170.012-cam.y);
+                float px=(float)(x-cam.x),pz=(float)(18+z-cam.z),base=(float)(170.045-cam.y);
                 tile(pose,out,px,base,pz,height,tint);
             }
         });

@@ -190,7 +190,7 @@ public final class Cine {
     private static RenderTarget sanctuaryFrame;
     private static boolean postFailed;
     private static void sanctuaryPost(){
-        double tick=SanctuarySky.filming()?SanctuarySky.sceneTick():-1;
+        double tick=SanctuarySky.filming()?SanctuarySky.fadeTick():-1;
         if(postFailed || !(tick>=496 && tick<545)){
             if(sanctuaryFrame!=null){free(sanctuaryFrame);sanctuaryFrame=null;}
             return;

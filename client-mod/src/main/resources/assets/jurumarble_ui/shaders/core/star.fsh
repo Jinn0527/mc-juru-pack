@@ -17,7 +17,7 @@ layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 
 int who = 0;
-vec4 skinAt(ivec2 p) { p.x += (who % 5) * 64; return who < 5 ? texelFetch(TexA, p, 0) : texelFetch(TexB, p, 0); }
+vec4 skinAt(ivec2 p) { if(who==2 && T.x<7.88 && p.y==12 && p.x>=9 && p.x<=14 && p.x!=11 && p.x!=12)return vec4(.18,.10,.08,1.); p.x += (who % 5) * 64; return who < 5 ? texelFetch(TexA, p, 0) : texelFetch(TexB, p, 0); }
 #include <jurumarble_ui:body.glsl>
 
 const float SIZE = 1.8 / 32.0, GAP = 1.12, CUT = 1.5;
@@ -94,7 +94,7 @@ vec3 figure(vec2 q, float on, float thin, float big) {
     return on * (GOLD * line * 0.85 + vec3(1.0, 0.95, 0.85) * star);
 }
 
-vec3 C() { return aim(0.0, 37.0); }
+vec3 C() { return aim(0.0, 62.0); }
 vec3 sign_(vec3 d) {        // 하늘의 별자리
     float on = ease(SHOW + 3.4, SHOW + 4.15, t); if (on <= 0.0) return vec3(0);
     vec3 c = C(), x = vec3(1, 0, 0), y = cross(x, c); y *= sign(y.y); float z = dot(d, c); if (z < 0.3) return vec3(0);
@@ -195,13 +195,77 @@ float shore(vec2 p) {
     return p.y - bankZ(p.x) + (noise2(p * 2.8) - 0.5) * rough;
 }
 
+
+float beat(float a,float b,float c,float d){return ease(a,b,intro)*(1.-ease(c,d,intro));}
+float restAmt(){return 1.-ease(8.06,9.31,intro);}
+float reach(){return beat(6.58,7.22,7.98,8.46);}
+float tap(){return beat(7.06,7.27,7.31,7.51)+beat(7.56,7.77,7.81,8.05);}
+float point(){return beat(9.72,10.48,11.65,12.33);}
+float lag(int id){return float[8](.32,.06,.65,.41,.23,.52,.13,.71)[id%8];}
+float pitchFor(int id,float h){
+    float delay=lag(id);
+    float p=-.19-.08*h+.018*sin(t*(1.+h)+7.*h);
+    p+=.16*beat(9.45+delay,10.34+delay,10.96+delay,12.4+delay);
+    if(id==2)p=mix(p+.25*beat(8.7,9.28,9.39,10.25),-1.46+.018*sin(2.4*t)+.052*tap(),restAmt());
+    if(id==0)p-=.22*reach();
+    if(id==5)p-=.29*beat(1.8,3.45,6.25,8.5);
+    if(id==6)p+=.23*beat(2.9,4.25,7.6,9.85);
+    return p;
+}
+vec3 acting(int id,int part,vec3 a,float h,float look){
+    float l=lag(id),f=float(id),nap=restAmt();
+    float turnTo=beat(2.0+l*2.,2.8+l*2.,4.1+l,5.45+l);
+    float see=beat(9.48+l,10.25+l,10.86+l,11.86+l);
+    float rise=ease(10.94+l,11.95+l,intro);
+    if(part==0){
+        a.x=mix(-.025-.16*h,-.34-.16*h,rise)+.24*see+.033*sin(t*1.7+f);
+        a.y=.085*sin(.84*t+f*2.)+(.5-h)*.18-look;
+        a.z=.042*sin(t*1.25+f*2.1);
+        if(id==0){a.y-=.92*beat(5.95,6.76,8.54,9.52);a.x+=.47*reach();}
+        if(id==1){a.y+=.46*turnTo-.5*beat(7.55,8.33,8.53,9.6);a.z+=.13*turnTo;}
+        if(id==2){
+            a=mix(a,vec3(.06+.32*ease(7.68,8.26,intro),.38+.29*ease(7.72,8.4,intro),-.09),nap);
+            a.y+=.58*beat(8.46,9.34,9.52,10.28);a.x+=.16*beat(8.9,9.32,9.46,10.);
+        }
+        if(id==3)a.y-=.68*turnTo;
+        if(id==4)a.y+=.68*beat(6.7,7.49,8.7,9.72);
+        if(id==5)a.z+=.19*turnTo;
+        if(id==6)a.x+=.32*beat(3.1,4.2,6.82,8.5);
+        if(id==7)a.y-=.54*beat(4.,5.32,6.55,7.72);
+        a.y+=beat(10.1+l,10.6+l,12.1,12.81)*mix(.32,-.26,ease(10.6,12.35,intro));
+    }
+    if(part==2||part==3){
+        if(id==0 && part==2)a=mix(a,vec3(.31,.0,-1.21+.38*tap()),reach());
+        if(id==2)a=mix(a,vec3(-.08,0.,part==2?-.21:.17),nap);
+        if(id==2 && part==3)a=mix(a,vec3(-2.71,.24,.31),beat(9.09,9.65,9.97,10.61));
+        if(id==1 && part==3)a=mix(a,vec3(-1.3,.27,.12),point());
+        if(id==5)a=mix(a,vec3(-2.98,0.,part==2?-.27:.27),beat(2.15,3.41,5.9,7.44));
+        if(id==6)a.x-=.96*beat(2.85,4.,7.8,9.4);
+        if(id==3 && part==2)a=mix(a,vec3(-1.76,0.,-.57),beat(3.33,3.87,4.3,5.15));
+    }
+    if((part==2||part==3) && id<W){
+        float take=ease(.43,1.20,t-gift(id));
+        vec3 upDir=mat[id]*normalize(vec3(part==2?.13:-.13,1.,.16));
+        a=mix(a,vec3(-3.14159+asin(upDir.z),0.,atan(-upDir.x,upDir.y)),take);
+    }
+    if(part>=4){
+        a.x=-1.43-pitchFor(id,h)+.035*sin(t*1.4+f);
+        if(id==7 || id==4)a.x+=.14*sin(t*(2.+h)+f+float(part)*3.);
+    }
+    return a;
+}
 void pose() {
     N = int(S.y + 0.5); W = int(Boom.w + 0.5);
     for (int i = 0; i < N; i++) {
         float s = float((i + 1) / 2) * (i % 2 == 1 ? -1.0 : 1.0) + (N % 2 == 0 ? 0.5 : 0.0), h = hash11(float(i) * 7.1 + 3.0);
         float lean = ease(SHOW + 0.8, SHOW + 2.6, t) * (N > 1 ? 1.0 : 0.0), side = s > 0.0 ? 1.0 : s < 0.0 ? -1.0 : 0.0;     // 별이 쏟아진 뒤 옆 사람 쪽으로 기댐
         pos[i] = vec3(s * GAP - side * 0.10 * lean, 0.34, bankZ(s * GAP) + 0.27 + 0.05 * h);
-        mat[i] = transpose(turn(vec3(-0.20 - 0.05 * h + 0.012 * sin(t * 1.1 + h * 9.0), PI - 0.086 * s + 0.10 * (h - 0.5), 0.025 * sin(t * 0.7 + h * 20.0) + side * 0.16 * lean * (0.8 + 0.4 * h))));
+
+        float bow=(i==0?.26*reach():0.)+(i==3?.11*beat(2.92,3.65,4.3,5.2):0.);
+        mat[i]=transpose(turn(vec3(pitchFor(i,h),PI-.069*s+.09*(h-.5),bow+.018*sin(.71*t+h*20.)+side*.14*lean)));
+        pos[i]+=transpose(mat[i])*vec3(0,4.*SIZE,0)-vec3(0,4.*SIZE,0);
+        if(i==0)pos[i].x+=.085*reach(); if(i==2)pos[i].y+=.026*restAmt();
+
     }
     flash = vec3(0.55, 0.65, 0.8) * exp(-pow(abs(intro - 11.6) / 0.65, 2.0)) * 0.5;
     for (int i = 0; i < W; i++) flash += tint(i) * exp(-pow((t - born(i) - 0.62) / 0.34, 2.0)) * 1.15;
@@ -215,9 +279,9 @@ vec2 arms(int i) {
     float h = hash11(float(i) * 4.3 + 8.0), own = i < W ? ease(0.0, 0.35, t - born(i)) * (1.0 - ease(1.2, 1.7, t - born(i))) : 0.0;
     float joy = ease(SHOW + 0.3 + h, SHOW + 0.8 + h, t) * (1.0 - ease(SHOW + 4.2, SHOW + 4.9, t)), take = i < W ? ease(gift(i) + 0.4, gift(i) + 1.2, t) : 0.0;
     vec2 a = h < 0.5 ? vec2(own, 0) : vec2(0, own);
-    return max(a, max(vec2(h < 0.65, h > 0.35) * joy, vec2(take)));
+    return max(a, max(vec2(i==3 || i==5, i==5 || i==6 || i==1) * joy, vec2(take)));
 }
-vec3 palm(int i) { return pos[i] + vec3(0, 1.22 + 0.012 * sin(t * 2.0 + float(i)), -0.10); }
+vec3 palm(int i) { return pos[i] + transpose(mat[i])*vec3(0,.3375,0) + vec3(0, .965 + .012*sin(t*2.+float(i)), .10); }
 
 float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
     vec3 o = ro - pos[id]; float b = dot(o, rd), c = dot(o, o) - 1.75;
@@ -225,8 +289,13 @@ float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
     who = id; bool slim = skinAt(ivec2(0)).r > 0.5; float arm = slim ? 3.0 : 4.0, best = 1e9, f = float(id), h = hash11(f * 7.1 + 3.0);
     vec3 r0 = mat[id] * o / SIZE, d0 = mat[id] * rd / SIZE; vec2 up = arms(id);
     float s = pos[id].x, wave = ease(SHOW, SHOW + 1.0, t) * (1.0 - ease(SHOW + 4.2, SHOW + 4.9, t)) * 0.22 * sin(t * 7.0 + f * 2.0);
-    float look = 0.0;       // 지나가는 별을 고개로 따라감
-    for (int i = 0; i < W; i++) { float k = t - born(i); if (k > 0.0 && k < 1.6) look += (i % 2 == 0 ? 1.0 : -1.0) * mix(-0.45, 0.45, ease(0.0, 0.95, k)) * ease(0.0, 0.2, k) * (1.0 - ease(1.0, 1.6, k)); }
+
+    float look=0.;
+    for(int bidx=0;bidx<W;bidx++){
+        float k=t-born(bidx)-lag(id)*.33;
+        if(k>0. && k<1.53 && (id==bidx || (id+2*bidx)%5<2))
+            look+=(bidx%2==0?1.:-1.)*mix(-.27,.33,ease(.0,.91,k))*ease(.0,.32,k)*(1.-ease(.93,1.53,k));
+    }
     for (int i = 0; i < 6; i++) {
         vec3 ctr, e, piv, ang; vec2 uv, uv2;
         if (i == 0) { ctr = vec3(0, 12, 0); e = vec3(4); uv = vec2(0); uv2 = vec2(32, 0); piv = vec3(0, 8, 0); ang = vec3(-0.16 - 0.34 * ease(2.8, 6.5, intro) - 0.10 * h, -look + 0.16 * sin(t * 0.5 + f * 2.4), 0.06 * sin(t * 0.6 + f)); }
@@ -235,7 +304,7 @@ float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
         else if (i == 3) { ctr = vec3(4.0 + arm * 0.5, 2, 0); e = vec3(arm * 0.5, 6, 2); uv = vec2(32, 48); uv2 = vec2(48, 48); piv = vec3(5, 6, 0); ang = mix(vec3(0.46, 0, 0.16), vec3(-2.72 - wave, 0, -0.10), up.y); }
         else if (i == 4) { ctr = vec3(-2, -10, 0); e = vec3(2, 6, 2); uv = vec2(0, 16); uv2 = vec2(0, 32); piv = vec3(-2, -4, 0); ang = vec3(-1.18 + 0.10 * sin(t * 1.6 + f * 3.0), 0, -0.08); }
         else { ctr = vec3(2, -10, 0); e = vec3(2, 6, 2); uv = vec2(16, 48); uv2 = vec2(0, 48); piv = vec3(2, -4, 0); ang = vec3(-1.18 - 0.10 * sin(t * 1.6 + f * 3.0), 0, 0.08); }
-        mat3 m = transpose(turn(ang)); vec3 r = m * (r0 - piv) + piv, q = m * d0, n; vec4 k;
+        ang=acting(id,i,ang,h,look); mat3 m = transpose(turn(ang)); vec3 r = m * (r0 - piv) + piv, q = m * d0, n; vec4 k;
         for (int l = 0; l < 2; l++) {
             float z = box(r, q, ctr, e, l == 0 ? 0.0 : i == 0 ? 0.5 : 0.25, l == 0 ? uv : uv2, e * 2.0, k, n);
             if (z >= 0.0 && z < best && (l == 0 || k.a > 0.5)) { best = z; alb = k.rgb; nor = transpose(mat[id]) * (transpose(m) * n); }
@@ -289,7 +358,12 @@ vec3 treeline(vec3 ro, vec3 rd, vec3 base, float limit) {
 }
 
 // 두 고목만 지면에 고정한다. 잎 사이로 보이는 별과 능선은 sky()에서 한 번만 그린다.
-vec3 woodland(vec3 ro, vec3 rd, vec3 base, float limit) {
+float grove(vec3 rd){
+        return 1.-ease(6.70,7.75,intro);
+    }
+    vec3 woodland(vec3 ro, vec3 rd, vec3 base, float limit) {
+        if(grove(rd)<=0.) return base;
+        vec3 clearSky=base;
     base = treeline(ro,rd,base,limit);
     // 각 지면의 절반에 해당하는 평면 z + 0.42 * abs(x) = 13.
     float side = (ro.x*rd.z + (13.0-ro.z)*rd.x < 0.0) ? -1.0 : 1.0;
@@ -314,7 +388,7 @@ vec3 woodland(vec3 ro, vec3 rd, vec3 base, float limit) {
         float cover = smoothstep(0.09,0.90,leaves.a)*smoothstep(0.0,0.10,reach);
         forest = mix(forest, leaves.rgb*(0.15+0.21*leaves.rgb)*vec3(0.66,0.83,1.0),cover);
     }
-    return forest;
+    return mix(clearSky,forest,grove(rd));
 }
 
 // 숲 끝의 줄기에서 호수 쪽으로 기울어진 가지. 시선이 옆을 지나도 잎 사이로 하늘이 보인다.
@@ -356,7 +430,7 @@ vec3 undergrowth(vec3 ro, vec3 rd, vec3 color, float limit, vec2 start, vec2 spa
 }
 
 // 나뭇잎은 먼 숲보다 가까운 위치에 걸어 카메라 이동에 따른 시차를 남긴다.
-vec3 canopy(vec3 ro, vec3 rd, vec3 color, float limit) {
+vec3 branches(vec3 ro, vec3 rd, vec3 color, float limit) {
     if (rd.z > 0.2 && rd.y < 0.14) {
         color = undergrowth(ro,rd,color,limit,vec2(-4.0,19.0),vec2(-16.0,-3.0),3.1);
         color = undergrowth(ro,rd,color,limit,vec2(16.0,16.0),vec2(-22.0,3.0),2.45);
@@ -382,7 +456,12 @@ vec3 canopy(vec3 ro, vec3 rd, vec3 color, float limit) {
 }
 
 // 2방향으로 엇갈린 풀숲. 밑동은 고정하고 가늘어진 끝만 바람에 기울인다.
-vec3 meadow(vec3 ro, vec3 rd, float limit, vec3 color) {
+vec3 canopy(vec3 ro, vec3 rd, vec3 color,float limit){
+        float v=grove(rd);
+        if(v<=0.)return color;
+        return mix(color,branches(ro,rd,color,limit),v);
+    }
+    vec3 meadow(vec3 ro, vec3 rd, float limit, vec3 color) {
     if (rd.y >= -0.02 || ro.y + rd.y*limit > 0.32) return color;
     float endRay = min(min(-ro.y/rd.y,limit),21.0);
     if (ro.y + endRay*rd.y > 0.32) return color;
@@ -440,7 +519,7 @@ vec3 fireflies(vec3 ro, vec3 rd, float zhit) {
 }
 
 // 소주병과 잔 (수학으로 깎은 모양). 재료: 1 병 유리, 2 뚜껑, 3 잔
-const vec3 BOT1 = vec3(0.38, 0.0, 0.02), BOT2 = vec3(0.62, 0.0, -0.10), CUP1 = vec3(-0.30, 0.0, 0.12), CUP2 = vec3(-0.17, 0.0, -0.06);
+const vec3 BOT1 = vec3(0.38, 0.0, 0.02), BOT2 = vec3(0.62, 0.0, -0.10), CUP1 = vec3(-0.30, 0.0, 0.12), CUP2 = vec3(-0.212, 0.0, -0.10);
 float bottle(vec3 p, out float cap) {           // 높이 0~0.40, 바닥 가운데가 원점
     float y = p.y, r = length(p.xz);
     float rad = 0.055 - 0.030 * smoothstep(0.215, 0.325, y) - 0.004 * (1.0 - sat(y / 0.010)) + 0.0015 * smoothstep(0.372, 0.376, y);
@@ -496,8 +575,8 @@ vec3 glassLook(vec3 p, vec3 n, vec3 rd, float m, vec3 lp) {
 vec3 scene(vec2 c) {
     pose();
     // 서버의 첫 개인 소원까지를 13초로 정규화해 구버전에서도 자막과 겹치지 않는다.
-    float orbit = ease(4.65, 8.45, intro), angle = PI * orbit;
-    float lift = ease(11.0, 12.95, intro), settle = ease(12.1, 14.0, intro);
+    float orbit = ease(4.42, 7.85, intro), angle = PI * orbit;
+    float lift = ease(11.0, 12.95, intro), settle = ease(13.15, 15.45, intro);
     float fin = ease(SHOW + 2.6, SHOW + 6.2, t);
     float spread = float(N) * GAP * 0.5;
     float front = max(4.0, 1.3 + spread * 1.06);
@@ -505,19 +584,19 @@ vec3 scene(vec2 c) {
     float lake = ease(6.0, 9.25, intro) * (1.0 - settle);
     float sweep = ease(5.6, 7.95, intro) * (1.0 - ease(7.95, 11.2, intro));
     vec3 ro = vec3((spread + 3.0) * sin(angle) + 2.1 * sweep + 0.1 * sin(t * 0.17),
-                   mix(1.53, 1.02, orbit) + lake * (1.55 + back * 0.27) + 0.02 * sin(t * 0.6),
+                   mix(1.53, 1.02, orbit) + lake * (1.55 + back * 0.27) + 0.02 * sin(t * 0.6) * (1.0 - lake),
                    0.42 - cos(angle) * mix(front, back, orbit) - 0.35 * fin);
     // 호수에 비친 유성부터 보여 준 다음 같은 유성이 보이도록 시선을 들어 올린다.
     float pitch = mix(-3.0, -16.0, ease(5.3, 9.0, intro)) - 5.5 * ease(9.0, 10.2, intro);
-    pitch = mix(pitch, 19.0 + 2.5 * fin, lift);
+    pitch = mix(pitch, 19.0 + 1.5 * fin + 24.0 * ease(SHOW+1.88,SHOW+3.76,t)*(1.-ease(SHOW+6.12,SHOW+7.98,t)) - 11.9*ease(SHOW+6.44,SHOW+8.15,t), lift);
     float yaw = degrees(atan(-ro.x, ro.z - 0.42)) + 9.0 * sweep;
     vec3 lead = mix(leadStart(), leadEnd(), sat(leadTime()));
-    yaw += degrees(atan(lead.x, -lead.z)) * 0.3 * ease(9.4, 10.4, intro) * (1.0 - lift);
-    vec3 f = aim(yaw, pitch);
-    float rise = ease(T.y - 4.2, T.y - 0.2, t);
-    ro += vec3(0, 2.2, 0.6) * rise * rise; f = normalize(mix(f, aim(0.0, 62.0), rise));
-    vec3 r = normalize(cross(f, vec3(0.010 * sin(t * 0.3), 1, 0))), u = cross(r, f);
-    float zoom = 1.30, px = 1.0 / (zoom * 450.0); vec3 rd = normalize(f * zoom + r * c.x * T.z + u * c.y);
+    yaw += degrees(atan(lead.x, -lead.z)) * 0.66 * ease(9.0, 10.32, intro) * (1.0 - lift);
+    vec3 f = aim(yaw, pitch); f=normalize(mix(f,normalize(vec3(1.08,.60,.82)-ro),.87*beat(5.74,7.2,8.33,9.91)));
+    float rise = ease(SHOW+9.53, SHOW+12.52,t);
+    ro += vec3(0, 2.2, 0.6) * rise * rise; f = normalize(mix(f, C(), rise));
+    vec3 r = normalize(cross(f, vec3(0.010 * (1.-rise) * sin(t * 0.3), 1, 0))), u = cross(r, f);
+    float zoom = (1.30 + .85*beat(5.7,7.23,8.3,9.83)) * (1.0 + 1.15 * ease(8.75,10.42,intro) * (pow(1.0-ease(10.83,12.65,intro),2.0))), px = 1.0 / (zoom * 450.0); vec3 rd = normalize(f * zoom + r * c.x * T.z + u * c.y);
 
 
     float z = 1e9; vec3 alb = vec3(0), n = vec3(0), col = vec3(0), a, b, q; bool hit = false; float dim = 1.0;
@@ -591,8 +670,31 @@ vec3 scene(vec2 c) {
     bool shade = hit; float glow = 0.0; int hid = -1;
     for (int i = 0; i < N; i++) { float k = person(i, ro, rd, a, b); if (k > 0.0 && k < z) { z = k; alb = pow(a, vec3(1.7)) + 0.012; n = b; shade = true; dim = 1.0; hid = i; } }
     { // 등불과 술병
-        float k = crate(ro, rd, lampAt + vec3(0, -0.02, 0), vec3(0.13, 0.17, 0.13), b, q);
-        if (k > 0.0 && k < z) { z = k; n = b; shade = true; float bar = max(step(0.80, abs(q.y)), max(step(0.80, abs(q.x)) * step(0.80, abs(q.z)), 0.0)); alb = vec3(0.10, 0.07, 0.05); if (bar < 0.5) { shade = false; col = LAMP_C * vec3(1.5, 1.35, 1.1) * (1.15 - 0.45 * abs(q.y)) * (0.92 + 0.08 * noise2(vec2(t * 5.0, 7.0))); } }
+
+        float k=crate(ro,rd,lampAt+vec3(0,.066,0),vec3(.186,.323,.186),b,q);
+        if(k>0. && k<z){
+            for(int j=0;j<9;j++){
+                vec3 center=vec3(0), halfsize=vec3(.159,.163,.159);
+                if(j==1){center.y=-.204;halfsize=vec3(.184,.044,.184);}
+                if(j==2){center.y=.195;halfsize=vec3(.184,.036,.184);}
+                if(j==3){center.y=.251;halfsize=vec3(.115,.023,.115);}
+                if(j==4){center.y=.368;halfsize=vec3(.088,.018,.023);}
+                if(j==5||j==6){center=vec3(j==5?.07:-.07,.314,0);halfsize=vec3(.018,.045,.023);}
+                if(j==7||j==8){center.y=j==7?-.15:.15;halfsize=vec3(.169,.013,.169);}
+                k=crate(ro,rd,lampAt+center,halfsize,b,q);
+                if(k<=0. || k>=z)continue;
+                z=k;shade=false;
+                float x=b.x!=0.?q.z:q.x;
+                float u=floor((x+1.)*5.)-4.5,v=floor((q.y+1.)*5.)-4.5;
+                float pat=hash21(vec2(u,v)+float(j)*11.);
+                col=vec3(.019,.026,.054)*(.72+.7*pat+.85*max(0.,b.y));
+                if(j==0 && abs(u)<4. && !(abs(u)>3. && abs(v)>3.)){
+                    float hot=clamp(1.24-length(vec2(u,v+.7))*.23+.22*pat,0.,1.);
+                    col=mix(vec3(1.,.125,.009),vec3(2.,1.22,.36),hot*hot)*(.92+.08*noise2(vec2(t*5.,7.)));
+                }else if(j==7||j==8)col=vec3(.38,.125,.028)*(.78+.35*pat);
+                else if(j==1||j==2)col+=vec3(.045,.026,.015)*step(.48,abs(q.y));
+            }
+        }
     }
     if (shade) {
         q = ro + rd * z; col = light(q, n, alb, rd, dim);
@@ -621,7 +723,7 @@ vec3 scene(vec2 c) {
             }
         }
     }
-    { vec3 l = lampAt - ro; float k = dot(l, rd); if (k < z + 0.3) { float r2 = dot(l, l) - k * k; col += LAMP_C * 0.016 / (r2 + 0.055); } }
+    { vec3 l = lampAt - ro; float k = dot(l, rd); if (k < z + 0.3) { float r2 = dot(l, l) - k * k; col += LAMP_C * 0.010 / (r2 + 0.075); } }
     col = meadow(ro,rd,z,col);
     col = canopy(ro,rd,col,z);
     col += fireflies(ro, rd, z);
