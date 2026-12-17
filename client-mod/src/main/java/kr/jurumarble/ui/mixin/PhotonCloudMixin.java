@@ -15,7 +15,20 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class PhotonCloudMixin {
 	@ModifyReturnValue(method = "readFile", at = @At("RETURN"), require = 0, remap = false)
 	private static String jurumarble$indoorClouds(String src) {
-		String mix = "fragment_color * clouds_and_aurora.w + clouds_and_aurora.xyz";
+		if (src == null) return null;
+        // Photon 1.4 and the bundled Juru variant. Bypass the cached layer as well as the sky map.
+        src = src.replace("vec4 read_clouds_and_aurora(vec2 uv, out float apparent_distance) {",
+            "vec4 read_clouds_and_aurora(vec2 uv, out float apparent_distance) { if(juruClearSky){apparent_distance=60000.0;return vec4(0.0,0.0,0.0,1.0);}")
+            .replace("float get_cloud_shadows(sampler2D cloud_shadow_map, vec3 scene_pos) {",
+            "float get_cloud_shadows(sampler2D cloud_shadow_map, vec3 scene_pos) { if(juruClearSky)return 1.0;");
+        if (src.contains("vec4 get_clouds_and_aurora("))
+            src = src.replace("clouds_apparent_distance = 1e6;", "clouds_apparent_distance = 1e6; if(juruClearSky)return vec4(0.0,0.0,0.0,1.0);");
+        if (src.contains("out vec3 fog_transmittance;") && src.contains("ivec2 fog_texel = ivec2(gl_FragCoord.xy);"))
+            src = src.replace("void main() {", "void main() { if(juruClearSky){fog_scattering=vec3(0.0);fog_transmittance=vec3(1.0);return;}");
+        if (src.contains("out vec4 clouds;") && src.contains("CloudsResult result = draw_clouds("))
+            src = src.replace("void main() {", "void main() { if(juruClearSky){clouds=vec4(0.0,0.0,0.0,1.0);clouds_data=vec2(60000.0,0.0);return;}");
+        if(src.contains("juruClearSky")) src = "#ifndef JURU_CLEAR_SKY_UNIFORM\n#define JURU_CLEAR_SKY_UNIFORM\nuniform bool juruClearSky;\n#endif\n" + src;
+        String mix = "fragment_color * clouds_and_aurora.w + clouds_and_aurora.xyz";
 		if (src == null || !src.contains(mix)) return src;
 		String sky = src.contains("sqr(clouds_apparent_distance) < length_squared(position_view)") ? "light_levels.y"
 				: src.contains("uniform float eye_skylight;") ? "eye_skylight" : null;

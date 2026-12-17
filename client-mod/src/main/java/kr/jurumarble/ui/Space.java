@@ -23,7 +23,9 @@ public final class Space {
 	}
 
 	public static boolean here() {
-		if (CAMERA == null || Minecraft.getInstance().level == null) return false;
+		if (Minecraft.getInstance().level == null) return false;
+        if (SanctuarySky.active() || kr.jurumarble.ui.mafia.Cine.sanctuaryScene()) return true;
+        if (CAMERA == null) return false;
 		try { return (boolean) CAMERA.invokeExact(); } catch (Throwable e) { return false; }
 	}
 

@@ -142,7 +142,10 @@ public final class Cine {
 	}
 
 	/** 지금 배 밖에서 찍는 중인지 (내 팔을 안 그림) */
-	public static boolean filming() { return outside; }
+	public static boolean sanctuaryScene() {
+        return ("star".equals(kind) || "coaster".equals(kind)) && now() <= len + 1;
+    }
+    public static boolean filming() { return outside; }
 
 	// ───────────── 프레임 ─────────────
 
