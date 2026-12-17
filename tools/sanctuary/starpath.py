@@ -43,7 +43,7 @@ shapes=[
 [(-76,0),(0,-74),(49,-3),(-24,69),(-76,0),(-24,69),(18,104),(100,120)],
 [(-145,58),(-102,-11),(-32,-29),(22,-73),(103,-48),(145,17),(83,27),(22,-73)]]
 # The original 24 figures keep their vertices, order and glow. Add one upright hourglass
-# at 64.5 degrees above the crown and swan, projected from a tangent plane.
+# at 73 degrees above the crown and swan, projected from a tangent plane.
 for i in range(25):
     if i<24:
         x0=238+i%8*512+(i//8%2)*170
@@ -52,7 +52,7 @@ for i in range(25):
         c,s=np.cos(theta),np.sin(theta)
         points=[(int(x0+(x*c-y*s)/np.sin(y0*np.pi/h)),int(y0+x*s+y*c)) for x,y in shapes[i%5]]
     else:
-        az,el=1006*2*np.pi/w,(.5-290/h)*np.pi
+        az,el=1006*2*np.pi/w,(.5-194/h)*np.pi
         points=[]
         for x,y in shapes[0]:
             east,up=x*np.pi/h,-y*np.pi/h

@@ -6,6 +6,10 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import static java.lang.Math.*;
@@ -33,6 +37,7 @@ public final class SanctuarySky {
     private static void sync(int scene,int tick){
         long now=System.nanoTime();
         if(scene!=2)layers=null;
+        if(scene!=1)SanctuaryGiver.clear();
         boolean near=scene==1 && tick==0;
         if(near && (!approaching || !active()))approachStart=now;
         approaching=near;
@@ -43,16 +48,19 @@ public final class SanctuarySky {
         }
         filming=scene==2 && tick>=0;
     }
+    public static boolean shadowFree(){
+        return active();
+    }
     public static boolean approaching(){return approaching && active() && mode==1;}
     // Ease back to the exact first orbit pose without moving the player off the bridge.
     public static Pose approach(float partial){
         var eye=net.minecraft.client.Minecraft.getInstance().player.getEyePosition(partial);
         double k=ramp((System.nanoTime()-approachStart)/1300000000.);
-        double x=eye.x+(38*sin(toRadians(-12))-eye.x)*k;
-        double z=eye.z-.65+(18-38*cos(toRadians(-12))-eye.z+.65)*k;
-        double y=eye.y+(215-eye.y)*k;
+        double x=eye.x+(10.5*sin(toRadians(-24))-eye.x)*k;
+        double z=eye.z-.65+(18-10.5*cos(toRadians(-24))-eye.z+.65)*k;
+        double y=eye.y+(207-eye.y)*k;
         return new Pose(x,y,z,(float)toDegrees(atan2(x,18-z)),
-            (float)toDegrees(atan2(y-184-3.5*k,hypot(x,18-z))));
+            (float)toDegrees(atan2(y-184-15*k,hypot(x,18-z))));
     }
     public static boolean filming(){return filming && active() && mode==2;}
     public record Pose(double x,double y,double z,float yaw,float pitch){}
@@ -83,9 +91,12 @@ public final class SanctuarySky {
         if(elapsed<100){
             double ease=ramp((elapsed-28)/32);
             double angle=toRadians(-12*(1-ease)), height=47-27.5*ease+2*ramp((elapsed-40)/20);
-            double distance=38+2*ease;
+            double settle=ramp(elapsed/28);
+            angle-=toRadians(12*(1-settle));
+            double distance=10.5+27.5*settle+2*ease;
+            height-=8*(1-settle);
             return new Pose(distance*sin(angle),168+height,18-distance*cos(angle),(float)toDegrees(angle),
-                (float)toDegrees(atan2(27.5*(1-ease),distance)));
+                (float)toDegrees(atan2((8+19.5*settle)*(1-ease),distance)));
         }
         double tick=elapsed-20;
         double push=ramp((tick-80)/34), fall=clamp((tick-108)/52,0.,1.);
@@ -94,7 +105,7 @@ public final class SanctuarySky {
         double rise=layerRise(elapsed-180),turn=ramp((tick-186)/(buildTicks()+12.));
         double angle=toRadians(-2*push-12*reveal-13*wide+(buildTicks()==160?148:243)*turn);
         double radius=40-34.25*push+50.25*reveal+38*wide;
-        double grain=17.1-8.95*fall*fall;
+        double grain=17.94-(17.94-8.15)*fall*fall;
         double height=5*(1-ramp((elapsed-100)/26))+16.5+(grain-16.5)*push+(13-grain)*reveal+(10+41*rise)*wide;
         double bottom=atan2(height,radius-45), top=atan2(height-max(20,37*rise),radius+45);
         double pitch=toRadians(11)*reveal*(1-wide)+(bottom+top)*.5*wide;
@@ -130,7 +141,31 @@ public final class SanctuarySky {
             return new Ride(on,ids);
         }
     }
+    private record Audio(int id,float volume,float pitch) implements CustomPacketPayload {
+        static final Type<Audio> ID=new Type<>(Identifier.fromNamespaceAndPath("juru","sanctuary_audio"));
+        public Type<Audio> type(){return ID;}
+        void write(FriendlyByteBuf b){b.writeByte(id);b.writeFloat(volume);b.writeFloat(pitch);}
+        static Audio read(FriendlyByteBuf b){return new Audio(b.readUnsignedByte(),b.readFloat(),b.readFloat());}
+        void play(){
+            var event=switch(id){
+                case 0 -> SoundEvents.WOODEN_TRAPDOOR_OPEN;
+                case 1 -> SoundEvents.SAND_PLACE;
+                case 2 -> SoundEvents.WOODEN_TRAPDOOR_CLOSE;
+                case 3 -> SoundEvents.BELL_BLOCK;
+                case 4 -> SoundEvents.AMETHYST_BLOCK_CHIME;
+                default -> null;
+            };
+            if(event==null || !(volume>0 && volume<=1 && pitch>=.5f && pitch<=2))return;
+            // Relative playback follows the listener through camera cuts, without world falloff.
+            net.minecraft.client.Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
+                event.location(),SoundSource.MASTER,volume,pitch,SoundInstance.createUnseededRandom(),
+                false,0,SoundInstance.Attenuation.NONE,0,0,0,true));
+        }
+    }
     static void init(){
+        PayloadTypeRegistry.clientboundPlay().register(Audio.ID,CustomPacketPayload.codec(Audio::write,Audio::read));
+        ClientPlayNetworking.registerGlobalReceiver(Audio.ID,(m,c)->m.play());
+        SanctuaryGiver.init();
         PayloadTypeRegistry.clientboundPlay().register(Ride.ID,CustomPacketPayload.codec(Ride::write,Ride::read));
         ClientPlayNetworking.registerGlobalReceiver(Ride.ID,(m,c)->{
             if(m.on()){
@@ -147,10 +182,11 @@ public final class SanctuarySky {
             if(m.mode()==3 || m.mode()==0)kr.jurumarble.ui.mafia.CoasterShow.entrance(m.mode()==3);
             if(m.mode()==3)return;
             sync(m.mode(),m.tick());expires=System.nanoTime()+3500000000L;mode=m.mode();if(mode==0)camera(true);});
-        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
+        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{SanctuaryGiver.clear();camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
         LevelRenderEvents.COLLECT_SUBMITS.register(SanctuarySky::draw);
     }
     static void draw(LevelRenderContext ctx){
+        if(active() && mode==1)SanctuaryGiver.draw(ctx);
         if(filming())SanctuaryWave.draw(ctx,sceneTick()-180);
         if(!active())return;
         // Same steady sidereal drift as the original dome. Only the initial bearing is cued
@@ -159,7 +195,7 @@ public final class SanctuarySky {
         double phase=((seconds-75)*.003-1006.5*2*PI/4096)%(2*PI);
         float spin=(float)sin(phase),turn=(float)cos(phase);
         // The raised camera must see the player and the bottom of the floating glass.
-        Point[][] sky=mode==2 || approaching()?SPHERE:MESH;
+        Point[][] sky=SPHERE;
         // Keep the skydome beyond the far rim even at the widest orbit.
         float radiusScale=mode==2?(float)max(1,(ctx.levelState().cameraRenderState.pos.distanceTo(
             new net.minecraft.world.phys.Vec3(0,184,18))+52)/78):1;
@@ -173,18 +209,13 @@ public final class SanctuarySky {
     }
     private static final int COLS=128,ROWS=80;
     private record Point(float x,float y,float z,float u,float v){}
-    private static final Point[][] MESH=new Point[ROWS+1][COLS+1];
     private static final Point[][] SPHERE=new Point[ROWS+1][COLS+1];
     static {
         for(int j=0;j<=ROWS;j++) for(int i=0;i<=COLS;i++){
             float u=(float)i/COLS,v=(float)j/ROWS;
             double a=u*2*PI,b=(.5-v)*PI;
-            // Project the bottom along view rays so the sky covers the masked support surface.
-            double radius=b<0?min(108,5.1/-sin(b)):108;
             SPHERE[j][i]=new Point((float)(78*cos(b)*sin(a)),(float)(78*sin(b)),
                 (float)(78*cos(b)*cos(a)),u,v);
-            MESH[j][i]=new Point((float)(radius*cos(b)*sin(a)),(float)(radius*sin(b)),
-                (float)(radius*cos(b)*cos(a)),u,v);
         }
     }
 }

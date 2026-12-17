@@ -48,14 +48,14 @@ for si in range(0, len(chars), SHEET):
 providers.append({"type": "reference", "id": "minecraft:default"})
 os.makedirs(os.path.join(out, "font"), exist_ok=True)
 json.dump({"providers": providers}, open(os.path.join(out, "font/galmuri.json"), "w", encoding="utf-8"))
-# Action bars have less vertical space than the shop. Reuse the same textures.
+# Keep the native pixel grid. Resampling a 16px cell to 11px drops Korean strokes.
 small = []
 for provider in providers:
     item = provider.copy()
     if item["type"] == "space":
         item["advances"] = {" ": 3, "　": 8}
     elif item["type"] == "bitmap":
-        item.update(height=11, ascent=7)
+        item.update(height=C, ascent=7 + TOP)
     small.append(item)
 with open(os.path.join(out, "font/sanctuary.json"), "w", encoding="utf-8") as dest:
     json.dump({"providers": small}, dest, ensure_ascii=False)

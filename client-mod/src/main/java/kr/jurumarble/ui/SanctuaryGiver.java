@@ -1,0 +1,133 @@
+package kr.jurumarble.ui;
+
+import java.util.UUID;
+import com.mojang.blaze3d.vertex.PoseStack;
+import kr.jurumarble.ui.mafia.MafiaHud;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import org.joml.Matrix4f;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.PlayerModelType;
+
+/** Render a skin projection at the far lip without moving the real player. */
+final class SanctuaryGiver {
+    private record Cue(UUID id, int tick, int index, int count) implements CustomPacketPayload {
+        static final Type<Cue> ID = new Type<>(Identifier.fromNamespaceAndPath("juru","sanctuary_pour_v2"));
+        public Type<Cue> type(){return ID;}
+        void write(FriendlyByteBuf b){b.writeUUID(id);b.writeByte(tick);b.writeByte(index);b.writeByte(count);}
+        static Cue read(FriendlyByteBuf b){return new Cue(b.readUUID(),b.readUnsignedByte(),b.readUnsignedByte(),b.readUnsignedByte());}
+    }
+    private static final int DURATION=148;
+    private static int index,count;
+    private static UUID giver;
+    private static long start;
+    private static PlayerModel normal, slim;
+    static void init(){
+        PayloadTypeRegistry.clientboundPlay().register(Cue.ID,CustomPacketPayload.codec(Cue::write,Cue::read));
+        ClientPlayNetworking.registerGlobalReceiver(Cue.ID,(cue,ctx)->{
+            if(cue.tick>=DURATION || cue.count>8 || cue.index>=cue.count)return;
+            index=cue.index; count=cue.count;
+            long target=System.nanoTime()-cue.tick*50000000L;
+            if(cue.tick==0 || !cue.id.equals(giver))start=target;
+            else start+=(target-start)/4;
+            giver=cue.id;
+        });
+    }
+    static void clear(){giver=null;normal=slim=null;}
+    private static float ease(double v){
+        float f=(float)Math.clamp(v,0.,1.);
+        return f*f*(3-2*f);
+    }
+    static void draw(LevelRenderContext ctx){
+        if(giver==null)return;
+        double t=(System.nanoTime()-start)/50000000.;
+        if(t>=DURATION){giver=null;return;}
+        float opacity=ease(t/16)*ease((146-t)/18);
+        if(opacity<.01)return;
+        var skin=MafiaHud.skin(giver);
+        // Bake a separate vanilla rig. Animation mods must not replace the scripted arm rotations.
+        if(normal==null)normal=new PlayerModel(PlayerModel.createMesh(CubeDeformation.NONE,false).getRoot().bake(64,64),false);
+        if(slim==null)slim=new PlayerModel(PlayerModel.createMesh(CubeDeformation.NONE,true).getRoot().bake(64,64),true);
+        PlayerModel model=skin.model()==PlayerModelType.SLIM?slim:normal;
+        var cam=ctx.levelState().cameraRenderState.pos;
+        float walk=1-ease(t/30),exit=ease((t-114)/32);
+        float yaw=1.16f*(1-ease((t-14)/16))+1.65f*ease((t-106)/15);
+        double radius=5.32+.65*(walk+exit),az=.83*walk-.91*exit;
+        float step=(float)Math.sin(4*Math.PI*t/30)*ease(t/6)*(1-ease((t-23)/7))
+            +(float)Math.sin(4*Math.PI*(t-114)/32)*ease((t-114)/6)*(1-ease((t-140)/6));
+        float lift=ease((t-28)/16)-ease((t-99)/12);
+        float lean=ease((t-39)/13)-ease((t-90)/14);
+        float tilt=ease((t-38)/14)-ease((t-90)/13);
+        if(t>=54 && t<97)stream(ctx,t,index,count);
+        int color=((int)(255*opacity)<<24)|0xffffff;
+        ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),
+            RenderTypes.entityTranslucent(skin.body().texturePath()),(pose,out)->{
+                var stack=new PoseStack();
+                stack.last().set(pose);
+                stack.translate(radius*Math.sin(az)-cam.x,168+31.43+4.8-cam.y+.15*Math.abs(step),
+                    18+radius*Math.cos(az)-cam.z);
+                stack.mulPose(new Matrix4f().rotationY(yaw));
+                stack.scale(3.2f,-3.2f,3.2f);
+                model.resetPose();
+                float bend=.43f*lean;
+                float dz=-12*(float)Math.sin(bend), dy=12*(1-(float)Math.cos(bend));
+                model.body.xRot=bend;
+                model.body.z=model.head.z=dz;
+                model.body.y=model.head.y=dy;
+                model.head.xRot=.16f+.51f*lean-.14f*lift;
+                model.head.yRot=-.28f*walk+.24f*tilt+.34f*(ease((t-103)/8)-ease((t-116)/11));
+                model.head.zRot=-.1f*tilt;
+                model.rightArm.z=model.leftArm.z=dz;
+                model.rightArm.y=2+dy+.65f*tilt;
+                model.leftArm.y=2+dy-.65f*tilt;
+                model.rightArm.xRot=-.82f-.60f*lift+.43f*tilt+.09f*step;
+                model.leftArm.xRot=-.82f-.60f*lift-.31f*tilt-.09f*step;
+                model.rightArm.yRot=-.20f+.19f*tilt;
+                model.leftArm.yRot=.20f+.14f*tilt;
+                model.rightArm.zRot=-.10f*tilt;
+                model.leftArm.zRot=.14f*tilt;
+                model.rightLeg.xRot=.59f*step+.09f*lean;
+                model.leftLeg.xRot=-.59f*step-.09f*lean;
+                model.renderToBuffer(stack,out,0xf000f0,OverlayTexture.NO_OVERLAY,color);
+            });
+    }
+
+    // The prop holds its side tilt from ticks 52..90. The pour starts two ticks later
+    // to let the server display finish interpolation. Follow the opening, not the pivot.
+    private static final Identifier SAND=Identifier.withDefaultNamespace("textures/block/sand.png");
+    private static final double TIP=Math.toRadians(128), SPOUT=2.75*7/16;
+    private static final double X=-.4-SPOUT*Math.sin(TIP), Y=34.9+SPOUT*Math.cos(TIP), Z=2.21;
+    private static void stream(LevelRenderContext ctx,double t,int index,int count){
+        var cam=ctx.levelState().cameraRenderState.pos;
+        double fill=(index+ease((t-61)/36))/count;
+        double bed=11.045+3.57*Math.cbrt(fill);
+        ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(SAND),(pose,out)->{
+            // Deterministic sub-tick emission. A fine core and a few stray specks share a draw call.
+            int first=Math.max(0,(int)Math.ceil((t-54-9)*74));
+            int end=Math.min(34*74,(int)Math.floor((t-54)*74)+1);
+            for(int i=first;i<end;i++){
+                double q=(t-54-i/74.)/9.;
+                double spread=(.026+.117*q)*(i%11==0?2.05:1);
+                double x=X-1.04*q+.72*q*q+spread*Math.sin(i*7.1);
+                double z=Z-1.55*q*q+spread*Math.cos(i*17.7);
+                double y=Y-.812*q-(Y-bed-.812)*q*q;
+                float px=(float)(x-cam.x), py=(float)(168+y-cam.y), pz=(float)(18+z-cam.z);
+                float r=.017f+.003f*(i%6);
+                int tint=switch(i%5){case 0->0xfaffcb69;case 1->0xeaffde8d;default->0xffffeaac;};
+                for(int j=0;j<4;j++){
+                    int u=j>>1,v=(j==1||j==2)?1:0;
+                    out.addVertex(pose,px+(2*u-1)*r,py+(2*v-1)*r,pz)
+                       .setColor(tint).setUv(.25f+.25f*u,.25f+.25f*v)
+                       .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xf000f0).setNormal(pose,0,0,-1);
+                }
+            }
+        });
+    }
+}

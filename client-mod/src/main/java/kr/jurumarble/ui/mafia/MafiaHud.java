@@ -136,7 +136,7 @@ public final class MafiaHud {
 		for (JsonElement e : a) to.add(UUID.fromString(e.getAsString()));
 	}
 
-	static PlayerSkin skin(UUID u) {
+	public static PlayerSkin skin(UUID u) {
 		if (DUMMY.containsKey(u)) return DUMMY.get(u);
 		PlayerInfo i = INFO.get(u);
 		var c = Minecraft.getInstance().getConnection();

@@ -2,6 +2,7 @@ package kr.jurumarble.ui.mixin;
 
 import java.util.function.BooleanSupplier;
 import kr.jurumarble.ui.Space;
+import kr.jurumarble.ui.SanctuarySky;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.*;
@@ -19,6 +20,8 @@ abstract class IrisSkyMixin {
             Class<?> f=Class.forName("net.irisshaders.iris.gl.uniform.UniformUpdateFrequency");
             h.getMethod("uniform1b",f,String.class,BooleanSupplier.class).invoke(holder,
                 f.getField("PER_FRAME").get(null),"juruClearSky",(BooleanSupplier)Space::here);
+            h.getMethod("uniform1b",f,String.class,BooleanSupplier.class).invoke(holder,
+                f.getField("PER_FRAME").get(null),"juruSanctuary",(BooleanSupplier)SanctuarySky::shadowFree);
         } catch (ReflectiveOperationException ignored) {
             // Unsupported Iris API: the GLSL bool remains false.
         }
