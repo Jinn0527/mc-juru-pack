@@ -88,6 +88,24 @@ vec3 sign_(vec3 d) {        // 하늘의 별자리
     return figure(vec2(dot(d, x), dot(d, y)) / z / 0.235, on, 0.014, 1.0) * (0.9 + 0.1 * sin(t * 2.0));
 }
 
+// 오로라: 산 위로 출렁이는 커튼 두 장. 아래 끝은 또렷한 초록, 위로 갈수록 보라로 옅어지고 세로 빛줄기가 천천히 흐름
+vec3 aurora(vec3 d, float a, float fine) {
+    if (d.y < 0.02) return vec3(0);
+    vec3 sum = vec3(0);
+    for (int k = 0; k < 2; k++) {
+        float o = float(k) * 2.3, sp = k == 0 ? 1.0 : -0.7;
+        float base = 0.22 + 0.10 * k + 0.07 * sin(a * 2.4 + o + t * 0.05 * sp) + 0.04 * sin(a * 5.3 - o + t * 0.08) + 0.06 * (noise2(vec2(a * 3.0 + o, t * 0.04)) - 0.5);   // 커튼 아래 끝의 높이
+        float u = d.y - base; if (u < -0.03) continue;
+        float rays = 0.55 + 0.45 * noise2(vec2(a * 70.0 + o * 9.0 + t * 0.25 * sp, 1.0 + float(k))) * (fine > 0.5 ? 1.0 : 0.6);
+        rays *= 0.7 + 0.3 * noise2(vec2(a * 18.0 - t * 0.12, 3.0));
+        float foot = smoothstep(-0.03, 0.0, u) * exp(-max(u, 0.0) * (6.0 + 3.0 * float(k)));                    // 아래는 또렷, 위로 옅어짐
+        float span = smoothstep(0.15, 0.55, sin(a * 0.9 + 1.2 + o) * 0.5 + 0.5 - 0.1) * smoothstep(0.25, 0.75, noise2(vec2(a * 4.0 + o * 3.0, t * 0.06 + float(k))));   // 하늘의 일부에만, 덩어리져서                            // 하늘의 일부에만
+        vec3 col = mix(vec3(0.15, 1.0, 0.45), vec3(0.55, 0.25, 0.9), sat(u * 4.0));
+        sum += col * foot * rays * rays * span * (k == 0 ? 0.30 : 0.16);
+    }
+    return sum;
+}
+
 // 뒤쪽 산: 세 겹. 먼 겹일수록 높고 뾰족하며 안개에 묻혀 밝고 푸름. 가까운 겹은 침엽수 숲
 float crest(float x, int n) {      // 깎인 능선 (봉우리가 뾰족, 골짜기가 둥긂)
     float s = 0.0, a = 0.5, w = 0.0;
@@ -98,13 +116,13 @@ float range(float a, int k) {     // k = 0 먼 산, 1 중간, 2 앞 숲. 높이�
     if (k == 0) return 0.040 + 0.150 * pow(crest(a * 1.5 + 11.0, 5), 1.5) * (0.55 + 0.45 * noise2(vec2(a * 0.6, 2.0)));
     if (k == 1) return 0.030 + 0.075 * pow(crest(a * 2.6 + 2.0, 4), 1.3);
     float h = 0.018 + 0.022 * noise2(vec2(a * 3.0 + 7.0, 4.0)) + 0.008 * noise2(vec2(a * 11.0, 9.0));
-    float wood = smoothstep(0.30, 0.65, noise2(vec2(a * 9.0 + 1.0, 6.0))), t = 0.0;     // 숲이 우거진 곳과 빈 곳
-    for (int j = 0; j < 2; j++) {           // 엇갈린 두 줄의 침엽수: 크기와 자리가 제각각
-        float f = j == 0 ? 130.0 : 83.0, x = a * f + 0.37 * float(j), id = floor(x), r = hash11(id + 17.0 * float(j)), c = fract(x) - 0.2 - 0.6 * hash11(id * 1.3 + 4.0);
-        float tall = (0.008 + 0.018 * r) * wood * step(0.12, r) * (j == 0 ? 1.0 : 0.75);
-        t = max(t, tall * max(0.0, 1.0 - abs(c) * (1.6 + 0.8 * r) / (0.5 + 0.5 * r)) - 0.002 * step(0.5, fract(abs(c) * 9.0)) * tall / 0.026);   // 가지 층 톱니
+    float t = 0.0;      // 둥근 나무 꼭대기들이 겹친 숲 (크고 작은 세 겹)
+    for (int j = 0; j < 3; j++) {
+        float f = j == 0 ? 45.0 : j == 1 ? 90.0 : 170.0, x = a * f + 3.1 * float(j), id = floor(x), r = hash11(id + 11.0 * float(j)), c = fract(x) - 0.5 + 0.3 * (hash11(id * 1.7 + 2.0) - 0.5);
+        float w = 0.55 + 0.35 * r, k = max(0.0, 1.0 - c * c / (w * w));
+        t = max(t, (j == 0 ? 0.016 : j == 1 ? 0.012 : 0.008) * (0.6 + 0.4 * r) * sqrt(k));
     }
-    return h + t;
+    return h * 0.85 + t;
 }
 vec3 mountains(vec3 d, vec3 c, float a) {
     vec3 haze = vec3(0.060, 0.098, 0.190), glow = vec3(0.10, 0.12, 0.22);
@@ -136,6 +154,7 @@ vec3 sky(vec3 d, float px, float fine) {
     vec3 s = stars(d, px) * (fine > 0.5 ? 1.25 : 0.35) + starLayer(d.zyx, 210.0, 0.05 + 0.16 * band, px) * 0.42 * (1.0 - 0.7 * dust);
     s *= 0.80 + 0.35 * sin(t * (2.0 + 3.0 * hash31(floor(d * 60.0))) + 40.0 * hash31(floor(d * 60.0) + 3.0));
     c += s * smoothstep(0.02, 0.20, d.y) * (1.0 - 0.35 * ease(SHOW + 3.4, SHOW + 5.0, t));
+    c += aurora(d, a, fine) * (1.0 - 0.5 * ease(SHOW, SHOW + 2.0, t));
     c += meteors(d) + sign_(d);
     return mountains(d, c, a);
 }
