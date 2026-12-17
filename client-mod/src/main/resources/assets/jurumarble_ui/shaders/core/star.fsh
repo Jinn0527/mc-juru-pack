@@ -55,8 +55,8 @@ vec3 meteors(vec3 d) {
     }
     if (t > SHOW && t < SHOW + 7.5) {
         vec3 rad = aim(-6.0, 58.0), sx = normalize(cross(rad, vec3(0, 0, -1))), sy = cross(sx, rad);
-        for (int i = 0; i < 130; i++) {
-            vec3 h = hash33(vec3(float(i) * 1.7, 4.0, 9.0)); float at = SHOW + 5.6 * pow(float(i) / 130.0, 0.75), dur = 0.55 + 0.35 * h.z, k = (t - at) / dur; if (k < 0.0 || k > 3.0) continue;
+        for (int i = 0; i < 24; i++) {     // 모래시계를 건넬 때 쏟아지는 별: 적게, 듬성듬성
+            vec3 h = hash33(vec3(float(i) * 1.7, 4.0, 9.0)); float at = SHOW + 5.0 * pow(float(i) / 24.0, 0.85), dur = 0.75 + 0.45 * h.z, k = (t - at) / dur; if (k < 0.0 || k > 3.0) continue;
             float a = 6.2832 * fract(float(i) * 0.618 + 0.13 * h.x), r0 = 0.08 + 0.32 * h.y, r1 = r0 + 0.65 + 0.45 * h.x;
             vec3 o = sx * cos(a) + sy * sin(a);
             c += streak(d, normalize(rad + o * r0), normalize(rad + o * r1), k, 0.0020 + 0.0040 * h.z * h.z * h.z, mix(tint(i), vec3(0.85, 0.92, 1.0), 0.45), 0.10);
@@ -114,7 +114,7 @@ void pose() {
     }
     flash = vec3(0.55, 0.65, 0.8) * exp(-pow((t - 5.0) / 0.5, 2.0)) * 0.5;
     for (int i = 0; i < W; i++) flash += tint(i) * exp(-pow((t - born(i) - 0.62) / 0.34, 2.0)) * 1.15;
-    flash += vec3(0.72, 0.80, 1.0) * ease(SHOW, SHOW + 1.2, t) * (1.0 - ease(SHOW + 4.6, SHOW + 6.0, t)) * (0.75 + 0.35 * noise2(vec2(t * 9.0, 2.0)));
+    flash += vec3(0.72, 0.80, 1.0) * 0.35 * ease(SHOW, SHOW + 1.2, t) * (1.0 - ease(SHOW + 4.6, SHOW + 6.0, t));
     flash += GOLD * 0.55 * ease(SHOW + 4.0, SHOW + 6.0, t);
     lampAt = vec3((N % 2 == 0 ? 0.0 : 0.5) * GAP + 0.05, 0.26, 1.75);
 }

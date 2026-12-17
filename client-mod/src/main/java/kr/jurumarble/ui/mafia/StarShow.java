@@ -76,15 +76,13 @@ public final class StarShow {
 			cues.add(new Cue(t + 0.1f, "block.note_block.chime", 0.9f, scale[i]));
 			cues.add(new Cue(t + 0.5f, "block.amethyst_block.chime", 1f, scale[i] * 1.2f));
 		}
-		cues.add(new Cue(b, "item.trident.riptide_3", 0.35f, 0.8f));
-		cues.add(new Cue(b + 0.1f, "entity.firework_rocket.large_blast_far", 0.6f, 0.7f));
-		for (int i = 0; i < 34; i++) {
-			float t = b + 0.1f + i * 0.14f, r = (float) Gore.noise(i * 1.9, 4, 7);
-			cues.add(new Cue(t, "block.note_block.chime", 0.25f + 0.3f * r, scale[(i * 7 + (int) (r * 5)) % 10]));
-			if (i % 4 == 0) cues.add(new Cue(t, "entity.firework_rocket.twinkle_far", 0.45f, 1.2f + 0.4f * r));
+		// 쏟아질 때: 폭죽·파도 소리 없이 낮은 울림 위에 맑은 음이 듬성듬성
+		cues.add(new Cue(b, "block.amethyst_block.resonate", 0.6f, 0.5f));
+		for (int i = 0; i < 7; i++) {
+			float r = (float) Gore.noise(i * 1.9, 4, 7);
+			cues.add(new Cue(b + 0.3f + i * 0.55f + 0.2f * r, "block.amethyst_block.chime", 0.35f + 0.2f * r, scale[(i * 3 + 4) % 10] * 1.2f));
 		}
-		for (int i = 0; i < 5; i++) cues.add(new Cue(b + 3.6f + i * 0.42f, "block.amethyst_block.chime", 1f, scale[i * 2]));
-		cues.add(new Cue(b + 5.7f, "block.beacon.activate", 0.55f, 1.3f));
+		for (int i = 0; i < 5; i++) cues.add(new Cue(b + 3.6f + i * 0.42f, "block.amethyst_block.chime", 0.8f, scale[i * 2]));
 		for (int i = 0; i < n; i++) cues.add(new Cue(b + 7.3f + 0.16f * i, "block.note_block.bell", 0.6f, scale[Math.min(9, i + 3)]));
 		cues.sort((x, y) -> Float.compare(x.t, y.t));
 	}
@@ -112,7 +110,7 @@ public final class StarShow {
 			float a = Math.min((t - l.t) / 0.4f, (l.t + l.d - t) / 0.4f);
 			if (a <= 0.04f) continue;
 			int tw = mc.font.width(l.s);
-			float s = Math.min(Math.max(1.5f, h / 165f), w * 0.9f / Math.max(1, tw));
+			float s = Math.min(Math.max(1f, h / 330f), w * 0.9f / Math.max(1, tw));   // 영화 자막 크기 (예전 h/165 는 너무 컸음)
 			g.pose().pushMatrix();
 			g.pose().translate(w / 2f, h * 0.89f);
 			g.pose().scale(s, s);
