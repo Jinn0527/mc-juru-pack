@@ -24,23 +24,36 @@ final class SanctuaryGiver {
         void write(FriendlyByteBuf b){b.writeUUID(id);b.writeByte(tick);b.writeByte(index);b.writeByte(count);}
         static Cue read(FriendlyByteBuf b){return new Cue(b.readUUID(),b.readUnsignedByte(),b.readUnsignedByte(),b.readUnsignedByte());}
     }
+    /** 두 명이 같이 붓기: 사람 A, 사람 B(없으면 0), 틱, 몇 번째, 모두 몇 번 */
+    private record Pair(UUID a, UUID b, int tick, int index, int count) implements CustomPacketPayload {
+        static final Type<Pair> ID = new Type<>(Identifier.fromNamespaceAndPath("juru","sanctuary_pour_v3"));
+        public Type<Pair> type(){return ID;}
+        void write(FriendlyByteBuf o){o.writeUUID(a);o.writeUUID(b);o.writeByte(tick);o.writeByte(index);o.writeByte(count);}
+        static Pair read(FriendlyByteBuf o){return new Pair(o.readUUID(),o.readUUID(),o.readUnsignedByte(),o.readUnsignedByte(),o.readUnsignedByte());}
+    }
     private static final int DURATION=148;
+    /** 둘이 같이 부을 때 모래시계 둘레로 벌어지는 각도 (서버 SceneDebug.PAIR 와 같게) */
+    private static final double PAIR=.34;
     private static int index,count;
-    private static UUID giver;
+    private static UUID giver, second;
     private static long start;
     private static PlayerModel normal, slim;
     static void init(){
         PayloadTypeRegistry.clientboundPlay().register(Cue.ID,CustomPacketPayload.codec(Cue::write,Cue::read));
-        ClientPlayNetworking.registerGlobalReceiver(Cue.ID,(cue,ctx)->{
-            if(cue.tick>=DURATION || cue.count>8 || cue.index>=cue.count)return;
-            index=cue.index; count=cue.count;
-            long target=System.nanoTime()-cue.tick*50000000L;
-            if(cue.tick==0 || !cue.id.equals(giver))start=target;
-            else start+=(target-start)/4;
-            giver=cue.id;
-        });
+        ClientPlayNetworking.registerGlobalReceiver(Cue.ID,(cue,ctx)->cue(cue.id,null,cue.tick,cue.index,cue.count));
+        PayloadTypeRegistry.clientboundPlay().register(Pair.ID,CustomPacketPayload.codec(Pair::write,Pair::read));
+        ClientPlayNetworking.registerGlobalReceiver(Pair.ID,(c,ctx)->
+            cue(c.a,c.b.getMostSignificantBits()==0 && c.b.getLeastSignificantBits()==0?null:c.b,c.tick,c.index,c.count));
     }
-    static void clear(){giver=null;normal=slim=null;}
+    private static void cue(UUID a,UUID b,int tick,int i,int n){
+        if(tick>=DURATION || n>8 || i>=n)return;
+        index=i; count=n;
+        long target=System.nanoTime()-tick*50000000L;
+        if(tick==0 || !a.equals(giver))start=target;
+        else start+=(target-start)/4;
+        giver=a; second=b;
+    }
+    static void clear(){giver=second=null;normal=slim=null;}
     private static float ease(double v){
         float f=(float)Math.clamp(v,0.,1.);
         return f*f*(3-2*f);
@@ -48,9 +61,14 @@ final class SanctuaryGiver {
     static void draw(LevelRenderContext ctx){
         if(giver==null)return;
         double t=(System.nanoTime()-start)/50000000.;
-        if(t>=DURATION){giver=null;return;}
+        if(t>=DURATION){giver=second=null;return;}
         float opacity=ease(t/16)*ease((146-t)/18);
         if(opacity<.01)return;
+        if(second==null) draw(ctx,giver,0,t,opacity);
+        else { draw(ctx,giver,PAIR,t,opacity); draw(ctx,second,-PAIR,t,opacity); }
+    }
+    /** da: 모래시계 둘레로 돌려 세운 각도 */
+    private static void draw(LevelRenderContext ctx,UUID giver,double da,double t,float opacity){
         var skin=MafiaHud.skin(giver);
         // Bake a separate vanilla rig. Animation mods must not replace the scripted arm rotations.
         if(normal==null)normal=new PlayerModel(PlayerModel.createMesh(CubeDeformation.NONE,false).getRoot().bake(64,64),false);
@@ -58,14 +76,14 @@ final class SanctuaryGiver {
         PlayerModel model=skin.model()==PlayerModelType.SLIM?slim:normal;
         var cam=ctx.levelState().cameraRenderState.pos;
         float walk=1-ease(t/30),exit=ease((t-114)/32);
-        float yaw=1.16f*(1-ease((t-14)/16))+1.65f*ease((t-106)/15);
-        double radius=5.32+.65*(walk+exit),az=.83*walk-.91*exit;
+        float yaw=1.16f*(1-ease((t-14)/16))+1.65f*ease((t-106)/15)+(float)da;
+        double radius=5.32+.65*(walk+exit),az=.83*walk-.91*exit+da;
         float step=(float)Math.sin(4*Math.PI*t/30)*ease(t/6)*(1-ease((t-23)/7))
             +(float)Math.sin(4*Math.PI*(t-114)/32)*ease((t-114)/6)*(1-ease((t-140)/6));
         float lift=ease((t-28)/16)-ease((t-99)/12);
         float lean=ease((t-39)/13)-ease((t-90)/14);
         float tilt=ease((t-38)/14)-ease((t-90)/13);
-        if(t>=54 && t<97)stream(ctx,t,index,count);
+        if(t>=54 && t<97)stream(ctx,t,index,count,da);
         int color=((int)(255*opacity)<<24)|0xffffff;
         ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),
             RenderTypes.entityTranslucent(skin.body().texturePath()),(pose,out)->{
@@ -104,7 +122,8 @@ final class SanctuaryGiver {
     private static final Identifier SAND=Identifier.withDefaultNamespace("textures/block/sand.png");
     private static final double TIP=Math.toRadians(128), SPOUT=2.75*7/16;
     private static final double X=-.4-SPOUT*Math.sin(TIP), Y=34.9+SPOUT*Math.cos(TIP), Z=2.21;
-    private static void stream(LevelRenderContext ctx,double t,int index,int count){
+    private static void stream(LevelRenderContext ctx,double t,int index,int count,double da){
+        double ca=Math.cos(da), sa=Math.sin(da);
         var cam=ctx.levelState().cameraRenderState.pos;
         double fill=(index+ease((t-61)/36))/count;
         double bed=11.045+3.57*Math.cbrt(fill);
@@ -118,7 +137,8 @@ final class SanctuaryGiver {
                 double x=X-1.04*q+.72*q*q+spread*Math.sin(i*7.1);
                 double z=Z-1.55*q*q+spread*Math.cos(i*17.7);
                 double y=Y-.812*q-(Y-bed-.812)*q*q;
-                float px=(float)(x-cam.x), py=(float)(168+y-cam.y), pz=(float)(18+z-cam.z);
+                double rx=ca*x+sa*z, rz=-sa*x+ca*z;   // 둘레로 돌려 세운 만큼 줄기도 돌림
+                float px=(float)(rx-cam.x), py=(float)(168+y-cam.y), pz=(float)(18+rz-cam.z);
                 float r=.017f+.003f*(i%6);
                 int tint=switch(i%5){case 0->0xfaffcb69;case 1->0xeaffde8d;default->0xffffeaac;};
                 for(int j=0;j<4;j++){
