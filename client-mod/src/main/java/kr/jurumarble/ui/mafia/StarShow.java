@@ -27,7 +27,7 @@ public final class StarShow {
 
 	private static boolean on;
 	private static long at;
-	private static float len, firstWish;
+	private static float len;
 	private static int cue;
 	private static final List<Line> lines = new ArrayList<>();
 	private static final List<Cue> cues = new ArrayList<>();
@@ -41,7 +41,6 @@ public final class StarShow {
 		stopEffects();
 		if (o.has("stop")) {
 			if (on) Cine.stop();
-			ShipSound.night(0);
 			on = false;
 			return;
 		}
@@ -56,7 +55,6 @@ public final class StarShow {
 			JsonObject l = e.getAsJsonObject();
 			lines.add(new Line(l.get("t").getAsFloat(), l.get("d").getAsFloat(), l.get("s").getAsString(), l.get("c").getAsInt()));
 		}
-		firstWish = plan[0];
 		score(plan);
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.gui.screen() != null && !(mc.gui.screen() instanceof PauseScreen)) mc.gui.setScreen(null);
@@ -109,14 +107,9 @@ public final class StarShow {
 		if (t > len) {      // 어두운 데서 게임 화면으로
 			Cine.stop();
 			float k = (t - len) / 0.9f;
-			ShipSound.night(k >= 1 ? 0 : 0.5f * (1 - k));
 			if (k >= 1) { stopEffects(); on = false; } else g.fill(0, 0, w, h, fade(0, 1 - k));
 			return;
 		}
-		// 셰이더와 같은 도입부 시계. 미리 채우는 오디오 버퍼만큼 조금 앞서 조절한다.
-		float intro = (t + 0.45f) * 13f / Math.max(firstWish, 0.1f);
-		float lake = Math.clamp(Math.min((intro - 6f) / 2.5f, (13f - intro) / 2f), 0f, 1f);
-		ShipSound.night(0.5f * Math.min(1, Math.max(0, (t - 0.8f) / 2.5f)), lake);   // 풀벌레·물·바람이 밤이 되면서 천천히 깔림
 		while (cue < cues.size() && t >= cues.get(cue).t) {
 			Cue c = cues.get(cue++);
 			if (t - c.t < 0.5f) play(c);
