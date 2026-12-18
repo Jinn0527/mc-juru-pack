@@ -47,6 +47,7 @@ public class JuruUi implements ClientModInitializer {
 		BodyFx.init();
 		WingTrail.init();
 		SanctuarySky.init();
+		Music.init();
 		BoardHud.init();
 		CurlingHud.init();
 		AdminKey.init();
