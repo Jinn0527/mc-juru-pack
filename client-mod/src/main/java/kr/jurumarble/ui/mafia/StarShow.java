@@ -72,8 +72,8 @@ public final class StarShow {
 		cues.add(new Cue(5.45f * intro, "shore", 0.21f, 1f));
 		// star.fsh의 tap()에 맞춰 0번이 누워 있는 2번을 깨울 때만 재생한다.
 		if (viewers >= 3) {
-			cues.add(new Cue(7.27f * intro, "tap", 0.40f, 1f));
-			cues.add(new Cue(7.77f * intro, "tap", 0.35f, 0.94f));
+			cues.add(new Cue(7.27f * intro, "tap", 0.60f, 1f));
+			cues.add(new Cue(7.77f * intro, "tap", 0.53f, 0.94f));
 		}
 		cues.add(new Cue(10.12f * intro, "reflection", 0.25f, 1f));
 		for (int i = 0; i < n; i++) {

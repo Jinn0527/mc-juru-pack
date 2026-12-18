@@ -162,10 +162,69 @@ public final class SanctuarySky {
                 false,0,SoundInstance.Attenuation.NONE,0,0,0,true));
         }
     }
+    private record Back(int tick,int x,int y,int z) implements CustomPacketPayload {
+        static final Type<Back> ID=new Type<>(Identifier.parse("juru:garden_rewind"));
+        public Type<Back> type(){return ID;}
+        void write(FriendlyByteBuf b){
+            b.writeShort(tick);
+            if(tick>=0)b.writeInt(x).writeInt(y).writeInt(z);
+        }
+        static Back read(FriendlyByteBuf b){
+            int t=b.readShort();
+            return t<0?new Back(-1,0,0,0):new Back(t,b.readInt(),b.readInt(),b.readInt());
+        }
+    }
+    private static Back back;
+    private static long backAt,backStart,revealAt;
+    private static net.minecraft.client.multiplayer.ClientLevel gardenLevel;
+    private static double backTick(){
+        if(back==null)return -1;
+        long age=System.nanoTime()-backAt;
+        if(age>900000000L || gardenLevel!=net.minecraft.client.Minecraft.getInstance().level){
+            back=null;gardenLevel=null;return -1;
+        }
+        return min(back.tick+6.,(System.nanoTime()-backStart)/50000000.);
+    }
+    public static boolean gardenHud(net.minecraft.client.gui.GuiGraphicsExtractor g){
+        double t=backTick();
+        if(t<0)return false;
+        GardenDial.date(g,t);
+        double opacity=max(1-ramp(t/8),ramp((t-553)/9));
+        if(opacity>0)g.fill(0,0,g.guiWidth(),g.guiHeight(),(int)(255*opacity)<<24);
+        return true;
+    }
+    public static Pose gardenView(){
+        double t=backTick();
+        if(t<0 || t>=563)return null;
+        double travel=ramp((t-288)/56), widen=ramp((t-416)/75);
+        double x=6.5*travel, y=30-21*travel+3*widen, z=-10*travel+5*widen;
+        return new Pose(back.x+x,back.y+y,back.z+z,(float)(180+toDegrees(atan2(4.5*travel,25+z))),
+            (float)(90-88*travel-6*widen));
+    }
     static void init(){
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.parse("jurumarble:garden_transition"),(g,dt)->{
+                double t=backTick();
+                double opacity=t>=0?max(1-ramp(t/8),ramp((t-553)/9)):
+                    revealAt==0?0:1-ramp((System.nanoTime()-revealAt)/600000000.);
+                if(opacity>0)g.fill(0,0,g.guiWidth(),g.guiHeight(),(int)(255*opacity)<<24);
+            });
+        PayloadTypeRegistry.clientboundPlay().register(Back.ID,CustomPacketPayload.codec(Back::write,Back::read));
+        ClientPlayNetworking.registerGlobalReceiver(Back.ID,(m,c)->{
+            long now=System.nanoTime();
+            long desired=now-m.tick*50000000L;
+            if(m.tick<0 && back!=null && back.tick>=560)revealAt=now;
+            if(m.tick==0)revealAt=0;
+            if(back==null || m.tick<=0)backStart=desired;
+            else backStart+=(desired-backStart)/6;
+            back=m.tick<0?null:m;
+            gardenLevel=back==null?null:c.client().level;
+            backAt=System.nanoTime();
+        });
         PayloadTypeRegistry.clientboundPlay().register(Audio.ID,CustomPacketPayload.codec(Audio::write,Audio::read));
         ClientPlayNetworking.registerGlobalReceiver(Audio.ID,(m,c)->m.play());
         SanctuaryGiver.init();
+        SanctuaryTransfer.init();
         PayloadTypeRegistry.clientboundPlay().register(Ride.ID,CustomPacketPayload.codec(Ride::write,Ride::read));
         ClientPlayNetworking.registerGlobalReceiver(Ride.ID,(m,c)->{
             if(m.on()){
@@ -179,16 +238,20 @@ public final class SanctuarySky {
         ClientPlayNetworking.registerGlobalReceiver(Heights.ID,(m,c)->layers=m.levels());
         PayloadTypeRegistry.clientboundPlay().register(Sky.ID,CustomPacketPayload.codec(Sky::write,Sky::read));
         ClientPlayNetworking.registerGlobalReceiver(Sky.ID,(m,c)->{
+            if(m.mode()==3 || (m.mode()==0 && mode!=0))SanctuaryTransfer.begin(m.mode()==0);
+            else if(m.mode()==0)SanctuaryTransfer.reset();
+            else if(m.mode()==1)SanctuaryTransfer.boarded();
             if(m.mode()==3 || m.mode()==0)kr.jurumarble.ui.mafia.CoasterShow.entrance(m.mode()==3);
             if(m.mode()==3)return;
             sync(m.mode(),m.tick());expires=System.nanoTime()+3500000000L;mode=m.mode();if(mode==0)camera(true);});
-        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{SanctuaryGiver.clear();camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
+        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{revealAt=0;back=null;gardenLevel=null;SanctuaryTransfer.reset();SanctuaryGiver.clear();camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
         LevelRenderEvents.COLLECT_SUBMITS.register(SanctuarySky::draw);
     }
     static void draw(LevelRenderContext ctx){
         if(active() && mode==1)SanctuaryGiver.draw(ctx);
         if(filming())SanctuaryWave.draw(ctx,sceneTick()-180);
-        if(!active())return;
+        double replay=backTick();
+        if(!active() && replay<0)return;
         // Same steady sidereal drift as the original dome. Only the initial bearing is cued
         // to the ride, so the new star at atlas X=1006 passes over the entry around the reveal.
         double seconds=(System.nanoTime()-skyStart)/1e9;

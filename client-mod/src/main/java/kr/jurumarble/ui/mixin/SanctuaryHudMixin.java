@@ -17,6 +17,7 @@ abstract class SanctuaryHudMixin {
 
     @Inject(method="extractRenderState",at=@At("HEAD"),cancellable=true)
     private void jurumarble$construction(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci){
+        if(SanctuarySky.gardenHud(g)){ci.cancel();return;}
         if(!SanctuarySky.filming() && !SanctuarySky.approaching())return;
         extractOverlayMessage(g,dt);
         extractTitle(g,dt);

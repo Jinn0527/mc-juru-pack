@@ -1,0 +1,62 @@
+{
+  "garden.clock.rewind": {
+    "sounds": [
+      "jurumarble:garden/clock/rewind"
+    ]
+  },
+  "garden.clock.stop": {
+    "sounds": [
+      "jurumarble:garden/clock/stop"
+    ]
+  },
+  "garden.tree.fold": {
+    "sounds": [
+      "jurumarble:garden/tree/fold"
+    ]
+  },
+  "garden.tree.grow": {
+    "sounds": [
+      "jurumarble:garden/tree/grow"
+    ]
+  },
+  "garden.tree.bloom": {
+    "sounds": [
+      "jurumarble:garden/tree/bloom"
+    ]
+  },
+  "garden.capsule.land": {
+    "sounds": [
+      "jurumarble:garden/capsule/land"
+    ]
+  },
+  "garden.capsule.rise": {
+    "sounds": [
+      "jurumarble:garden/capsule/rise"
+    ]
+  },
+  "garden.capsule.open": {
+    "sounds": [
+      "jurumarble:garden/capsule/open"
+    ]
+  },
+  "garden.capsule.close": {
+    "sounds": [
+      "jurumarble:garden/capsule/close"
+    ]
+  },
+  "garden.capsule.sink": {
+    "sounds": [
+      "jurumarble:garden/capsule/sink"
+    ]
+  },
+  "garden.vines.seal": {
+    "sounds": [
+      "jurumarble:garden/vines/seal"
+    ]
+  },
+  "garden.vines.release": {
+    "sounds": [
+      "jurumarble:garden/vines/release"
+    ]
+  }
+}
