@@ -51,7 +51,7 @@ class Launcher : Form
     }
 
     // ---- 런처 자동 업데이트: 공개 저장소 latest 릴리스의 version.txt 가 더 크면 exe 를 바꿔치고 재실행 ----
-    const int VERSION = 6; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
+    const int VERSION = 7; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
     const string REL = "https://github.com/Jinn0527/mc-juru-pack/releases/download/latest/";
 
     static byte[] Get(string url, int timeoutMs)
@@ -538,6 +538,8 @@ class Launcher : Form
             var mods = Path.Combine(d, "minecraft", "mods");
             if (!Directory.Exists(mods)) mods = Path.Combine(d, ".minecraft", "mods");
             if (!Directory.Exists(mods) || Directory.GetFiles(mods, "voicechat-fabric-*+26.3.jar").Length == 0) continue;
+            // A separate test instance can also have voice chat installed.
+            if (Path.GetFileName(d) != "주루마블" && Directory.GetFiles(mods, "jurumarble-ui-*.jar").Length == 0) continue;
             if (needAutoconnect && Directory.GetFiles(mods, "autoconnect-fabric-*.jar").Length == 0) continue;
             var t = Directory.GetCreationTime(d);
             if (t > bt) { bt = t; best = Path.GetFileName(d); }
@@ -603,28 +605,56 @@ class Launcher : Form
         if (upd && !updShown && !waitPack) SetStatus("새 업데이트가 있어요! [업데이트]를 눌러주세요");
         updShown = upd;
         reinstall.Visible = pack > 0;
-        if (waitPack && pack == 2) { waitPack = false; CarryOptions(); RestoreShader(false); SetStatus("모드팩 설치 완료! [플레이]를 누르면 바로 접속해요"); }
+        if (waitPack && pack == 2) { waitPack = false; RestoreShader(false); SetStatus("모드팩 설치 완료! [플레이]를 누르면 바로 접속해요"); }
     }
 
-    /// 새로 가져온 인스턴스에 이전 인스턴스의 options.txt(키 설정·음량 등)를 이어받기
-    static void CarryOptions()
+    // Prism may update in place or import a new directory. Never guess the source
+    // from sibling instances. Keep the snapshot outside Prism until the next play.
+    static readonly string PendingOptions = Path.Combine(Path.GetDirectoryName(PRISM_DIR), "keep-options", "pending.txt");
+
+    static void WriteOptions(string path, IEnumerable<string> lines)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            var root = Path.Combine(PRISM_DIR, "instances");
-            var dirs = Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "minecraft", "options.txt"))).OrderByDescending(Directory.GetCreationTime).ToList();
-            var cur = Path.Combine(root, FindInstance(false));
-            var dst = Path.Combine(cur, "minecraft", "options.txt");
-            var src = dirs.FirstOrDefault(d => d != cur);
-            if (src == null) return;
-            // 이전 설정(키·음량 등)은 그대로, 리소스팩 목록만 새 모드팩 것으로
-            var keys = new[] { "resourcePacks:", "incompatibleResourcePacks:" };
-            var neu = File.Exists(dst) ? File.ReadAllLines(dst).Where(l => keys.Any(k => l.StartsWith(k))).ToList() : new List<string>();
-            var merged = File.ReadAllLines(Path.Combine(src, "minecraft", "options.txt"))
-                .Where(l => neu.Count == 0 || !keys.Any(k => l.StartsWith(k))).Concat(neu).ToArray();
-            File.WriteAllLines(dst, merged);
+            File.WriteAllLines(tmp, lines, new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(tmp, path, null);
+            else File.Move(tmp, path);
         }
-        catch { }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+    }
+
+    static void SaveOptions()
+    {
+        var inst = FindInstance(false);
+        if (inst == null || File.Exists(PendingOptions)) return;
+        var src = Path.Combine(McDir(inst), "options.txt");
+        if (!File.Exists(src)) return;
+        var lines = File.ReadAllLines(src);
+        if (lines.Length > 0) WriteOptions(PendingOptions, lines);
+    }
+
+    static void RestoreOptions(string inst)
+    {
+        if (!File.Exists(PendingOptions)) return;
+        var dst = Path.Combine(McDir(inst), "options.txt");
+        var lines = File.ReadAllLines(PendingOptions).ToList();
+        if (lines.Count == 0) throw new IOException("설정 백업이 비어 있어요.");
+        // Use the installed pack's lists when present, then let EnsurePacks
+        // enable the required resources. Keep all personal settings verbatim.
+        if (File.Exists(dst))
+        {
+            var current = File.ReadAllLines(dst);
+            foreach (var key in new[] { "resourcePacks:", "incompatibleResourcePacks:" })
+            {
+                var value = current.FirstOrDefault(l => l.StartsWith(key, StringComparison.Ordinal));
+                if (value == null) continue;
+                lines.RemoveAll(l => l.StartsWith(key, StringComparison.Ordinal));
+                lines.Add(value);
+            }
+        }
+        WriteOptions(dst, lines);
     }
 
     // ----- 업데이트하면 모드팩에 든 iris.properties 가 고른 셰이더를 덮어써서, 누르기 직전 것을 보관해 뒀다가 되돌린다 -----
@@ -723,7 +753,7 @@ class Launcher : Form
         if (!write) return true;
         SetList(lines, "resourcePacks:", want);
         SetList(lines, "incompatibleResourcePacks:", incWant);
-        File.WriteAllLines(opt, lines.ToArray());
+        WriteOptions(opt, lines);
         return true;
     }
     static List<string> ReadList(List<string> lines, string key)
@@ -750,9 +780,11 @@ class Launcher : Form
         var inst = FindInstance(false);
         try
         {
+            RestoreOptions(inst);
             EnsurePacks(inst, true);
+            if (File.Exists(PendingOptions)) File.Delete(PendingOptions);
         }
-        catch { }
+        catch (Exception ex) { SetStatus("설정 복원 실패: " + ex.Message); return; }
         RestoreShader(true);
         Process.Start(PrismExe, "-l \"" + inst + "\" -s " + SERVER);
         if (HasAccount()) launchedAt = DateTime.Now;   // 처음 로그인할 땐 다시 눌러야 하니 안 잠금
@@ -810,6 +842,8 @@ class Launcher : Form
         {
             var file = Path.Combine(Path.GetTempPath(), "주루마블.mrpack");
             File.WriteAllBytes(file, latestPack ?? EmbeddedPack());
+            if (Launching() || GameRunning()) { SetStatus("게임을 끈 다음 다시 눌러주세요"); return; }
+            SaveOptions();
             SaveShader();
             Process.Start(PrismExe, "-I \"" + file + "\"");
             waitPack = true;
