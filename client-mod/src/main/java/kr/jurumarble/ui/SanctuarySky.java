@@ -30,21 +30,35 @@ public final class SanctuarySky {
         }
     }
     static boolean active(){return mode!=0 && System.nanoTime()-expires<0;}
-    private static long orbitStart,skyStart;
+    // Slew small network timing errors over time instead of stepping the camera and hands.
+    private static final class Timeline {
+        long sample;
+        double tick,offset;
+        double at(long now){
+            double dt=(now-sample)/50000000.;
+            return tick+dt+offset*exp(-dt/12);
+        }
+        void sync(long now,int target,boolean reset){
+            double error=at(now)-target;
+            offset=reset || abs(error)>12?0:error;
+            sample=now;
+            tick=target;
+        }
+    }
+    private static final Timeline orbitTime=new Timeline(),backTime=new Timeline();
+    private static long skyStart;
     private static boolean filming;
     private static long approachStart;
     private static boolean approaching;
     private static void sync(int scene,int tick){
         long now=System.nanoTime();
-        if(scene!=2)layers=null;
+        if(scene!=2){layers=null;SanctuaryMotion.clearFlip();}
         if(scene!=1)SanctuaryGiver.clear();
         boolean near=scene==1 && tick==0;
         if(near && (!approaching || !active()))approachStart=now;
         approaching=near;
         if(scene==2 && tick>=0){
-            long desired=now-tick*50000000L;
-            if(!filming || !active() || tick==0)orbitStart=desired;
-            else orbitStart+=(desired-orbitStart)/5;
+            orbitTime.sync(now,tick,!filming || !active() || tick==0);
         }
         filming=scene==2 && tick>=0;
     }
@@ -68,7 +82,7 @@ public final class SanctuarySky {
         t=clamp(t,0.,1.);
         return t*t*(3-2*t);
     }
-    public static double sceneTick(){return (System.nanoTime()-orbitStart)/50000000.;}
+    public static double sceneTick(){return orbitTime.at(System.nanoTime());}
     private static int buildTicks(){return layers==null?280:layers.length-1;}
     // Keep the fade shader's local clock centred on the switch back to first person.
     public static double fadeTick(){return sceneTick()+280-buildTicks();}
@@ -175,15 +189,15 @@ public final class SanctuarySky {
         }
     }
     private static Back back;
-    private static long backAt,backStart,revealAt;
+    private static long backAt,revealAt;
     private static net.minecraft.client.multiplayer.ClientLevel gardenLevel;
-    private static double backTick(){
+    static double backTick(){
         if(back==null)return -1;
         long age=System.nanoTime()-backAt;
         if(age>900000000L || gardenLevel!=net.minecraft.client.Minecraft.getInstance().level){
             back=null;gardenLevel=null;return -1;
         }
-        return min(back.tick+6.,(System.nanoTime()-backStart)/50000000.);
+        return min(back.tick+16.,backTime.at(System.nanoTime()));
     }
     public static boolean gardenHud(net.minecraft.client.gui.GuiGraphicsExtractor g){
         double t=backTick();
@@ -202,6 +216,7 @@ public final class SanctuarySky {
             (float)(90-88*travel-6*widen));
     }
     static void init(){
+        SanctuaryMotion.init();
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.parse("jurumarble:garden_transition"),(g,dt)->{
                 double t=backTick();
@@ -212,11 +227,9 @@ public final class SanctuarySky {
         PayloadTypeRegistry.clientboundPlay().register(Back.ID,CustomPacketPayload.codec(Back::write,Back::read));
         ClientPlayNetworking.registerGlobalReceiver(Back.ID,(m,c)->{
             long now=System.nanoTime();
-            long desired=now-m.tick*50000000L;
             if(m.tick<0 && back!=null && back.tick>=560)revealAt=now;
             if(m.tick==0)revealAt=0;
-            if(back==null || m.tick<=0)backStart=desired;
-            else backStart+=(desired-backStart)/6;
+            backTime.sync(now,m.tick,back==null || m.tick<=0);
             back=m.tick<0?null:m;
             gardenLevel=back==null?null:c.client().level;
             backAt=System.nanoTime();
@@ -244,7 +257,7 @@ public final class SanctuarySky {
             if(m.mode()==3 || m.mode()==0)kr.jurumarble.ui.mafia.CoasterShow.entrance(m.mode()==3);
             if(m.mode()==3)return;
             sync(m.mode(),m.tick());expires=System.nanoTime()+3500000000L;mode=m.mode();if(mode==0)camera(true);});
-        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{revealAt=0;back=null;gardenLevel=null;SanctuaryTransfer.reset();SanctuaryGiver.clear();camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
+        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{SanctuaryMotion.reset();revealAt=0;back=null;gardenLevel=null;SanctuaryTransfer.reset();SanctuaryGiver.clear();camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
         LevelRenderEvents.COLLECT_SUBMITS.register(SanctuarySky::draw);
     }
     static void draw(LevelRenderContext ctx){
