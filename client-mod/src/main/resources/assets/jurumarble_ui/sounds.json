@@ -2,5 +2,12 @@
   "ship.hum": { "sounds": ["minecraft:block/beacon/ambient"] },
   "ship.rumble": { "sounds": ["minecraft:minecart/inside"] },
   "ship.live": { "sounds": [{ "name": "minecraft:block/beacon/ambient", "stream": true }] },
-  "ship.groan": { "sounds": ["minecraft:ambient/nether/basalt_deltas/twist1", "minecraft:ambient/nether/basalt_deltas/twist2", "minecraft:ambient/nether/basalt_deltas/twist3", "minecraft:ambient/nether/basalt_deltas/twist4"] }
+  "ship.groan": { "sounds": ["minecraft:ambient/nether/basalt_deltas/twist1", "minecraft:ambient/nether/basalt_deltas/twist2", "minecraft:ambient/nether/basalt_deltas/twist3", "minecraft:ambient/nether/basalt_deltas/twist4"] },
+  "star.glass": { "sounds": ["jurumarble_ui:star/glass"] },
+  "star.reflection": { "sounds": ["jurumarble_ui:star/reflection"] },
+  "star.return": { "sounds": ["jurumarble_ui:star/return"] },
+  "star.reveal": { "sounds": ["jurumarble_ui:star/reveal"] },
+  "star.shore": { "sounds": ["jurumarble_ui:star/shore"] },
+  "star.shower": { "sounds": ["jurumarble_ui:star/shower"] },
+  "star.trail": { "sounds": ["jurumarble_ui:star/trail"] }
 }

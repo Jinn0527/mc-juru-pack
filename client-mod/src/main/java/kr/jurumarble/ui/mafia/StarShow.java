@@ -8,6 +8,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.resources.Identifier;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,12 +31,14 @@ public final class StarShow {
 	private static int cue;
 	private static final List<Line> lines = new ArrayList<>();
 	private static final List<Cue> cues = new ArrayList<>();
+	private static final List<SimpleSoundInstance> playing = new ArrayList<>();
 
 	static void init() {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "star_show"), (g, dt) -> draw(g));
 	}
 
 	public static void set(JsonObject o) {
+		stopEffects();
 		if (o.has("stop")) {
 			if (on) Cine.stop();
 			ShipSound.night(0);
@@ -62,31 +66,38 @@ public final class StarShow {
 		Cine.stars(len, who, plan);
 	}
 
-	/** 소리: 별 하나마다 한 음씩 올라가고, 쏟아질 때 종소리가 흩어지다가, 별자리가 이어지며 화음으로 */
+	/** 도입부는 셰이더의 13초 기준, 이후에는 서버가 보낸 유성우 시작 시각 기준. */
 	private static void score(float[] plan) {
 		cues.clear();
-		float b = plan[2];
-		int n = Math.round(plan[3]);
-		float[] scale = {0.5f, 0.561f, 0.63f, 0.749f, 0.841f, 1f, 1.122f, 1.26f, 1.498f, 1.682f};
-		cues.add(new Cue(0.1f, "block.beacon.deactivate", 0.35f, 0.6f));
-		cues.add(new Cue(0.9f, "block.amethyst_block.resonate", 0.8f, 0.6f));
-		cues.add(new Cue(plan[0] * (10.4f / 13f), "item.trident.riptide_1", 0.18f, 1.5f));
-		cues.add(new Cue(plan[0] * (11.55f / 13f), "block.amethyst_block.chime", 1f, 0.7f));
+		float intro = plan[0] / 13f, rain = plan[2];
+		int n = Math.clamp(Math.round(plan[3]), 0, 10);
+		cues.add(new Cue(5.45f * intro, "shore", 0.21f, 1f));
+		cues.add(new Cue(10.12f * intro, "reflection", 0.25f, 1f));
 		for (int i = 0; i < n; i++) {
-			float t = plan[0] + i * plan[1];
-			cues.add(new Cue(t, "item.trident.riptide_2", 0.22f, 1.3f));
-			cues.add(new Cue(t + 0.1f, "block.note_block.chime", 0.9f, scale[i]));
-			cues.add(new Cue(t + 0.5f, "block.amethyst_block.chime", 1f, scale[i] * 1.2f));
+			float pitch = 0.91f + 0.045f * (i * 3 % 5);
+			cues.add(new Cue(plan[0] + i * plan[1], "trail", 0.20f, pitch));
 		}
-		// 쏟아질 때: 폭죽·파도 소리 없이 낮은 울림 위에 맑은 음이 듬성듬성
-		cues.add(new Cue(b, "block.amethyst_block.resonate", 0.6f, 0.5f));
-		for (int i = 0; i < 7; i++) {
-			float r = (float) Gore.noise(i * 1.9, 4, 7);
-			cues.add(new Cue(b + 0.3f + i * 0.55f + 0.2f * r, "block.amethyst_block.chime", 0.35f + 0.2f * r, scale[(i * 3 + 4) % 10] * 1.2f));
-		}
-		for (int i = 0; i < 5; i++) cues.add(new Cue(b + 3.6f + i * 0.42f, "block.amethyst_block.chime", 0.8f, scale[i * 2]));
-		for (int i = 0; i < n; i++) cues.add(new Cue(b + 7.3f + 0.16f * i, "block.note_block.bell", 0.6f, scale[Math.min(9, i + 3)]));
-		cues.sort((x, y) -> Float.compare(x.t, y.t));
+		cues.add(new Cue(rain - 0.28f, "shower", 0.25f, 1f));
+		cues.add(new Cue(rain + 3.38f, "reveal", 0.38f, 1f));
+		// gift(i) + 2.06초에 금빛이 가장 밝아진다. 0.16초 간격으로 겹치는 잔향을 줄인다.
+		float gain = 0.31f / (float) Math.sqrt(Math.clamp(n, 1, 5));
+		float[] pitch = {0.82f, 0.92f, 1.03f, 1.23f, 1.38f};
+		for (int i = 0; i < n; i++)
+			cues.add(new Cue(rain + 8.03f + 0.16f * i, "glass", gain, pitch[i % pitch.length]));
+		cues.add(new Cue(rain + 10.13f, "return", 0.19f, 1.18f));
+	}
+
+	private static void stopEffects() {
+		var manager = Minecraft.getInstance().getSoundManager();
+		for (var sound : playing) manager.stop(sound);
+		playing.clear();
+	}
+
+	private static void play(Cue c) {
+		var id = Identifier.fromNamespaceAndPath("jurumarble_ui", "star." + c.id);
+		var sound = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(id), c.pitch, c.vol);
+		Minecraft.getInstance().getSoundManager().play(sound);
+		playing.add(sound);
 	}
 
 	private static int fade(int c, float a) { return (int) (255 * Math.max(0, Math.min(1, a))) << 24 | c & 0xFFFFFF; }
@@ -99,7 +110,7 @@ public final class StarShow {
 			Cine.stop();
 			float k = (t - len) / 0.9f;
 			ShipSound.night(k >= 1 ? 0 : 0.5f * (1 - k));
-			if (k >= 1) on = false; else g.fill(0, 0, w, h, fade(0, 1 - k));
+			if (k >= 1) { stopEffects(); on = false; } else g.fill(0, 0, w, h, fade(0, 1 - k));
 			return;
 		}
 		// 셰이더와 같은 도입부 시계. 미리 채우는 오디오 버퍼만큼 조금 앞서 조절한다.
@@ -108,7 +119,7 @@ public final class StarShow {
 		ShipSound.night(0.5f * Math.min(1, Math.max(0, (t - 0.8f) / 2.5f)), lake);   // 풀벌레·물·바람이 밤이 되면서 천천히 깔림
 		while (cue < cues.size() && t >= cues.get(cue).t) {
 			Cue c = cues.get(cue++);
-			if (t - c.t < 0.5f) MafiaHud.sound(c.id, c.vol, c.pitch);
+			if (t - c.t < 0.5f) play(c);
 		}
 		if (!Cine.draw(g) && t > 0.3f) g.fill(0, 0, w, h, 0xFF060A1C);     // 그래픽카드가 못 그리면 밤하늘색에 글만
 		g.fill(0, 0, w, h, fade(0, (t - len + 1.3f) / 1.2f));
