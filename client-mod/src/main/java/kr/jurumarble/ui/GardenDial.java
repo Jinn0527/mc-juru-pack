@@ -1,0 +1,30 @@
+package kr.jurumarble.ui;
+
+import net.minecraft.resources.Identifier;
+import static java.lang.Math.*;
+
+final class GardenDial {
+    // The final month and all three hands lock together at midnight.
+    static double progress(double t){
+        double u=clamp((t-8)/248,0.,1.);
+        return u*(.35+.65*u);
+    }
+    static void date(net.minecraft.client.gui.GuiGraphicsExtractor g,double t){
+        if(t>=308)return;
+        var font=net.minecraft.client.Minecraft.getInstance().font;
+        int month=12-(int)floor(progress(t)*11);
+        String text=month==1?"2026년 1월 1일":"2026년 "+month+"월";
+        var face=new net.minecraft.network.chat.FontDescription.Resource(Identifier.parse("jurumarble:sanctuary"));
+        var label=net.minecraft.network.chat.Component.literal(text).withStyle(s->s.withFont(face));
+        int w=font.width(label);
+        float scale=min(g.guiHeight()/225f,g.guiWidth()*.72f/(w+24));
+        int alpha=(int)(255*clamp((308-t)/16,0.,1.));
+        g.pose().pushMatrix();
+        g.pose().translate(g.guiWidth()*.5f,g.guiHeight()*.88f);
+        g.pose().scale(scale,scale);
+        g.fill(-w/2-10,-5,w/2+10,15,(alpha*3/4)<<24|0x100c19);
+        g.fill(-w/2-10,15,w/2+10,16,alpha<<24|0xdcb766);
+        g.text(font,label,-w/2,0,alpha<<24|(month==1?0xffd471:0xfff1cc),true);
+        g.pose().popMatrix();
+    }
+}
