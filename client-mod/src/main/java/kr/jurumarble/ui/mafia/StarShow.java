@@ -55,7 +55,7 @@ public final class StarShow {
 			JsonObject l = e.getAsJsonObject();
 			lines.add(new Line(l.get("t").getAsFloat(), l.get("d").getAsFloat(), l.get("s").getAsString(), l.get("c").getAsInt()));
 		}
-		score(plan);
+		score(plan, who.size());
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.gui.screen() != null && !(mc.gui.screen() instanceof PauseScreen)) mc.gui.setScreen(null);
 		at = System.currentTimeMillis();
@@ -65,11 +65,16 @@ public final class StarShow {
 	}
 
 	/** 도입부는 셰이더의 13초 기준, 이후에는 서버가 보낸 유성우 시작 시각 기준. */
-	private static void score(float[] plan) {
+	private static void score(float[] plan, int viewers) {
 		cues.clear();
 		float intro = plan[0] / 13f, rain = plan[2];
 		int n = Math.clamp(Math.round(plan[3]), 0, 10);
 		cues.add(new Cue(5.45f * intro, "shore", 0.21f, 1f));
+		// star.fsh의 tap()에 맞춰 0번이 누워 있는 2번을 깨울 때만 재생한다.
+		if (viewers >= 3) {
+			cues.add(new Cue(7.27f * intro, "tap", 0.40f, 1f));
+			cues.add(new Cue(7.77f * intro, "tap", 0.35f, 0.94f));
+		}
 		cues.add(new Cue(10.12f * intro, "reflection", 0.25f, 1f));
 		for (int i = 0; i < n; i++) {
 			float pitch = 0.91f + 0.045f * (i * 3 % 5);

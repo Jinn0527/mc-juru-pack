@@ -9,5 +9,6 @@
   "star.reveal": { "sounds": ["jurumarble_ui:star/reveal"] },
   "star.shore": { "sounds": ["jurumarble_ui:star/shore"] },
   "star.shower": { "sounds": ["jurumarble_ui:star/shower"] },
+  "star.tap": { "sounds": ["jurumarble_ui:star/tap"] },
   "star.trail": { "sounds": ["jurumarble_ui:star/trail"] }
 }
