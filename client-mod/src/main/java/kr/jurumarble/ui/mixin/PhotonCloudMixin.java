@@ -16,6 +16,7 @@ abstract class PhotonCloudMixin {
 	@ModifyReturnValue(method = "readFile", at = @At("RETURN"), require = 0, remap = false)
 	private static String jurumarble$indoorClouds(String src) {
 		if (src == null) return null;
+        src = kr.jurumarble.ui.PhotonReveal.patch(src);
         // Preserve Photon's voxel lighting. Discard only shadow-map geometry after voxelization.
         if(src.contains("vec3 shadow_clip_pos = project_ortho") && src.contains("update_voxel_map(material_mask)"))
             src=src.replace("bool is_top_vertex = uv.y < mc_midTexCoord.y;",

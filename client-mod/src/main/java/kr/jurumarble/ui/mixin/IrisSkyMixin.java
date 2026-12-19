@@ -22,6 +22,12 @@ abstract class IrisSkyMixin {
                 f.getField("PER_FRAME").get(null),"juruClearSky",(BooleanSupplier)Space::here);
             h.getMethod("uniform1b",f,String.class,BooleanSupplier.class).invoke(holder,
                 f.getField("PER_FRAME").get(null),"juruSanctuary",(BooleanSupplier)SanctuarySky::shadowFree);
+            h.getMethod("uniform1f",f,String.class,java.util.function.DoubleSupplier.class).invoke(holder,
+                f.getField("PER_FRAME").get(null),"juruRevealTime",(java.util.function.DoubleSupplier)() -> {
+                    if (!SanctuarySky.filming()) return 0;
+                    double age = SanctuarySky.sceneTick() - 180;
+                    return age >= -10 && age < 160 ? 1 + Math.max(0, age) : 0;
+                });
         } catch (ReflectiveOperationException ignored) {
             // Unsupported Iris API: the GLSL bool remains false.
         }
