@@ -59,9 +59,9 @@ void pose(vec3 eye,mat3 train) {
         float z=leadZ+float(i/2)*GAP;
         mat3 axes=trackAxes(z);
         carAxes[i]=transpose(axes)*train;
-        seat[i]=transpose(train)*(P(z)+axes[1]*.58-eye);
-        float side=i%2==1?.51:(i==N-1?0.:-.51);
-        pos[i]=vec3(side,0.,0.);
+        seat[i]=transpose(train)*(P(z)+axes[1]*.84-eye);
+        float side=i%2==1?.54:(i==N-1?0.:-.54);
+        pos[i]=vec3(side,.22,.17);
         mat[i]=transpose(turn(vec3(-.08*drop,PI,.025*sin(t*1.7+float(i)))));
     }
 }
@@ -87,14 +87,59 @@ float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
     }
     return best > 1e8 ? -1.0 : best;
 }
-// 열차 칸 (상자): 카메라 기준
-float cart(vec3 ro, vec3 rd, vec3 c, vec3 b, out vec3 nor) {
-    vec3 o = ro - c, inv = 1.0 / rd, t0 = (-b * sign(rd) - o) * inv, t1 = (b * sign(rd) - o) * inv; float n = max(max(t0.x, t0.y), t0.z), f = min(min(t1.x, t1.y), t1.z);
-    nor = vec3(0); if (n > f || n < 0.0) return -1.0;
-    nor = -sign(rd) * step(t0.yzx, t0.xyz) * step(t0.zxy, t0.xyz); return n;
+// Shared with the platform's item model. Axis 1/2 denotes a 45 degree X/Z rotation.
+struct CoachPart { vec3 center; vec3 halfSize; vec3 paint; int axis; int finish; };
+#include <jurumarble_ui:starliner.glsl>
+
+float hitBox(vec3 origin, vec3 inv, vec3 extent, out vec3 normal) {
+    vec3 middle=-origin*inv, radius=extent*abs(inv);
+    vec3 lo=middle-radius, hi=middle+radius;
+    float d=max(max(lo.x,lo.y),lo.z);
+    if(d<0. || d>min(min(hi.x,hi.y),hi.z))return -1.;
+    normal=-sign(inv)*step(lo.yzx,lo)*step(lo.zxy,lo);
+    return d;
 }
-
-
+vec3 inverseRay(vec3 ray) {
+    return mix(vec3(-1.),vec3(1.),step(vec3(0.),ray))/max(abs(ray),vec3(1e-7));
+}
+void coach(vec3 origin,vec3 ray,inout float depth,inout vec3 col) {
+    vec3 normal,inv=inverseRay(ray);
+    float entry=hitBox(origin-vec3(0,-.22,.21),inv,vec3(1.33,.64,1.22),normal);
+    if(entry<0. || entry>=depth)return;
+    mat2 tilt=mat2(.707107,-.707107,.707107,.707107);
+    vec3 invX=inverseRay(vec3(ray.x,tilt*ray.yz));
+    vec3 invZ=inverseRay(vec3(tilt*ray.xy,ray.z));
+    int hit=-1;
+    vec3 surface=vec3(0);
+    for(int j=0;j<COACH.length();j++){
+        CoachPart part=COACH[j];
+        vec3 p=origin-part.center;
+        if(part.axis==1)p.yz=tilt*p.yz;
+        if(part.axis==2)p.xy=tilt*p.xy;
+        float d=hitBox(p,part.axis==0?inv:part.axis==1?invX:invZ,part.halfSize,normal);
+        if(d<=0. || d>=depth)continue;
+        depth=d;hit=j;surface=normal;
+    }
+    if(hit<0)return;
+    CoachPart part=COACH[hit];
+    if(part.axis==1)surface.yz=transpose(tilt)*surface.yz;
+    if(part.axis==2)surface.xy=transpose(tilt)*surface.xy;
+    vec3 p=origin+depth*ray;
+    float rim=pow(1.-sat(dot(surface,-ray)),3.);
+    float light=.73+.26*surface.y+.08*surface.z-.08*surface.x;
+    float warm=1.-smoothstep(-.78,-.23,p.y);
+    vec3 paint=part.paint*light+GOLD*(.12*warm+.045*rim);
+    if(part.finish==1){
+        float gleam=pow(.5+.5*cos(dot(abs(p),vec3(7.,3.,6.))+3.*ray.x),4.);
+        paint=part.paint*(.91+.28*surface.y)+vec3(.36,.34,.24)*(gleam+.38*rim);
+    }
+    if(part.finish==2)paint=vec3(1.,.96,.73);
+    // Warm spill from the nearest corner lantern and inlaid diamond.
+    vec3 q=abs(p);
+    float lamp=min(length(q-vec3(1.18,.348,.79)),length(q-vec3(1.306,.018,0)));
+    lamp=min(lamp,length(vec3(min(q.x,abs(q.x-.82)),q.y-.035,q.z-.972)));
+    col=paint+vec3(1.,.54,.14)*(.44*exp(-11.*lamp));
+}
 // Continuous, antialiased ribbon edges. Each sleeper has a fixed world index.
 float segment(vec2 p,vec2 a,vec2 b){
     vec2 v=b-a;
@@ -186,17 +231,24 @@ vec3 scene(vec2 sc) {
     mat3 train=trackAxes(baseZ);
     float sweep=cos(PI*ease(.15,16.75,t));
     float width=3.1+.15*Boom.w;
-    vec3 chase=vec3(width*sweep,2.85+.15*Boom.w,3.55+1.1*(1.-sweep*sweep));
-    vec3 landing=vec3(-3.7,3.65,3.65);
+    vec3 chase=vec3(width*sweep,3.29+.15*Boom.w,3.55+1.1*(1.-sweep*sweep));
+    vec3 landing=vec3(-3.7,4.09,3.65);
     vec3 eye=mix(chase,landing,dock);
     eye.y+=.28*sin(PI*dock);
     vec3 ro=P(baseZ)+train*eye;
+    // Show the nose and side panels, then swing behind the last row before the main chase.
+    float opening=1.-ease(.85,5.45,t);
+    float mid=(tailZ+leadZ)*.5;
+    vec3 profile=vec3(3.35+.32*Boom.w,3.+.165*Boom.w,-4.7-.16*Boom.w);
+    profile.x+=12.*opening*(1.-opening);
+    ro=mix(ro,P(mid)+trackAxes(mid)*profile,opening);
     pose(ro,train);
-    vec3 target=P(mix(tailZ,leadZ,.46)-1.9)+vec3(0,1.38,0);
-    target=mix(target,P(ownZ)+train*vec3(0.,1.03,-.75),dock);
+    vec3 target=P(mix(tailZ,leadZ,.46)-1.9)+vec3(0,1.82,0);
+    target=mix(target,P(mid)+vec3(0,1.07,0),opening);
+    target=mix(target,P(ownZ)+train*vec3(0.,1.47,-.75),dock);
     vec3 f=normalize(target-ro);
     vec3 r=normalize(cross(f,train[1])),u=cross(r,f);
-    float zoom=1.34;
+    float zoom=1.34*min(1.,T.z/1.70);
     vec2 uv=sc*vec2(T.z,1.)/zoom;
     float px=max(fwidth(uv.y),.001);
     vec3 rd=normalize(r*uv.x+u*uv.y+f);
@@ -214,31 +266,7 @@ vec3 scene(vec2 sc) {
             z=k;
             col=a*(.69+.32*max(b.y,0.)+.15*b.z)+GOLD*.065;
         }
-        if(i%2==1 || cart(origin,localRay,vec3(0,-.22,0),vec3(1.21,.39,.76),b)<0.)continue;
-        for(int j=0;j<5;j++){
-            vec3 c=j==0?vec3(0,-.43,0):(j==1 || j==4)?vec3(0,-.22,j==1?.63:-.63):vec3(j==2?-1.12:1.12,-.17,0);
-            vec3 e=j==0?vec3(1.20,.15,.72):(j==1 || j==4)?vec3(1.10,.23,.09):vec3(.075,.31,.72);
-            k=cart(origin,localRay,c,e,b);
-            if(k<=0. || k>=z)continue;
-            z=k;
-            vec3 q=abs(origin+localRay*k-c);
-            // Burnished metal, a continuous lit lip and an inset compass rose.
-            float along=abs(b.z)>.5?q.x:q.z;
-            float extent=abs(b.z)>.5?e.x:e.z;
-            float edge=min(e.y-q.y,extent-along);
-            float shine=.5+.5*cos(8.*along+4.*q.y+2.*localRay.x);
-            vec3 bronze=vec3(.77,.32,.025), gold=vec3(1.,.74,.15), light=vec3(1.22,.98,.52);
-            col=mix(bronze,gold,.24+.52*shine+.2*b.z);
-            if(j==0)col=mix(bronze,gold,.18+.45*shine);
-            if(edge<.065 || b.y>.5)col=mix(gold,light,.42+.5*shine);
-            if(edge<.018)col=light;
-            if(j!=0 && abs(b.y)<.5){
-                float diamond=along+q.y;
-                if(diamond<.198)col=diamond>.16?light:bronze;
-                if(min(along+.21*q.y,q.y+.21*along)<.034)col=light;
-                if(abs((extent-.125)-along)<.025 && q.y<.03)col=light;
-            }
-        }
+        if(i%2==0)coach(origin,localRay,z,col);
     }
     return hoops(ro,rd,z,px,col);
 }
