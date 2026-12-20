@@ -7,6 +7,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
@@ -35,6 +36,11 @@ public class UiScreen extends Screen {
 	private String dragging;      // 스크롤바 끄는 중인 scroll id
 	private float dragGrab;
 	private final Map<String, ItemStack> stacks = new HashMap<>();
+	private record TabStop(String id, JsonObject button, JsonObject scrollArea) {}
+	private final List<TabStop> tabStops = new ArrayList<>();
+	private TabStop keyboardFocus;
+	private TabStop keepEquipped;
+	private boolean selectionHeld, cancelHeld;
 
 	public UiScreen(JsonObject o) {
 		super(Component.literal(o.has("title") ? o.get("title").getAsString() : ""));
@@ -61,6 +67,15 @@ public class UiScreen extends Screen {
 		editing = ed;
 		grab = -1;
 		edit = key == null ? null : Tweak.read(ed.getAsJsonObject("tw")).getOrDefault(key, new float[]{0, 0, 0, 1});
+
+		// 서버가 선택/장착 뒤 창을 다시 보내도 같은 단추에서 탐색을 이어간다.
+		String previous = keyboardFocus == null ? null : keyboardFocus.id();
+		tabStops.clear();
+		collectButtons(win.getAsJsonArray("els"), null);
+		keepEquipped = "cosmetic".equals(id) ? buttonById("keep_equipped") : null;
+		if (previous != null) {
+			focusButton(buttonById(previous));
+		}
 	}
 
 	// ---- 치장템 위치 조절 ("edit" 이 붙은 player 위젯): 왼쪽 끌기 = 옮기기, 오른쪽 끌기 = 돌려보기, 휠 = 크기
@@ -135,6 +150,7 @@ public class UiScreen extends Screen {
 	private record PlayerSlot(int x, int y, int w, int h, JsonObject e) {}
 	private final List<PlayerSlot> players = new ArrayList<>();
 	private List<Component> tip;
+	private int tipX, tipY;
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
@@ -156,14 +172,16 @@ public class UiScreen extends Screen {
 		layout();
 		players.clear();
 		tip = null;
+		tipX = mx;
+		tipY = my;
 		float cx = (mx - ox) / s, cy = (my - oy) / s;
 		g.pose().pushMatrix();
 		g.pose().translate(ox, oy);
 		g.pose().scale(s, s);
-		drawList(g, win.getAsJsonArray("els"), 0, 0, cx, cy, true);
+		drawList(g, win.getAsJsonArray("els"), 0, 0, cx, cy, keyboardFocus == null);
 		g.pose().popMatrix();
 		for (PlayerSlot p : players) drawPlayer(g, p, mx, my);
-		if (tip != null) g.setTooltipForNextFrame(font, tip, Optional.empty(), mx, my);
+		if (tip != null) g.setTooltipForNextFrame(font, tip, Optional.empty(), tipX, tipY);
 	}
 
 	private void drawList(GuiGraphicsExtractor g, JsonArray els, float dx, float dy, float cx, float cy, boolean mouseIn) {
@@ -186,7 +204,9 @@ public class UiScreen extends Screen {
 			case "text" -> text(g, e, x, y);
 			case "item" -> item(g, e, x, y);
 			case "btn" -> {
-				boolean off = e.has("off") && e.get("off").getAsBoolean();
+				boolean off = disabled(e);
+				boolean focused = keyboardFocus != null && keyboardFocus.button() == e;
+				hov |= focused;
 				if (e.has("spr")) {
 					String sp = off && e.has("dspr") ? str(e, "dspr", "") : hov && !off && e.has("hspr") ? str(e, "hspr", "") : str(e, "spr", "");
 					spr(g, sp, x, y, w, h, 0xFFFFFFFF, num(e, "r", 1));
@@ -208,9 +228,24 @@ public class UiScreen extends Screen {
 					g.pose().popMatrix();
 				}
 				drawList(g, e.getAsJsonArray("els"), x, y, cx, cy, mouseIn);
+				if (focused) {
+					// 스크롤 목록의 가장자리에서도 두 줄 모두 보이게 안쪽에 그린다.
+					g.outline(x, y, w, h, 0xFF352719);
+					g.outline(x + 1, y + 1, w - 2, h - 2, 0xFFFFED92);
+					tipX = Math.round(ox + (x + w) * s);
+					tipY = Math.round(oy + (y + h / 2f) * s);
+				}
 				if (hov && e.has("tip")) {
 					List<Component> l = new ArrayList<>();
 					for (JsonElement s1 : e.getAsJsonArray("tip")) l.add(Component.literal(s1.getAsString()));
+					// 상품 설명을 목록 안쪽에 띄워 오른쪽의 착용 상태와 버튼을 가리지 않는다.
+					if ("cosmetic".equals(id) && str(e, "id", "").startsWith("pick:")) {
+						int widest = l.stream().mapToInt(font::width).max().orElse(0);
+						int edge = Math.round(ox + (x + w) * s);
+						int left = Math.round(ox + x * s) - widest - 20;
+						tipX = left >= ox ? left : edge;
+						tipY = Math.round(oy + (y + h / 2f) * s);
+					}
 					tip = l;
 				}
 			}
@@ -363,24 +398,106 @@ public class UiScreen extends Screen {
 
 	// ------------------------------------------------------------------ 입력
 
+	private static boolean disabled(JsonObject e) {
+		return e.has("off") && e.get("off").getAsBoolean();
+	}
+
+	private TabStop buttonById(String id) {
+		for (TabStop button : tabStops) if (button.id().equals(id)) return button;
+		return null;
+	}
+
+	private void collectButtons(JsonArray els, JsonObject scrollArea) {
+		if (els == null) return;
+		for (JsonElement el : els) {
+			JsonObject e = el.getAsJsonObject();
+			String type = str(e, "t", "");
+			if (type.equals("scroll")) collectButtons(e.getAsJsonArray("els"), e);
+			if (type.equals("btn") && !disabled(e) && e.has("id")) {
+				tabStops.add(new TabStop(e.get("id").getAsString(), e, scrollArea));
+			}
+		}
+	}
+
+	private void focusButton(TabStop target) {
+		keyboardFocus = target;
+		if (target == null || target.scrollArea() == null) return;
+		JsonObject area = target.scrollArea();
+		String sid = area.get("id").getAsString();
+		int h = (int) num(area, "h", 0);
+		float top = num(target.button(), "y", 0);
+		float bottom = top + num(target.button(), "h", 0);
+		float current = scroll.getOrDefault(sid, 0f);
+		scroll.put(sid, Math.min(top, Math.max(current, bottom - h)));
+		clampScroll(sid, (int) num(area, "ch", h), h);
+	}
+
+	private void clickButton(String hit, int button, boolean shift) {
+		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
+		JsonObject o = new JsonObject();
+		o.addProperty("op", "click");
+		o.addProperty("id", id);
+		o.addProperty("btn", hit);
+		o.addProperty("mouse", button);
+		o.addProperty("shift", shift);
+		JuruUi.send(o);
+	}
+
 	@Override
-	public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
-		layout();
-		float cx = (float) ((ev.x() - ox) / s), cy = (float) ((ev.y() - oy) / s);
-		if (hitBar(win.getAsJsonArray("els"), 0, 0, cx, cy)) return true;
-		String hit = hitBtn(win.getAsJsonArray("els"), 0, 0, cx, cy, true);
-		if (hit != null) {
-			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
-			JsonObject o = new JsonObject();
-			o.addProperty("op", "click");
-			o.addProperty("id", id);
-			o.addProperty("btn", hit);
-			o.addProperty("mouse", ev.button());
-			o.addProperty("shift", (ev.modifiers() & 1) != 0);
-			JuruUi.send(o);
+	public boolean keyPressed(KeyEvent ev) {
+		if (ev.isEscape() && "cosmetic".equals(id)) {
+			if (cancelHeld) return true;
+			if (editing != null || keepEquipped != null) {
+				cancelHeld = true;
+				grab = -1;
+				clickButton(editing != null ? "tw_cancel" : keepEquipped.id(), InputConstants.MOUSE_BUTTON_LEFT, false);
+				return true;
+			}
+		}
+		if (ev.isCycleFocus() && !tabStops.isEmpty()) {
+			if (keyboardFocus == null && keepEquipped != null) {
+				focusButton(keepEquipped);
+			} else {
+				int i = keyboardFocus == null ? (ev.hasShiftDown() ? 0 : -1) : tabStops.indexOf(keyboardFocus);
+				focusButton(tabStops.get(Math.floorMod(i + (ev.hasShiftDown() ? -1 : 1), tabStops.size())));
+			}
 			return true;
 		}
+		if (ev.isSelection() && keyboardFocus != null) {
+			if (!selectionHeld) clickButton(keyboardFocus.id(), InputConstants.MOUSE_BUTTON_LEFT, ev.hasShiftDown());
+			selectionHeld = true;
+			return true;
+		}
+		return super.keyPressed(ev);
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent ev) {
+		if (ev.isSelection()) selectionHeld = false;
+		if (ev.isEscape()) cancelHeld = false;
+		return super.keyReleased(ev);
+	}
+
+	@Override
+	public void mouseMoved(double x, double y) {
+		keyboardFocus = null;
+		super.mouseMoved(x, y);
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent ev, boolean dbl) {
+		keyboardFocus = null;
+		layout();
+		float cx = (float) ((ev.x() - ox) / s), cy = (float) ((ev.y() - oy) / s);
 		int b = ev.button();   // 26.3 은 왼쪽 1, 가운데 2, 오른쪽 3
+		if (b == InputConstants.MOUSE_BUTTON_LEFT || !"cosmetic".equals(id)) {
+			if (hitBar(win.getAsJsonArray("els"), 0, 0, cx, cy)) return true;
+			String hit = hitBtn(win.getAsJsonArray("els"), 0, 0, cx, cy, true);
+			if (hit != null) {
+				clickButton(hit, b, ev.hasShiftDown());
+				return true;
+			}
+		}
 		if (inEdit(cx, cy) && (b == InputConstants.MOUSE_BUTTON_LEFT || b == InputConstants.MOUSE_BUTTON_RIGHT)) {
 			grab = b == InputConstants.MOUSE_BUTTON_LEFT ? 0 : 1;
 			return true;
@@ -400,7 +517,7 @@ public class UiScreen extends Screen {
 				String r = hitBtn(e.getAsJsonArray("els"), x, y - scroll.getOrDefault(sid, 0f), cx, cy, true);
 				if (r != null) return r;
 			}
-			if (t.equals("btn") && inside && !(e.has("off") && e.get("off").getAsBoolean())) return e.get("id").getAsString();
+			if (t.equals("btn") && inside && !disabled(e)) return e.get("id").getAsString();
 		}
 		return null;
 	}
@@ -461,6 +578,7 @@ public class UiScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+		keyboardFocus = null;
 		layout();
 		float cx = (float) ((mx - ox) / s), cy = (float) ((my - oy) / s);
 		if (inEdit(cx, cy) && sy != 0) {
