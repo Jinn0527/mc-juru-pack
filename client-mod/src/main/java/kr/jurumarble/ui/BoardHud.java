@@ -25,7 +25,7 @@ final class BoardHud {
 
 	private static void draw(GuiGraphicsExtractor g) {
 		Minecraft mc = Minecraft.getInstance();
-		if (lines.length == 0 || mc.player == null) return;
+		if (lines.length == 0 || mc.player == null || mc.gui.screen() != null) return;
 		if (!board(mc.player.getMainHandItem()) && !board(mc.player.getOffhandItem())) return;
 		int w = 0, lh = mc.font.lineHeight + 2;
 		for (String l : lines) w = Math.max(w, mc.font.width(l));

@@ -82,6 +82,8 @@ public class JuruUi implements ClientModInitializer {
 		JsonObject o = JsonParser.parseString(json).getAsJsonObject();
 		Minecraft mc = Minecraft.getInstance();
 		String op = o.has("op") ? o.get("op").getAsString() : "open";
+		// 회의 화면은 다른 창이 열려 있으면 시작하지 않는다.
+		if ("meet".equals(op) && mc.gui.screen() instanceof BoardScreen board) board.onClose();
 		switch (op) {
 			case "open" -> {
 				if (mc.gui.screen() instanceof UiScreen s && s.windowId().equals(o.get("id").getAsString())) s.update(o);
@@ -109,6 +111,7 @@ public class JuruUi implements ClientModInitializer {
 			case "waist" -> BodyFx.setWaist(o.getAsJsonObject("players"));
 			case "tweak" -> Tweak.set(o.getAsJsonObject("players"));
 			case "board" -> BoardHud.set(o.get("text").getAsString());
+			case "board_detail" -> BoardScreen.receive(o);
 			case "curling" -> CurlingHud.set(o);
 			case "afterimage" -> Afterimage.set(o.getAsJsonArray("players"));
 			case "title" -> TitleFx.set(o.getAsJsonObject("players"));
