@@ -2,6 +2,7 @@ package kr.jurumarble.ui.mixin;
 
 import java.util.function.BooleanSupplier;
 import kr.jurumarble.ui.Space;
+import kr.jurumarble.ui.VillageRender;
 import kr.jurumarble.ui.SanctuarySky;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -19,7 +20,7 @@ abstract class IrisSkyMixin {
             Class<?> h=Class.forName("net.irisshaders.iris.gl.uniform.UniformHolder");
             Class<?> f=Class.forName("net.irisshaders.iris.gl.uniform.UniformUpdateFrequency");
             h.getMethod("uniform1b",f,String.class,BooleanSupplier.class).invoke(holder,
-                f.getField("PER_FRAME").get(null),"juruClearSky",(BooleanSupplier)Space::here);
+                f.getField("PER_FRAME").get(null),"juruClearSky",(BooleanSupplier)() -> VillageRender.indoor() || Space.here());
             h.getMethod("uniform1b",f,String.class,BooleanSupplier.class).invoke(holder,
                 f.getField("PER_FRAME").get(null),"juruSanctuary",(BooleanSupplier)SanctuarySky::shadowFree);
             h.getMethod("uniform1f",f,String.class,java.util.function.DoubleSupplier.class).invoke(holder,
