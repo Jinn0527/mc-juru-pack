@@ -1,6 +1,7 @@
 package kr.jurumarble.ui.mixin;
 
 import kr.jurumarble.ui.VillageProfile;
+import kr.jurumarble.ui.VillageDisplays;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,11 +23,13 @@ abstract class VillageShadowProfileMixin {
 
     @Inject(method = "extractVisibleEntities", at = @At("HEAD"), require = 0)
     private void juru$beginShadowEntities(CallbackInfo ci) {
+        VillageDisplays.shadowPass(true);
         VillageProfile.begin(VillageProfile.SHADOW_ENTITIES);
     }
 
     @Inject(method = "extractVisibleEntities", at = @At("RETURN"), require = 0)
     private void juru$endShadowEntities(CallbackInfo ci) {
+        VillageDisplays.shadowPass(false);
         VillageProfile.end(VillageProfile.SHADOW_ENTITIES);
     }
 }

@@ -15,27 +15,43 @@ public final class VillageChecks {
         check(!VillageRender.inside(2038, 95, -417));
         check(!VillageRender.inside(2038, 64, -457.01));
         check(!VillageRender.inside(2038, 64, -376));
-        check(VillageRender.shadowRange(128f) == 128f);
+        String result = compare(true, 20, 10, 10, 20, 0);
+        check("기본 50.0 → 최적화 100.0 FPS · 최대 p99 20.0 → 10.0 ms · 개선 확인".equals(result));
+        compare(false, 20, 20, 20, 20, 0);
+        compare(false, 10, 20, 20, 10, 0);
+        compare(false, 20, 10, 21, 20, 0); // 평균은 개선되지만 후반은 느려진 경우
+        compare(false, 51, 50, 50, 51, 0); // 정확히 2% 상승
+        compare(true, 20, 10, 10, 20, 21); // p99 악화 5% 허용
+        compare(false, 20, 10, 10, 20, 22);
+        VillageTrial stalled = new VillageTrial(0);
+        check(stalled.sample(3_000_000_000L).startsWith("측정 중단"));
+        check(!stalled.completed() && !stalled.faster());
+        System.out.println("Village bounds, ABBA timing, paired FPS and p99 checks OK");
+    }
+
+    private static String compare(boolean expected, int a, int b, int c, int d, int spike) {
         VillageTrial trial = new VillageTrial(0);
-        for (long t = 20; t <= 10_000; t += 20) {
-            check(!trial.optimized());
-            check(trial.sample(t * 1_000_000L) == null);
-        }
+        long now = 0;
         String result = null;
-        for (long t = 10_010; t <= 20_000; t += 10) {
-            check(trial.optimized() && result == null);
-            result = trial.sample(t * 1_000_000L);
+        int[] frames = {a, b, c, d};
+        for (int phase = 0; phase < frames.length; phase++) {
+            check(!trial.completed() && !trial.faster());
+            boolean optimized = phase == 1 || phase == 2;
+            check(trial.optimized() == optimized);
+            long start = now;
+            // 준비 종료 시각을 가로지르는 긴 프레임이 평균과 p99에 섞이면 안 된다.
+            check(trial.sample((now += 1_100) * 1_000_000L) == null);
+            check(trial.sample((now += 1_000) * 1_000_000L) == null);
+            for (int n = 0; now - start < 6_000; n++) {
+                check(result == null && trial.optimized() == optimized);
+                now += phase == 2 && spike > 0 && n < 6 ? spike : frames[phase];
+                result = trial.sample(now * 1_000_000L);
+            }
+            check(trial.completed() == (phase == 3));
+            check((result != null) == trial.completed());
         }
-        check("기본 50.0 FPS (p99 20.0 ms) → 거리 제한 100.0 FPS (p99 10.0 ms)".equals(result));
-        check(new VillageTrial(0).sample(3_000_000_000L).startsWith("측정 중단"));
-        // A large gap straddling warmup must not lower the reported FPS.
-        VillageTrial gap = new VillageTrial(0);
-        result = null;
-        for (int t = 10; t <= 20_000; t += 10) {
-            if (t > 1100 && t < 2100) continue;
-            result = gap.sample(t * 1_000_000L);
-        }
-        check(result != null && result.startsWith("기본 100.0 FPS"));
-        System.out.println("Village bounds, disabled pass-through and synthetic frame timing OK");
+        check(!trial.optimized() && trial.faster() == expected);
+        check(result.endsWith(expected ? "개선 확인" : "개선 미확인"));
+        return result;
     }
 }

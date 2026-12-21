@@ -12,8 +12,6 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
@@ -21,9 +19,9 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 /** Photon 1.4 in the hide-and-seek village directly below the main board. */
 public final class VillageRender {
     private VillageRender() {}
-    // The 64-block experiment performed worse on the user's machine. Opt-in only.
-    private static boolean enabled;
-    private static volatile boolean active, indoor;
+    private static boolean enabled = true, active;
+    private static int trialFrames;
+    private static long trialReused, trialMain, trialShadow;
     private static VillageTrial trial;
     private enum Request { COMPARE, PROFILE }
     private static Request pending;
@@ -33,7 +31,7 @@ public final class VillageRender {
 
     static void init() {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            active = indoor = enabled = false;
+            enabled = true;
             stopMeasurement();
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) ->
@@ -92,7 +90,11 @@ public final class VillageRender {
                 yaw = camera.yRot();
                 playerCount = mc.getConnection().getOnlinePlayers().size();
                 if (pending == Request.PROFILE) VillageProfile.start();
-                else trial = new VillageTrial(System.nanoTime());
+                else {
+                    trialFrames = 0;
+                    trialReused = trialMain = trialShadow = 0;
+                    trial = new VillageTrial(System.nanoTime());
+                }
                 pending = null;
             }
         }
@@ -106,52 +108,62 @@ public final class VillageRender {
                 result = "측정 중단 · 접속 인원이 바뀌었어요.";
             } else {
                 long now = System.nanoTime();
+                if (trial != null && trial.optimized()) {
+                    trialFrames++;
+                    trialReused += VillageDisplays.reused;
+                    trialMain += VillageDisplays.mainCulled;
+                    trialShadow += VillageDisplays.shadowCulled;
+                }
                 result = trial != null ? trial.sample(now) : VillageProfile.frame(now);
+                if (trial != null && trial.completed()) {
+                    enabled = trial.faster();
+                    result += "\n프레임당 준비 재사용 " + trialReused / trialFrames
+                        + " · 화면 밖 " + trialMain / trialFrames + " · 그림자 밖 " + trialShadow / trialFrames
+                        + " · 자동 " + (enabled ? "켜짐" : "꺼짐");
+                }
             }
             if (result != null) {
                 stopMeasurement();
                 report(result);
             }
         }
-        active = connected && village && (trial == null ? enabled : trial.optimized());
-        // Reuse the existing Photon cloud and volumetric fog bypass only under
-        // the sealed roof. Keep underwater fog, Space.far and other shaders intact.
-        indoor = active && camera.getFluidInCamera() == FogType.NONE
-            && mc.level.getBrightness(LightLayer.SKY, camera.blockPosition()) == 0;
+        boolean apply = connected && village && !SanctuarySky.active()
+            && (trial == null ? enabled : trial.optimized());
+        if (apply) VillageDisplays.begin(mc);
+        else if (active) VillageDisplays.reset();
+        active = apply;
     }
-
-    public static boolean indoor() { return indoor; }
-    public static float shadowRange(float original) { return active ? Math.min(original, 64f) : original; }
 
     private static void stopMeasurement() {
         pending = null;
         trial = null;
         VillageProfile.stop();
-        active = indoor = false;
+        active = false;
+        VillageDisplays.reset();
     }
 
     private static int request(Request request) {
         Minecraft mc = Minecraft.getInstance();
         if (!connected(mc)) return report("주루마블에서 Photon 1.4를 켜 주세요.");
         if (request == Request.COMPARE && !inVillage(mc.gameRenderer.mainCamera()))
-            return report("거리 제한 비교는 마을에서만 가능해요. 성능 측정은 /jurufps profile");
+            return report("최적화 비교는 마을에서만 가능해요. 성능 측정은 /jurufps profile");
         stopMeasurement();
         pending = request;
         return report(request == Request.PROFILE
             ? "채팅을 닫고 12초간 시점을 고정하세요. 현재 화질로 렌더링 시간을 측정합니다."
-            : "채팅을 닫고 20초간 시점을 고정하세요. 기본 10초 후 이전 거리 제한 10초를 측정합니다.");
+            : "채팅을 닫고 24초간 시점을 고정하세요. 두 차례 비교 후 개선이 확인될 때만 켭니다.");
     }
 
     private static int toggle(boolean value) {
         enabled = value;
         stopMeasurement();
-        return report(value ? "이전 마을 거리 제한 켜짐" : "이전 마을 거리 제한 꺼짐 · 측정 종료");
+        return report(value ? "마을 장식 최적화 켜짐" : "마을 장식 최적화 꺼짐 · 측정 종료");
     }
 
     private static String status() {
         if (VillageProfile.running()) return "렌더링 시간 측정 중";
-        if (trial != null) return trial.optimized() ? "거리 제한 측정 중" : "기본 측정 중";
-        return "이전 거리 제한 " + (active ? "작동 중" : enabled ? "대기" : "꺼짐")
+        if (trial != null) return trial.optimized() ? "최적화 측정 중" : "기본 측정 중";
+        return "마을 최적화 " + (active ? "작동 중" : enabled ? "대기" : "꺼짐")
             + " · 화질을 유지하고 측정하려면 /jurufps profile";
     }
 

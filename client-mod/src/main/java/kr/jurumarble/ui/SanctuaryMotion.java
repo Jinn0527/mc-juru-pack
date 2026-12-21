@@ -127,6 +127,11 @@ public final class SanctuaryMotion {
         phase=ease((tick-61)/46);
         if(phase>0 && phase<1)bed.solve(PI*phase);
     }
+    static boolean controls(Display entity) {
+        return level != null && level == entity.level()
+            && (hands.containsKey(entity.getId()) || pieces.containsKey(entity.getId()));
+    }
+
     public static void apply(Display entity,DisplayEntityRenderState state){
         if(level==null || entity.level()!=level || state.renderState==null)return;
         int id=entity.getId();

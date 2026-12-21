@@ -4,7 +4,7 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": ["LivingEntityRendererMixin", "CustomHeadLayerMixin", "ItemInHandLayerMixin", "MouseHandlerMixin", "ContainerScreenAccessor", "EntityRendererTitleMixin", "SprintLegsMixin", "PostPipelineShareMixin", "ShaderReloadMixin", "SanctuaryVeilMixin", "CamFeedMixin",
     "VillageFrameMixin", "VillagePassMixin", "VillageFeaturesMixin", "VillageEntityMixin", "VillageShadowProfileMixin", "VillageLightMixin", "VillagePostMixin",
-    "VillageShadowMixin", "SanctuaryFrameMixin", "SanctuaryDisplayMixin", "DisplayStateMixin", "PhotonCloudMixin", "EventCloudMixin", "IrisSkyMixin", "IrisReloadKeyMixin", "MafiaClickMixin", "MafiaTabMixin", "MafiaNameMixin", "PipelinesAccessor", "GuiBlitInvoker", "StepSoundMixin", "StepPacketMixin", "CineMixin", "FogMixin", "IrisFarMixin",
+    "VillageShadowMixin", "VillageVisibilityMixin", "BlockModelBoundsAccessor", "ItemLayerAccessor", "ItemLayersAccessor", "SanctuaryFrameMixin", "SanctuaryDisplayMixin", "DisplayStateMixin", "PhotonCloudMixin", "EventCloudMixin", "IrisSkyMixin", "IrisReloadKeyMixin", "MafiaClickMixin", "MafiaTabMixin", "MafiaNameMixin", "PipelinesAccessor", "GuiBlitInvoker", "StepSoundMixin", "StepPacketMixin", "CineMixin", "FogMixin", "IrisFarMixin",
     "TorchMixin", "TorchHandMixin", "TorchHandTickMixin", "TorchHeldMixin", "TorchArmMixin", "CameraShakeMixin", "SanctuaryContactMixin", "SanctuaryShadowMixin", "SanctuaryLoadingMixin", "SanctuaryHudMixin", "RollHintMixin", "SightMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

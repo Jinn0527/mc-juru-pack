@@ -6,6 +6,9 @@ import java.util.Arrays;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.state.DisplayEntityRenderState;
+import net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState;
+import net.minecraft.client.renderer.entity.state.BlockDisplayEntityRenderState;
+import net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState;
 import org.lwjgl.opengl.GL;
 
 /** User-requested profile. No identifiers, network output, forced synchronization or graphics changes. */
@@ -67,7 +70,12 @@ public final class VillageProfile {
         s.samples[id]++;
         s.begun[id] = 0;
         if (s.gpu != null && id < SHADOW_ENTITIES) s.gpu.stamp(id, true);
-        if (id == RENDER) current = null;
+        if (id == RENDER) {
+            s.reused += VillageDisplays.reused;
+            s.mainCulled += VillageDisplays.mainCulled;
+            s.shadowCulled += VillageDisplays.shadowCulled;
+            current = null;
+        }
     }
 
     public static void extracted() {
@@ -76,7 +84,12 @@ public final class VillageProfile {
         var state = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState;
         current.entities += state.entityRenderStates.size();
         current.blocks += state.blockEntityRenderStates.size();
-        for (var e : state.entityRenderStates) if (e instanceof DisplayEntityRenderState) current.displays++;
+        for (var e : state.entityRenderStates) {
+            if (e instanceof DisplayEntityRenderState) current.displays++;
+            if (e instanceof BlockDisplayEntityRenderState) current.blockDisplays++;
+            else if (e instanceof ItemDisplayEntityRenderState) current.items++;
+            else if (e instanceof TextDisplayEntityRenderState) current.text++;
+        }
     }
 
     private static GpuStamps openGpu() {
@@ -100,7 +113,8 @@ public final class VillageProfile {
                 && t.isThreadAllocatedMemorySupported() && t.isThreadAllocatedMemoryEnabled() ? t : null;
         final long start = System.nanoTime();
         long last = start;
-        int n, entities, blocks, displays;
+        int n, entities, blocks, displays, blockDisplays, items, text;
+        long reused, mainCulled, shadowCulled;
 
         long allocated() { return memory == null ? 0 : memory.getCurrentThreadAllocatedBytes(); }
 
@@ -114,6 +128,11 @@ public final class VillageProfile {
             int cnt = Math.max(1, samples[EXTRACT]);
             out.append("\n화면 엔티티 ").append(entities / cnt).append(" (디스플레이 ").append(displays / cnt)
                 .append(") · 블록 엔티티 ").append(blocks / cnt);
+            int frames = samples[RENDER];
+            out.append("\n장식 · 블록 ").append(blockDisplays / cnt).append(" 아이템 ").append(items / cnt)
+                .append(" 글자 ").append(text / cnt);
+            out.append("\n재사용 ").append(reused / frames).append(" · 화면 밖 ").append(mainCulled / frames)
+                .append(" · 그림자 밖 ").append(shadowCulled / frames);
             out.append("\n구간별 경과 / GPU (ms) · 상위 구간은 하위 포함");
             for (int i = 0; i < LABELS.length; i++) {
                 if (samples[i] == 0) continue;

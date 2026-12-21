@@ -2,6 +2,7 @@ package kr.jurumarble.ui.mixin;
 
 import kr.jurumarble.ui.VillageRender;
 import kr.jurumarble.ui.VillageProfile;
+import kr.jurumarble.ui.VillageDisplays;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,6 +29,7 @@ abstract class VillageFrameMixin {
     @Inject(method = "render", at = @At("RETURN"))
     private void juru$endRender(CallbackInfo ci) {
         VillageProfile.end(VillageProfile.RENDER);
+        VillageDisplays.finish();
     }
 
     @Inject(method = "renderLevel", at = @At("HEAD"))
