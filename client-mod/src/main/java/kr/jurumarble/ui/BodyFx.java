@@ -34,7 +34,6 @@ import java.util.UUID;
 final class BodyFx {
 	private static final int BRIGHT = 0xF000F0;
 	private static final Map<UUID, String> WHO = new HashMap<>();
-	private static Map<UUID, String> wingSnapshot = Map.of();
 	private static final Map<UUID, String> WAIST = new HashMap<>();
 	private static final Map<String, ItemStack> ITEMS = new HashMap<>();
 
@@ -44,13 +43,7 @@ final class BodyFx {
 		});
 	}
 
-	static void set(JsonObject players) {
-		read(players, WHO);
-		// 장착 목록을 받을 때만 갱신한다. WingTrail은 매 틱 같은 목록을 읽는다.
-		Map<UUID, String> next = new HashMap<>();
-		WHO.forEach((id, fx) -> { if (fx.startsWith("cos_wing_")) next.put(id, fx); });
-		wingSnapshot = Map.copyOf(next);
-	}
+	static void set(JsonObject players) { read(players, WHO); }
 
 	static void setWaist(JsonObject players) { read(players, WAIST); }
 
@@ -62,7 +55,11 @@ final class BodyFx {
 	}
 
 	/** 날개를 단 사람 → 날개 이름 (WingTrail 이 씀) */
-	static Map<UUID, String> wings() { return wingSnapshot; }
+	static Map<UUID, String> wings() {
+		Map<UUID, String> m = new HashMap<>();
+		WHO.forEach((id, fx) -> { if (fx.startsWith("cos_wing_")) m.put(id, fx); });
+		return m;
+	}
 
 	private static final class Layer extends RenderLayer<AvatarRenderState, PlayerModel> {
 		Layer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) { super(parent); }
