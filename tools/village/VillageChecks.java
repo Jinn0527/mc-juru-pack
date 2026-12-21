@@ -26,7 +26,7 @@ public final class VillageChecks {
             check(trial.optimized() && result == null);
             result = trial.sample(t * 1_000_000L);
         }
-        check("기본 50.0 FPS (p99 20.0 ms) → 마을 최적화 100.0 FPS (p99 10.0 ms)".equals(result));
+        check("기본 50.0 FPS (p99 20.0 ms) → 거리 제한 100.0 FPS (p99 10.0 ms)".equals(result));
         check(new VillageTrial(0).sample(3_000_000_000L).startsWith("측정 중단"));
         // A large gap straddling warmup must not lower the reported FPS.
         VillageTrial gap = new VillageTrial(0);

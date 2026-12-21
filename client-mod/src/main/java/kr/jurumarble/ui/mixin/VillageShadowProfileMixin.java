@@ -1,0 +1,32 @@
+package kr.jurumarble.ui.mixin;
+
+import kr.jurumarble.ui.VillageProfile;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Pseudo
+@Mixin(targets = "net.irisshaders.iris.shadows.ShadowRenderer", remap = false)
+abstract class VillageShadowProfileMixin {
+    @Inject(method = "renderShadows", at = @At("HEAD"), require = 0)
+    private void juru$beginShadow(CallbackInfo ci) {
+        VillageProfile.begin(VillageProfile.SHADOW);
+    }
+
+    @Inject(method = "renderShadows", at = @At("RETURN"), require = 0)
+    private void juru$endShadow(CallbackInfo ci) {
+        VillageProfile.end(VillageProfile.SHADOW);
+    }
+
+    @Inject(method = "extractVisibleEntities", at = @At("HEAD"), require = 0)
+    private void juru$beginShadowEntities(CallbackInfo ci) {
+        VillageProfile.begin(VillageProfile.SHADOW_ENTITIES);
+    }
+
+    @Inject(method = "extractVisibleEntities", at = @At("RETURN"), require = 0)
+    private void juru$endShadowEntities(CallbackInfo ci) {
+        VillageProfile.end(VillageProfile.SHADOW_ENTITIES);
+    }
+}

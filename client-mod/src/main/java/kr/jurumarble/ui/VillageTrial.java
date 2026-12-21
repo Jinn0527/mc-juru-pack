@@ -30,7 +30,7 @@ final class VillageTrial {
         Arrays.sort(intervals, 0, count);
         double p99 = intervals[(int) Math.ceil(count * 0.99) - 1] / 1e6;
         String result = String.format(Locale.ROOT, "%.1f FPS (p99 %.1f ms)", 1e9 * count / total, p99);
-        if (optimized()) return "기본 " + baseline + " → 마을 최적화 " + result;
+        if (optimized()) return "기본 " + baseline + " → 거리 제한 " + result;
         baseline = result;
         start = now;
         count = 0;

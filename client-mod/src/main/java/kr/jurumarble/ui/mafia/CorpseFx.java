@@ -284,6 +284,7 @@ public final class CorpseFx {
 
 	/** 막 죽은 몸에서 피어오르는 김 덩이 {x, y, z, 크기, 짙기, 무늬}. COLD 가 지나면 다 식어서 안 남. 그리기는 Torch */
 	static List<double[]> steam(Vec3 cam, long now, int max) {
+		if (ALL.isEmpty()) return List.of();
 		List<double[]> l = new ArrayList<>();
 		for (Corpse c : ALL) {
 			double age = (now - c.born) / 1000.0, warm = Math.min(1, (age - 1.5) / 2) * Math.max(0, Math.min(1, (COLD / 1000.0 - age) / 26)) * (1 - Torch.away(c.pos));
