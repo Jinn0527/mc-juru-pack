@@ -25,7 +25,7 @@ public final class DisplayBounds {
                 || state.renderState == null || entity.renderState() != state.renderState
                 || state.interpolationProgress != 1f || state.entityYRot != entity.getYRot()
                 || state.entityXRot != entity.getXRot() || state.passengerOffset != null
-                || entity.isPassenger() || entity.isVehicle() || entity.hasCustomName()
+                || !VillageDisplays.stationary(entity)
                 || state.nameTag != null || state.scoreText != null || state.leashStates != null
                 || state.displayFireAnimation || state.appearsGlowing() || state.isInvisible
                 || state.shadowRadius != 0f || !state.shadowPieces.isEmpty()

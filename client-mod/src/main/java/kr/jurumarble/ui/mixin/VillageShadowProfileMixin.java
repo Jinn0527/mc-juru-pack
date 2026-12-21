@@ -21,6 +21,32 @@ abstract class VillageShadowProfileMixin {
         VillageProfile.end(VillageProfile.SHADOW);
     }
 
+    @Inject(method = "renderShadowPass", at = @At(value = "INVOKE",
+        target = "Lnet/caffeinemc/mods/sodium/client/render/SodiumWorldRenderer;scheduleTerrainUpdate()V"), require = 0)
+    private void juru$beginTerrain(CallbackInfo ci) {
+        VillageProfile.begin(VillageProfile.SHADOW_TERRAIN);
+    }
+
+    @Inject(method = "renderShadowPass", at = @At(value = "INVOKE",
+        target = "Lnet/caffeinemc/mods/sodium/client/render/SodiumWorldRenderer;prepareChunkRendering(Lnet/caffeinemc/mods/sodium/client/render/chunk/ChunkRenderMatrices;DDD)V",
+        shift = At.Shift.AFTER), require = 0)
+    private void juru$endTerrain(CallbackInfo ci) {
+        VillageProfile.end(VillageProfile.SHADOW_TERRAIN);
+    }
+
+    @Inject(method = "renderShadowPass", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher;prepareFrame(Lnet/minecraft/client/renderer/SubmitNodeStorage;)Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;"), require = 0)
+    private void juru$beginModels(CallbackInfo ci) {
+        VillageProfile.begin(VillageProfile.SHADOW_MODELS);
+    }
+
+    @Inject(method = "renderShadowPass", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher;renderAllFeatures(Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;)V",
+        shift = At.Shift.AFTER), require = 0)
+    private void juru$endModels(CallbackInfo ci) {
+        VillageProfile.end(VillageProfile.SHADOW_MODELS);
+    }
+
     @Inject(method = "extractVisibleEntities", at = @At("HEAD"), require = 0)
     private void juru$beginShadowEntities(CallbackInfo ci) {
         VillageDisplays.shadowPass(true);

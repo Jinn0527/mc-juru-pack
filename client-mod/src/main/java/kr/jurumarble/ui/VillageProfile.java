@@ -17,9 +17,11 @@ public final class VillageProfile {
 
     // Parent spans include children, e.g. SHADOW includes LPV and SOLID includes solid features.
     public static final int RENDER = 0, WORLD = 1, SHADOW = 2, LPV = 3, DEFERRED = 4, POST = 5,
-        SOLID = 6, TRANSPARENT = 7, FEATURES = 8, SHADOW_ENTITIES = 9, EXTRACT = 10, ENTITY_PREP = 11;
+        SOLID = 6, TRANSPARENT = 7, FEATURES = 8, SHADOW_TERRAIN = 9, SHADOW_MODELS = 10,
+        SHADOW_ENTITIES = 11, EXTRACT = 12, ENTITY_PREP = 13;
     private static final String[] LABELS = {"렌더", "월드", "그림자", "유색광", "광원·구름", "후처리",
-        "불투명", "반투명", "불투명 모델", "그림자 엔티티 준비", "화면 준비", "엔티티 준비"};
+        "불투명", "반투명", "불투명 모델", "그림자 지형 준비", "그림자 모델 그리기",
+        "그림자 엔티티 준비", "화면 준비", "엔티티 준비"};
     private static final long SECOND = 1_000_000_000L;
     private static Session session;
     private static Session current;
@@ -55,6 +57,7 @@ public final class VillageProfile {
     }
 
     public static void begin(int id) {
+        if (id == ENTITY_PREP || id == SHADOW_ENTITIES) VillageRender.beginPrep();
         Session s = current;
         if (s == null || s.begun[id] != 0) return;
         if (s.gpu != null && id < SHADOW_ENTITIES) s.gpu.stamp(id, false);
@@ -63,6 +66,7 @@ public final class VillageProfile {
     }
 
     public static void end(int id) {
+        if (id == ENTITY_PREP || id == SHADOW_ENTITIES) VillageRender.endPrep();
         Session s = current;
         if (s == null || s.begun[id] == 0) return;
         s.nanos[id] += System.nanoTime() - s.begun[id];
@@ -131,8 +135,11 @@ public final class VillageProfile {
             int frames = samples[RENDER];
             out.append("\n장식 · 블록 ").append(blockDisplays / cnt).append(" 아이템 ").append(items / cnt)
                 .append(" 글자 ").append(text / cnt);
-            out.append("\n재사용 ").append(reused / frames).append(" · 화면 밖 ").append(mainCulled / frames)
-                .append(" · 그림자 밖 ").append(shadowCulled / frames);
+            if (VillageRender.active()) {
+                out.append("\n재사용 ").append(VillageTrial.average(reused, frames))
+                    .append(" · 화면 밖 ").append(VillageTrial.average(mainCulled, frames))
+                    .append(" · 그림자 밖 ").append(VillageTrial.average(shadowCulled, frames));
+            } else out.append("\n기본 렌더링 · 마을 비교 /jurufps test");
             out.append("\n구간별 경과 / GPU (ms) · 상위 구간은 하위 포함");
             for (int i = 0; i < LABELS.length; i++) {
                 if (samples[i] == 0) continue;

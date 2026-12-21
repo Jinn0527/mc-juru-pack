@@ -22,7 +22,7 @@ public final class VillageDisplays {
     private static Thread owner;
     private static int frame;
     private static boolean main, shadows;
-    static int reused, mainCulled, shadowCulled;
+    static int candidates, mounted, prepared, shadowRequests, reused, mainCulled, shadowCulled;
 
     private static final class Entry {
         DisplayEntityRenderState state;
@@ -31,10 +31,11 @@ public final class VillageDisplays {
         float partial;
         AABB bounds;
         Display.RenderState transform;
+        Entity anchor;
         double x, y, z;
 
         boolean matches(Display d) {
-            return d.renderState() == transform && content == contentOf(d)
+            return d.getVehicle() == anchor && d.renderState() == transform && content == contentOf(d)
                 && x == d.getX() && y == d.getY() && z == d.getZ();
         }
     }
@@ -57,7 +58,7 @@ public final class VillageDisplays {
         owner = Thread.currentThread();
         frame++;
         if ((frame & 127) == 0) entries.values().removeIf(e -> frame - e.seen > 128);
-        reused = mainCulled = shadowCulled = 0;
+        clearCounts();
     }
 
     public static void finish() {
@@ -71,16 +72,31 @@ public final class VillageDisplays {
         finish();
         entries.clear();
         level = models = null;
+        clearCounts();
+    }
+
+    private static void clearCounts() {
+        candidates = mounted = prepared = shadowRequests = 0;
         reused = mainCulled = shadowCulled = 0;
     }
 
     public static void mainPass(boolean value) { main = value && owner == Thread.currentThread(); }
     public static void shadowPass(boolean value) { shadows = value && owner == Thread.currentThread(); }
 
-    private static boolean stationary(Display d) {
+    private static boolean atRest(Display d) {
         return d.getX() == d.xOld && d.getY() == d.yOld && d.getZ() == d.zOld
-            && !d.isPassenger() && !d.isVehicle() && !d.hasCustomName() && !d.displayFireAnimation()
-            && !d.isCurrentlyGlowing() && !d.isInvisible() && !SanctuaryMotion.controls(d);
+            && !d.isCurrentlyGlowing() && !SanctuaryMotion.controls(d);
+    }
+
+    // /가구 uses an empty BlockDisplay as the anchor. Its children have independent
+    // world transforms. Never infer their visibility from the anchor's position.
+    static boolean stationary(Display d) {
+        if (d.isVehicle() || !atRest(d) || d.hasCustomName() || d.displayFireAnimation() || d.isInvisible())
+            return false;
+        Entity anchor = d.getVehicle();
+        return anchor == null || (anchor instanceof Display.BlockDisplay base
+            && base.getClass() == Display.BlockDisplay.class && !base.isPassenger()
+            && base.level() == d.level() && atRest(base));
     }
 
     /** Always use the frustum supplied by this pass. A shadow caster can be off screen. */
@@ -116,12 +132,16 @@ public final class VillageDisplays {
     public static void capture(Entity entity, float partial, EntityRenderState state) {
         if (!main || owner != Thread.currentThread() || !(entity instanceof Display d)
             || !(state instanceof DisplayEntityRenderState s) || d.level() != level) return;
+        candidates++;
+        if (d.isPassenger()) mounted++;
         if (!simple(d, s)) {
             entries.remove(d);
             return;
         }
+        prepared++;
         Entry e = entries.computeIfAbsent(d, unused -> new Entry());
         if (!e.matches(d)) {
+            e.anchor = d.getVehicle();
             e.content = contentOf(d);
             e.transform = d.renderState();
             e.x = d.getX(); e.y = d.getY(); e.z = d.getZ();
@@ -139,6 +159,7 @@ public final class VillageDisplays {
     public static EntityRenderState forShadow(Entity entity, float partial) {
         if (!shadows || owner != Thread.currentThread() || !(entity instanceof Display d) || d.level() != level)
             return null;
+        shadowRequests++;
         Entry e = entries.get(d);
         if (e == null || e.state == null || e.seen != frame || e.tick != d.tickCount
             || e.partial != partial || !e.matches(d) || !stationary(d)) return null;

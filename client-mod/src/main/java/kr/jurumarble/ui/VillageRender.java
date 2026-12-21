@@ -19,9 +19,8 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 /** Photon 1.4 in the hide-and-seek village directly below the main board. */
 public final class VillageRender {
     private VillageRender() {}
-    private static boolean enabled = true, active;
-    private static int trialFrames;
-    private static long trialReused, trialMain, trialShadow;
+    // Do not enable an unmeasured optimization on login or after a failed comparison.
+    private static boolean enabled, active;
     private static VillageTrial trial;
     private enum Request { COMPARE, PROFILE }
     private static Request pending;
@@ -30,10 +29,7 @@ public final class VillageRender {
     private static float pitch, yaw;
 
     static void init() {
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            enabled = true;
-            stopMeasurement();
-        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> stopMeasurement());
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) ->
             dispatcher.register(literal("jurufps")
                 .executes(c -> report(status()))
@@ -90,11 +86,7 @@ public final class VillageRender {
                 yaw = camera.yRot();
                 playerCount = mc.getConnection().getOnlinePlayers().size();
                 if (pending == Request.PROFILE) VillageProfile.start();
-                else {
-                    trialFrames = 0;
-                    trialReused = trialMain = trialShadow = 0;
-                    trial = new VillageTrial(System.nanoTime());
-                }
+                else trial = new VillageTrial(System.nanoTime());
                 pending = null;
             }
         }
@@ -104,22 +96,16 @@ public final class VillageRender {
                 || camera.position().distanceToSqr(origin) > 0.25 || Math.abs(camera.xRot() - pitch) > 2
                 || Math.abs(Mth.wrapDegrees(camera.yRot() - yaw)) > 2) {
                 result = "측정 중단 · 같은 자리에서 시점을 고정하고 다시 시도해 주세요.";
+            } else if (trial != null && SanctuarySky.active()) {
+                result = "측정 중단 · 성소 연출이 끝나면 다시 시도해 주세요.";
             } else if (mc.getConnection().getOnlinePlayers().size() != playerCount) {
                 result = "측정 중단 · 접속 인원이 바뀌었어요.";
             } else {
                 long now = System.nanoTime();
-                if (trial != null && trial.optimized()) {
-                    trialFrames++;
-                    trialReused += VillageDisplays.reused;
-                    trialMain += VillageDisplays.mainCulled;
-                    trialShadow += VillageDisplays.shadowCulled;
-                }
                 result = trial != null ? trial.sample(now) : VillageProfile.frame(now);
                 if (trial != null && trial.completed()) {
                     enabled = trial.faster();
-                    result += "\n프레임당 준비 재사용 " + trialReused / trialFrames
-                        + " · 화면 밖 " + trialMain / trialFrames + " · 그림자 밖 " + trialShadow / trialFrames
-                        + " · 자동 " + (enabled ? "켜짐" : "꺼짐");
+                    result += trial.details() + " · 자동 " + (enabled ? "켜짐" : "꺼짐");
                 }
             }
             if (result != null) {
@@ -132,6 +118,16 @@ public final class VillageRender {
         if (apply) VillageDisplays.begin(mc);
         else if (active) VillageDisplays.reset();
         active = apply;
+    }
+
+    static void beginPrep() {
+        if (trial != null) trial.beginPrep(System.nanoTime());
+    }
+
+    static boolean active() { return active; }
+
+    static void endPrep() {
+        if (trial != null) trial.endPrep(System.nanoTime());
     }
 
     private static void stopMeasurement() {
@@ -164,7 +160,7 @@ public final class VillageRender {
         if (VillageProfile.running()) return "렌더링 시간 측정 중";
         if (trial != null) return trial.optimized() ? "최적화 측정 중" : "기본 측정 중";
         return "마을 최적화 " + (active ? "작동 중" : enabled ? "대기" : "꺼짐")
-            + " · 화질을 유지하고 측정하려면 /jurufps profile";
+            + " · 마을 비교 /jurufps test · 상세 측정 /jurufps profile";
     }
 
     private static int report(String text) {
