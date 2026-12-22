@@ -1,0 +1,11 @@
+Village decorations • BDEngine / Block Display • BDL BY-NC
+Adapted from the placed furniture in JuruMarble into item models.
+Original model credits (https://block-display.com/):
+
+town_1     Globe          DaftCraftYT       #936
+town_2     shelf          Gecko72           #3966
+town_3     Wooden Chair   GumbarioGuizer    #16584
+town_4     bedside table  SenaxP4360f       #20085
+town_5     small stool    SenaxP4360f       #13941
+town_6     Oak Clock      Giga71            #9484
+shop_rug   Green carpet   resouts           #5790
