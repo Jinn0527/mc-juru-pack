@@ -26,6 +26,11 @@ abstract class ItemInHandLayerMixin {
 		return key == null ? null : Tweak.of(av, key);
 	}
 
+	@Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
+	private void juru$emptyHands(ArmedEntityRenderState st, ItemStackRenderState item, ItemStack stack, HumanoidArm arm, PoseStack pose, SubmitNodeCollector out, int light, CallbackInfo ci) {
+		if (st instanceof AvatarRenderState av && kr.jurumarble.ui.MemoryScene.pose(av.id)>=0) ci.cancel();
+	}
+
 	@Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", shift = At.Shift.AFTER))
 	private void jurumarble$move(ArmedEntityRenderState st, ItemStackRenderState item, ItemStack stack, HumanoidArm arm, PoseStack pose, SubmitNodeCollector out, int light, CallbackInfo ci) {
 		float[] v = jurumarble$tweak(st, stack, arm);

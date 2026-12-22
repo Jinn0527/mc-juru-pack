@@ -22,7 +22,7 @@ abstract class CameraShakeMixin {
 	private void jurumarble$shake(float partial, CallbackInfo ci) {
 		var garden=SanctuarySky.gardenView();
         if(garden!=null){
-            detached=true;
+            detached=!kr.jurumarble.ui.Whorl.descending();
             setRotation(garden.yaw(),garden.pitch());
             setPosition(garden.x(),garden.y(),garden.z());
             return;
@@ -34,7 +34,9 @@ abstract class CameraShakeMixin {
 			setPosition(pose.x(),pose.y(),pose.z());
 			return;
 		}
-		float a = ShipSound.shake(0), b = ShipSound.shake(1);
+		float climb=kr.jurumarble.ui.MemoryScene.tilt();
+        if(climb>0)setRotation(yRot,Math.clamp(xRot-climb*(float)Math.cos(Math.toRadians(yRot)),-89f,89f));
+        float a = ShipSound.shake(0), b = ShipSound.shake(1);
 		if (a != 0 || b != 0) setRotation(yRot + a, xRot + b);
 	}
 }

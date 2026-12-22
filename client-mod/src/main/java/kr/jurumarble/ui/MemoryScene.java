@@ -1,0 +1,365 @@
+package kr.jurumarble.ui;
+
+
+import java.nio.file.*;
+import java.util.concurrent.*;
+import javax.sound.sampled.*;
+import net.fabricmc.fabric.api.client.networking.v1.*;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+public final class MemoryScene {
+    private static final java.util.Map<Integer,Integer> poses=new java.util.HashMap<>();
+    public static int pose(int id){return (mode==9||photo())?poses.getOrDefault(id,-1):-1;}
+    public static float wave(){return (float)Math.sin(seconds()*8)*.21f;}
+    private static final java.util.IdentityHashMap<net.minecraft.client.model.geom.ModelPart,Integer> parts=new java.util.IdentityHashMap<>();
+    public static void preparePose(net.minecraft.client.model.player.PlayerModel model,int id){
+        if(mode!=3&&mode!=9)return;
+        int pose=pose(id);
+        parts.put(model.rightArm,pose*3);
+        parts.put(model.leftArm,pose*3+1);
+        parts.put(model.head,pose*3+2);
+    }
+    // Resolve after player animation mods have applied the normal idle animation.
+    public static void applyPose(net.minecraft.client.model.geom.ModelPart part){
+        if(mode!=3&&mode!=9)return;
+        int code=parts.getOrDefault(part,-1);
+        if(code<0)return;
+        int choice=code/3;
+        boolean right=code%3==0;
+        part.xRot=part.yRot=part.zRot=0;
+        if(code%3==2){
+            part.zRot=choice==1?.1f:choice==3?-.08f:0;
+            return;
+        }
+        switch(choice){
+            case 1 -> {if(right){part.xRot=-2.75f;part.zRot=-.59f+wave();}}
+            case 2 -> {part.xRot=-2.95f;part.zRot=right?-.58f:.58f;}
+            case 3 -> {if(right){part.xRot=-2.18f;part.yRot=.34f;}}
+            case 4 -> {part.xRot=-2.65f;part.zRot=right?.39f:-.39f;}
+            case 5 -> part.zRot=right?1.57f:-1.57f;
+            case 6 -> {if(right){part.xRot=-2.96f;part.zRot=-.35f;}else part.zRot=-.29f;}
+            case 7 -> part.xRot=-1.57f;
+            case 8 -> {part.xRot=right?-1.94f:-2.92f;part.zRot=right?1.05f:1.13f;}
+            default -> {}
+        }
+    }
+    private record Cue(int value) implements CustomPacketPayload {
+        static final Type<Cue> ID=new Type<>(Identifier.parse("juru:memory"));
+        public Type<Cue> type(){return ID;}
+        void write(FriendlyByteBuf b){b.writeInt(value);}
+        static Cue read(FriendlyByteBuf b){return new Cue(b.readInt());}
+    }
+    private record Boarding(int token,java.util.List<java.util.UUID> riders) implements CustomPacketPayload{
+        static final Type<Boarding> ID=new Type<>(Identifier.parse("juru:star_board"));
+        public Type<Boarding> type(){return ID;}
+        void write(FriendlyByteBuf b){b.writeInt(token);riders.forEach(b::writeUUID);}
+        static Boarding read(FriendlyByteBuf b){
+            int token=b.readInt();
+            var people=new java.util.ArrayList<java.util.UUID>();
+            while(b.readableBytes()>=16&&people.size()<8)people.add(b.readUUID());
+            return new Boarding(token,people);
+        }
+    }
+    private static int ticket,view;
+    private static final int[] trainIds=new int[12];
+    private static int ownCar=-1;
+
+    // As with vanilla minecart passenger offsets, keep server positions untouched.
+    // Use one interpolated origin for the entire rigid train, including the camera.
+    public static void alignTrain(net.minecraft.world.entity.Entity entity,
+                                  net.minecraft.client.renderer.entity.state.EntityRenderState state,float partial){
+        Whorl.passenger(entity,state);
+        if(ownCar<0||(mode!=20&&mode!=5))return;
+        var player=Minecraft.getInstance().player;
+        if(player==null||!player.isPassenger())return;
+        for(int i=0;i<trainIds.length;i++){
+            if(trainIds[i]!=entity.getId())continue;
+            boolean body=i>=8;
+            int car=body?i-8:i/2;
+            state.z=player.getPosition(partial).z+2.25*(ownCar-car)+(body?.27:0);
+            return;
+        }
+    }
+    private static int perspective(Minecraft mc){
+        var type=mc.options.getCameraType();
+        return type.isFirstPerson()?1:type==net.minecraft.client.CameraType.THIRD_PERSON_BACK?2:3;
+    }
+    static boolean releaseTrain(){if(mode!=5&&mode!=20)return false;mode=0;ticket=0;return true;}
+    static void init(){
+        Whorl.init();
+        PayloadTypeRegistry.clientboundPlay().register(Boarding.ID,CustomPacketPayload.codec(Boarding::write,Boarding::read));
+        ClientPlayNetworking.registerGlobalReceiver(Boarding.ID,(msg,ctx)->{
+            if(mode!=20||ctx.client().player==null||!msg.riders.contains(ctx.client().player.getUUID()))return;
+            ticket=msg.token;
+            view=perspective(ctx.client());
+            kr.jurumarble.ui.mafia.CoasterShow.prepare(msg.riders,view);
+        });
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            if(ticket==0||mode!=5||mc.level==null||mc.player==null||seconds()<1.05)return;
+            var pos=mc.player.blockPosition();
+            if(Math.abs(pos.getX())>3||pos.getZ()>-60||pos.getZ()<-75)return;
+            if(!mc.level.hasChunk(pos.getX()>>4,pos.getZ()>>4)||!mc.level.hasChunk(0,1))return;
+            if(kr.jurumarble.ui.mafia.CoasterShow.prepared()&&ClientPlayNetworking.canSend(Cue.ID)){
+                ClientPlayNetworking.send(new Cue(ticket));ticket=0;
+            }
+        });
+        PayloadTypeRegistry.clientboundPlay().register(Cue.ID,CustomPacketPayload.codec(Cue::write,Cue::read));
+        PayloadTypeRegistry.serverboundPlay().register(Cue.ID,CustomPacketPayload.codec(Cue::write,Cue::read));
+        ClientPlayNetworking.registerGlobalReceiver(Cue.ID,(msg,ctx)->{
+            if((msg.value&0xf0000000)==0x20000000){
+                int slot=msg.value&15,id=(msg.value>>>4)&0xffffff;
+                if(mode!=20||slot>=trainIds.length)return;
+                trainIds[slot]=id;
+                var player=ctx.client().player;
+                if(slot<8&&player!=null&&player.getId()==id)ownCar=slot/2;
+                return;
+            }
+            if((msg.value&0x40000000)!=0){
+                int id=(msg.value&0x3fffffff)>>>4, index=msg.value&15;
+                if(index==15)poses.remove(id);else if(index<9)poses.put(id,index);
+                return;
+            }
+            if(msg.value!=6){start(msg.value);return;}
+            Path dir=root();
+            var connection=ctx.client().getConnection();
+            CompletableFuture.supplyAsync(()->MemoryFile.ready(dir)).thenAccept(ok->ctx.client().execute(()->{
+                if(connection!=null && connection==ctx.client().getConnection() && ClientPlayNetworking.canSend(Cue.ID))
+                    ClientPlayNetworking.send(new Cue(ok?7:8));
+            }));
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->mc.execute(()->start(0)));
+    }
+    private static final Identifier ID=Identifier.parse("jurumarble:local_memory");
+    private static DynamicTexture texture;
+    private static int mode,serial,requested;
+    private static long since;
+    private static boolean snapped,missing;
+    private static Clip audio;
+    private static CompletableFuture<int[]> pending;
+    private static Path root(){return Minecraft.getInstance().gameDirectory.toPath().resolve("juru-memory");}
+    static double returnTime(){return seconds()*20;}
+    static double forwardTick(){return Math.clamp(320-returnTime(),0,256);}
+    private static void start(int next){
+        if(next!=5){ownCar=-1;java.util.Arrays.fill(trainIds,-1);}
+        if(next==0||next==20){
+            CloudPass.stop();
+            ticket=0;kr.jurumarble.ui.mafia.CoasterShow.cancelPreparation();
+        }
+        if(next==5){
+            CloudPass.begin();SanctuaryTransfer.begin(false);
+            view=perspective(Minecraft.getInstance());
+            kr.jurumarble.ui.mafia.CoasterShow.perspective(view);
+        }
+        parts.clear();if(next!=3)poses.clear();
+        mode=next;serial++;since=System.nanoTime();snapped=false;requested=-1;missing=false;
+        if(audio!=null){audio.stop();audio.close();audio=null;}
+        if(pending!=null){pending.cancel(false);pending=null;}
+        if(texture!=null){Minecraft.getInstance().getTextureManager().release(ID);texture=null;}
+        if(next!=1)return;
+        int token=serial;
+        var wav=root().resolve("sound.wav");
+        if(!Files.isRegularFile(wav)){missing=true;return;}
+        CompletableFuture.runAsync(()->{
+            try(var in=AudioSystem.getAudioInputStream(wav.toFile())){
+                Clip clip=AudioSystem.getClip();clip.open(in);
+                Minecraft.getInstance().execute(()->{
+                    if(token!=serial){clip.close();return;}
+                    audio=clip;applied=-1;
+                });
+            }catch(Exception ignored){ /* No audio device: keep the visual track playing. */ }
+        });
+    }
+    private static double seconds(){return (System.nanoTime()-since)*1e-9;}
+    private static final String[] NAMES={"차렷","손 흔들기","만세","경례","머리 위 하트","양팔 벌리기","한 팔 번쩍","앞으로 나란히","댑"};
+    public static boolean choose(int key,int action){
+        if(mode!=9||key<49||key>57||Minecraft.getInstance().gui.screen()!=null)return false;
+        if(action==1&&ClientPlayNetworking.canSend(Cue.ID))ClientPlayNetworking.send(new Cue(key-49+11));
+        return true;
+    }
+    public static float tilt(){
+        var mc=Minecraft.getInstance();
+        if((mode!=20&&mode!=5)||mc.player==null||mc.level!=Whorl.room||!mc.player.isPassenger())return 0;
+        double z=mc.player.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)).z-Whorl.station.z;
+        return (float)Math.toDegrees(Math.atan(.021*Math.max(0,z-18)));
+    }
+    static SanctuarySky.Pose camera(){
+        var gate=Whorl.camera();if(gate!=null)return gate;
+        var mc=Minecraft.getInstance();
+        if(mc.player!=null && (mode==20&&seconds()<13 || mode==5&&seconds()<2.25)){
+            int type=mode==5?view:perspective(mc);
+            if(type==1)return null;
+            double z=mc.player.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)).z;
+            boolean front=type==3;
+            return new SanctuarySky.Pose(Whorl.station.x,Whorl.station.y+3.45+StarPlatform.height(z-Whorl.station.z),z+(front?3.15:-3.15),front?180:0,29+(front?1:-1)*tilt());
+        }
+        if((mode!=9&&!photo())||mc.player==null)return null;
+        double a=mc.player.getX(),b=a,y=mc.player.getY(),z=mc.player.getZ();
+        if(mode==3)for(int id:poses.keySet()){
+            var e=mc.level.getEntity(id);if(e==null)continue;
+            a=Math.min(a,e.getX());b=Math.max(b,e.getX());
+            z=Math.min(z,e.getZ());
+            y=Math.min(y,e.getY());
+        }
+        if(mode==3 && a>=-3 && b<=3 && z>=7 && z<11)
+            return new SanctuarySky.Pose(0,172.5,1,0,-15);
+        double d=mode==9?3.4:Math.max(3.35,(b-a)*.72);
+        return new SanctuarySky.Pose((a+b)/2,y+1.53,z-d,0,mode==9?9:8);
+    }
+    static boolean photo(){return mode==3&&seconds()<8;}
+    static boolean returning(){return mode==2&&seconds()<23.5;}
+    private static float applied=-1;
+    static void adjustVolume(){
+        if(mode!=1 || audio==null)return;
+        double t=seconds()-.5;
+        if(t<0 || t>=60)return;
+        float volume=CutsceneVolume.effective();
+        if(volume==applied)return;
+        applied=volume;
+        if(volume<=0){audio.stop();return;}
+        if(!audio.isControlSupported(FloatControl.Type.MASTER_GAIN))return;
+        var gain=(FloatControl)audio.getControl(FloatControl.Type.MASTER_GAIN);
+        gain.setValue(Math.clamp((float)(20*Math.log10(volume)),gain.getMinimum(),gain.getMaximum()));
+        if(!audio.isRunning()){
+            audio.setMicrosecondPosition((long)(t*1e6));audio.start();
+        }
+    }
+    private static void film(GuiGraphicsExtractor g,double t){
+        int w=g.guiWidth(),h=g.guiHeight(),n=Math.clamp((int)(t*20),0,1199);
+        if(pending!=null&&pending.isDone()){
+            var frame=pending.join();pending=null;
+            if(frame==null)missing=true;
+            else {
+                if(texture==null){
+                    texture=new DynamicTexture("local memory",960,540,false);
+                    Minecraft.getInstance().getTextureManager().register(ID,texture);
+                }
+                texture.getPixels().getPixelBytes().order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().put(frame);
+                texture.upload();
+            }
+        }
+        if(!missing&&pending==null&&n!=requested){
+            requested=n;
+            var file=MemoryFile.frame(root(),n);
+            pending=CompletableFuture.supplyAsync(()->{
+                try{return MemoryFile.decode(file);}catch(Exception e){return null;}
+            });
+        }
+        if(t>=0 && audio!=null && t<60)adjustVolume();
+        g.fill(0,0,w,h,(int)(255*Math.clamp(1+t*2,0,1))<<24);
+        if(t<0)return;
+        if(texture!=null){
+            int a=Math.min(w,h*16/9),b=a*9/16;
+            g.blit(RenderPipelines.GUI_TEXTURED,ID,(w-a)/2,(h-b)/2,0f,0f,a,b,960,540,960,540,-1);
+        }
+        if(missing){
+            var mc=Minecraft.getInstance();
+            String text="2026. 01. 01   ·   회상 영상 파일 확인 필요";
+            g.text(mc.font,text,(w-mc.font.width(text))/2,h/2,0xfff6d498,true);
+        }
+        g.fill(0,0,w,h,(int)(255*Math.clamp(Math.max(1-t*2,(t-59.4)*2),0,1))<<24);
+    }
+    static boolean hud(GuiGraphicsExtractor g){
+        if(Whorl.overlay(g))return true;
+        double t=seconds();
+        if(mode==0)return false;
+        if(mode==20&&t<10)return true;
+        if(mode==5 && t<24){
+            CloudPass.draw(g,0);
+            return true;
+        }
+        if(mode==1&&t<65){film(g,t-.5);return true;}
+        if(returning()){
+            double tick=returnTime();
+            if(tick>=44&&tick<=343)GardenDial.date(g,forwardTick());
+            double fade=Math.max(1-tick/10,(tick-456)/14);
+            if(fade>0)g.fill(0,0,g.guiWidth(),g.guiHeight(),(int)(255*Math.clamp(fade,0,1))<<24);
+            return true;
+        }
+        if(mode==9){
+            var mc=Minecraft.getInstance();
+            int selected=mc.player==null?0:poses.getOrDefault(mc.player.getId(),0);
+            int x=g.guiWidth()/2,y=g.guiHeight()-36;
+            String hint=NAMES[selected]+"   ·   쉬프트로 고정 해제";
+            g.fill(x-103,y-19,x+103,y+20,0xc51a1311);
+            g.text(mc.font,hint,x-mc.font.width(hint)/2,y-13,0xffffdfa1,true);
+            for(int i=0;i<9;i++){
+                int left=x+(i-4)*22;
+                g.fill(left-9,y,left+9,y+16,i==selected?0xfffcd371:0x99483529);
+                g.text(mc.font,""+(i+1),left-3,y+4,i==selected?0xff251c18:0xfffff0c7,false);
+            }
+            return true;
+        }
+        if(photo()){
+            var mc=Minecraft.getInstance();
+            int w=g.guiWidth(),h=g.guiHeight();
+            if(t<2.75){
+                int ink=0xffffefd5;
+                for(int x:new int[]{10,w-10})for(int y:new int[]{10,h-10}){
+                    int dx=x==10?1:-1,dy=y==10?1:-1;
+                    g.fill(x,y,x+dx*18,y+dy*2,ink);g.fill(x,y,x+dx*2,y+dy*18,ink);
+                }
+                // Composition guides clear before the clean capture frame.
+                if(t<2.3){
+                    int alpha=(int)(60*Math.clamp((2.3-t)/.45,0,1));
+                    int grid=(alpha<<24)|0xffefd5;
+                    for(int i=1;i<=2;i++){
+                        int x=w*i/3,y=h*i/3;
+                        g.fill(x,11,x+1,h-11,grid);
+                        g.fill(11,y,w-11,y+1,grid);
+                    }
+                }
+                String count=Integer.toString(3-(int)t);
+                g.pose().pushMatrix();
+                g.pose().translate(w*.5f,h*.15f);
+                float scale=2.4f+(float)(.65*(1-t%1));
+                g.pose().scale(scale,scale);
+                g.text(mc.font,count,-mc.font.width(count)/2,0,ink,true);
+                g.pose().popMatrix();
+            }else if(t>=3&&!snapped){
+                snapped=true;
+                int token=serial;
+                var target=mc.gameRenderer.mainRenderTarget();
+                Screenshot.grab(mc.gameDirectory,"Juru-"+System.currentTimeMillis()+".png",target,1,msg->{});
+                Screenshot.takeScreenshot(target,img->mc.execute(()->{
+                    if(token!=serial||mode!=3){img.close();return;}
+                    texture=new DynamicTexture(()->"Festival photo",img);
+                    mc.getTextureManager().register(ID,texture);
+                }));
+            }
+            if(t>=3){
+                double u=Math.clamp((t-3.15)/.65,0,1);
+                double ease=1-Math.pow(1-u,3);
+                if(texture!=null){
+                    var pixels=texture.getPixels();
+                    g.fill(0,0,w,h,0xff13101b);
+                    int a=(int)(w*(1-.16*ease)),b=(int)(h*(1-.16*ease));
+                    int left=(w-a)/2,top=(h-b)/2-5;
+                    g.fill(left-5,top-5,left+a+5,top+b+18,0xfffffaec);
+                    g.blit(RenderPipelines.GUI_TEXTURED,ID,left,top,0f,0f,a,b,pixels.getWidth(),pixels.getHeight(),pixels.getWidth(),pixels.getHeight());
+                    String label="주루마블   ·   2027. 01. 01";
+                    g.text(mc.font,label,(w-mc.font.width(label))/2,top+b+5,0xff382c20,false);
+                }
+                // A short flash, then two shutter curtains reveal the print.
+                double dt=t-3;
+                if(dt<.14)g.fill(0,0,w,h,((int)(255*(1-dt/.14))<<24)|0xfff8ec);
+                if(dt>=.06 && dt<.43){
+                    double a=Math.clamp(Math.min((dt-.06)/.09,(.43-dt)/.25),0,1);
+                    int curtain=(int)Math.ceil(h*.5*a*a*(3-2*a));
+                    g.fill(0,0,w,curtain,0xff100e16);
+                    g.fill(0,h-curtain,w,h,0xff100e16);
+                }
+            }
+            return true;
+        }
+        if(mode==4&&t<1){g.fill(0,0,g.guiWidth(),g.guiHeight(),(int)(255*(1-t))<<24);return true;}
+        start(0);return false;
+    }
+}

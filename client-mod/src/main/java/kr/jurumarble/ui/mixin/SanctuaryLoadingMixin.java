@@ -13,7 +13,8 @@ abstract class SanctuaryLoadingMixin {
     @Inject(method="extractRenderState",at=@At("HEAD"),cancellable=true)
     private void jurumarble$maskTransfer(GuiGraphicsExtractor g,int x,int y,float delta,CallbackInfo ci) {
         if(!SanctuaryTransfer.cover((LevelLoadingScreen)(Object)this))return;
-        g.fill(0,0,g.guiWidth(),g.guiHeight(),0xFF000000);
+        if(kr.jurumarble.ui.CloudPass.active())kr.jurumarble.ui.CloudPass.draw(g,0);
+        else g.fill(0,0,g.guiWidth(),g.guiHeight(),0xFF000000);
         ci.cancel();
     }
 }

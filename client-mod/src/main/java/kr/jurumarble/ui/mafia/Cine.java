@@ -67,7 +67,7 @@ public final class Cine {
 	}
 	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
 
-	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star"), COASTER = pipe("coaster"), SANCTUARY_FADE = pipe("sanctuary_fade");
+	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star"), COASTER = pipe("coaster"), FOG = pipe("station_fog"), FOG_MIX = pipe("station_mix"), SANCTUARY_FADE = pipe("sanctuary_fade");
 
 	private static String kind = "";
 	private static long at, last;
@@ -80,7 +80,7 @@ public final class Cine {
 	private static Marker eye;
 	private static Entity before;
 	/** 한 프레임에 여러 번 그리므로 그리는 일마다 따로 (섞이면 앞의 값이 덮임) */
-	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[7];
+	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[9];
 	/** grab·grabD: 찍은 그대로 / ship: 색+조각, 방향+금, 거리 / still·stillN: 장면 직전 화면과 그 면 방향 */
 	private static RenderTarget out, grab, still, stillN, skins, skins2;
 	private static float[] plan = new float[4];   // star: 장면의 시각들
@@ -122,7 +122,12 @@ public final class Cine {
 		plan = times;
 	}
 
+    static boolean warming;
+    private static boolean painted;
+    static boolean warmed(){return warming && painted && out!=null;}
+    static void depart(long when){warming=false;at=last=when;}
 	static void stop() {
+        warming=painted=false;
 		home();
 		kind = "";
 		ready = false;
@@ -132,7 +137,7 @@ public final class Cine {
 	}
 
 	private static void free(RenderTarget t) { if (t != null) t.destroyBuffers(); }
-	private static float now() { return (System.currentTimeMillis() - at) / 1000f; }
+	private static float now() { return warming?0:(System.currentTimeMillis() - at) / 1000f; }
 
 	/** 카메라를 원래대로 */
 	private static void home() {
@@ -176,7 +181,35 @@ public final class Cine {
 	}
 
 	/** 팔을 그리기 전 (깊이가 온전할 때) */
-	public static void beforeHand() {
+	private static RenderTarget fogFrame,clouds;
+    private static boolean fogFailed;
+    private static final Matrix4f fogInv=new Matrix4f();
+    private static Vec3 fogEye=Vec3.ZERO;
+    private static void stationFog(){
+        if(fogFailed)return;
+        var renderer=Minecraft.getInstance().gameRenderer;
+        var state=renderer.gameRenderState().levelRenderState.cameraRenderState;
+        var eye=kr.jurumarble.ui.StationFog.eye(state.pos);
+        if(eye==null){
+            if(fogFrame!=null){free(fogFrame);free(clouds);fogFrame=clouds=null;}
+            return;
+        }
+        fogEye=eye;
+        fogInv.set(state.projectionMatrix).mul(state.viewRotationMatrix).invert();
+        var main=renderer.mainRenderTarget();
+        int w=Math.min(640,main.width),h=Math.max(1,w*main.height/main.width);
+        fogFrame=size(fogFrame,"station_scene",main.width,main.height,true);
+        clouds=size(clouds,"station_clouds",w,h,false);
+        fogFrame.copyColorFrom(main);fogFrame.copyDepthFrom(main);
+        var noise=Minecraft.getInstance().getTextureManager().getTexture(kr.jurumarble.ui.StationFog.FIELD);
+        pass(FOG,clouds,0,0,noise.getTextureView(),fogFrame.getDepthTextureView(),null,null,null);
+        pass(FOG_MIX,main,0,0,view(fogFrame),fogFrame.getDepthTextureView(),view(clouds),null,null);
+    }
+    public static void beforeHand() {
+        try{stationFog();}catch(RuntimeException e){
+            fogFailed=true;
+            org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("승강장 구름 렌더링 오류",e);
+        }
 		if (kind.isEmpty() || broken) return;
 		try {
 			if ((kind.equals("boom") || kind.equals("air") || kind.equals("star") || kind.equals("coaster")) && still == null) { still(); return; }
@@ -327,10 +360,12 @@ public final class Cine {
 				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), woodland, view(still), canopy, bough, ferns, treeline, hourglass);
 			}
 			case "coaster" -> {
+                if(warming&&painted)break;
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
 				var sky = mc.getTextureManager().getTexture(id("textures/sanctuary/starpath.png")).getTextureView();
-                pass(COASTER, out, plan.length>4?plan[4]:0, Math.min(9, crowd.size()), view(skins), view(skins2), sky, view(still), null);
+                pass(COASTER, out, plan.length>4?plan[4]:0, Math.min(9, crowd.size()), view(skins), view(skins2), sky, plan.length>5?mc.getTextureManager().getTexture(kr.jurumarble.ui.CloudPass.ID).getTextureView():view(still), null);
+                painted=true;
 			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
 		}
@@ -342,6 +377,11 @@ public final class Cine {
 		GpuTextureView[] v = new GpuTextureView[5];
 		int slim = 0, n = Math.min(5, crowd.size() - from);
 		for (int i = 0; i < n; i++) {
+            String guest=kind.equals("coaster")?CoasterShow.guest(crowd.get(from+i)):null;
+            if(guest!=null){
+                v[i]=mc.getTextureManager().getTexture(Identifier.parse("minecraft:textures/entity/player/wide/"+guest+".png")).getTextureView();
+                continue;
+            }
 			PlayerSkin k = MafiaHud.skin(crowd.get(from + i));
 			v[i] = mc.getTextureManager().getTexture(k.body().texturePath()).getTextureView();
 			if (k.model() == PlayerModelType.SLIM) slim |= 1 << i;
@@ -357,14 +397,16 @@ public final class Cine {
 
 	private static void pass(RenderPipeline p, RenderTarget to, float sx, float sy, GpuTextureView... tex) {
 		Minecraft mc = Minecraft.getInstance();
-		int slot = p == SANCTUARY_FADE ? 6 : p == BAKE ? (int) sx : p == SKINS ? skinSlot : 3;
+		int slot = p==FOG?7:p==FOG_MIX?8:p == SANCTUARY_FADE ? 6 : p == BAKE ? (int) sx : p == SKINS ? skinSlot : 3;
 		if (UBO[slot] == null) UBO[slot] = new MappableRingBuffer(() -> "jurumarble cine", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 128 + 64);
 		MappableRingBuffer ubo = UBO[slot];
 		try (var m = ubo.currentBuffer().map(false, true)) {
-			Std140Builder.intoBuffer(m.data()).putMat4f(inv).putMat4f(fwd)
+			boolean fog=p==FOG||p==FOG_MIX;
+            Vec3 origin=fog?fogEye:cam;
+            Std140Builder.intoBuffer(m.data()).putMat4f(fog?fogInv:inv).putMat4f(fwd)
 					.putVec4(now(), len, (float) to.width / to.height, at % 1000 / 10f)
-					.putVec4(sx, sy, crop, mc.options.screenEffectScale().get().floatValue())
-					.putVec4((float) cam.x, (float) cam.y, (float) cam.z, wide)
+					.putVec4(sx, sy, p==COASTER?(plan.length>5?plan[5]:0):crop, mc.options.screenEffectScale().get().floatValue())
+					.putVec4((float) origin.x, (float) origin.y, (float) origin.z, wide)
 					.putVec4(p == STAR || p == COASTER ? plan[0] : (float) CORE.x, p == STAR || p == COASTER ? plan[1] : (float) CORE.y, p == STAR || p == COASTER ? plan[2] : (float) CORE.z, p == STAR || p == COASTER ? plan[3] : 0);
 		}
 		GpuTextureView none = mc.getTextureManager().getTexture(Identifier.withDefaultNamespace("textures/block/black_concrete.png")).getTextureView();
