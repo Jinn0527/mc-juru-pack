@@ -74,17 +74,23 @@ final class StationPreview {
             faces.add(new Vertex(b.x,b.y,b.z,shade));faces.add(new Vertex(a.x,a.y,a.z,shade));
         }
     }
-    private void emit(PoseStack.Pose pose,VertexConsumer out,Vec3 cam){
-        for(var v:faces)out.addVertex(pose,(float)(v.x-cam.x),(float)(v.y-cam.y),(float)(v.z-cam.z))
+    static void belowRug(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,double lip,double compression){
+        if(ready!=null)ready.emit(pose,out,cam,lip,compression);
+    }
+    private void emit(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,double lip,double compression){
+        for(var v:faces){
+            double k=1/(1+compression*Math.max(0,lip-v.y));
+            out.addVertex(pose,(float)((v.x-cam.x)*k),(float)((v.y-cam.y)*k),(float)((v.z-cam.z)*k))
             .setColor(v.tint).setUv(.5f,.5f).setOverlay(OverlayTexture.NO_OVERLAY)
             .setLight(0xf000f0).setNormal(pose,0,1,0);
+        }
     }
     static void draw(LevelRenderContext ctx,Vec3 cam){
         var view=ready;
         if(view==null||Whorl.arrival==0||cam.y<9)return;
         var poses=ctx.poseStack();
         ctx.submitNodeCollector().submitCustomGeometry(poses,RenderTypes.entityCutout(Whorl.SKY),
-            (pose,out)->view.emit(pose,out,cam));
+            (pose,out)->view.emit(pose,out,cam,0,0));
         if(view.received==15)return;
         for(var e:Whorl.room.entitiesForRendering()){
             if(!(e instanceof Display.ItemDisplay d)||d.itemRenderState()==null)continue;

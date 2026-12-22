@@ -82,7 +82,7 @@ public final class Whorl {
         if(fall!=0&&room==mc.level&&elapsed(fall)<8){
             double t=elapsed(fall),u=ease(t/.58);
             Vec3 at=eyes.lerp(center.add(0,1.62,0),u);
-            float pitch=(float)min(89,p.getXRot()+(68-p.getXRot())*.48*ease(t/.75));
+            float pitch=(float)min(89,p.getXRot()+(68-p.getXRot())*.48*ease(t/.55)*(1-ease((t-.6)/.5)));
             return new SanctuarySky.Pose(at.x,at.y-drop(t),at.z,p.getYRot(),pitch);
         }
         return null;
@@ -132,9 +132,9 @@ public final class Whorl {
         double bend=k*k*open;
         a-=3.42*bend+pull*1.57;
         double lip=r+.43*bend;
-        double y=-4.7*bend*k+.075*bend*sin(5*a+3*k);
+        double y=-1.85*bend*k+.035*bend*sin(5*a+3*k);
         // The throat becomes rounder below the lip, inside the hidden floor.
-        double width=1+.85*ease(-y/1.6);
+        double width=1+1.12*ease(-y/1.17);
         return new Vec3(2.5*lip*cos(a),y+lift-.45*pull*pull,width*lip*sin(a));
     }
     static void cloth(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,List<Patch> patches,double t,int rugLight){
@@ -198,12 +198,13 @@ public final class Whorl {
  record V(float x,float y,float z,float u,float v,int c,int light,float ox,float oy,float oz){
     V(float x,float y,float z,float u,float v,int c,int light){this(x,y,z,u,v,c,light,x,y,z);}
  }
- static final List<V> boards=new ArrayList<>(), sky=new ArrayList<>();
+ static final List<V> boards=new ArrayList<>();
  static int col(double r,double g,double b){return 0xff000000|((int)min(r,255)<<16)|((int)min(g,255)<<8)|(int)min(b,255);}
  // A continuous grid keeps the edges fixed at exact block boundaries.
+ static boolean tinyOpening(int x,int z){return x>=28&&x<32&&z>=15&&z<17;}
  static void floor(){
   for(int j=0;j<32;j++)for(int i=0;i<60;i++){
-   if((i==29||i==30)&&(j==15||j==16))continue;
+   if(tinyOpening(i,j))continue;
    for(int q=0;q<4;q++){
     int dx=q==1||q==2?1:0,dz=q<2?1:0;
     double x=(i+dx)/12.-2.5,z=(j+dz)/16.-1;
@@ -217,38 +218,15 @@ public final class Whorl {
  }
  static void build(){
   loadRug();floor();
-  // Open throat: fading spiral ridges extend past the last visible spark, without an end plane.
-  for(int j=0;j<36;j++)for(int k=0;k<32;k++)for(int q=0;q<4;q++){
-   double u=(j+(q>=2?1:0))/36., depth=1.87+2.3*expm1(u*3.98);
-   double a=(k+((q==1||q==2)?1:0))*PI/16;
-   double spin=log(depth/2), w=a+spin*.76;
-   double ridge=.5+.5*cos(5*w+.35*sin(3*w+spin));
-   double r=1.55+.042*(depth-2)+(.045+.055*spin)*ridge+.035*cos(3*a+spin);
-   double g=(1-exp(-max(0,depth-2)*1.6))*exp(-.048*(depth-3));
-   double n=g*(.2+.80*ridge)*(.67+.33*cos(2*a-1.5*spin));
-   int tint=col(17+92*n,7+45*n,5+12*n);
-   sky.add(new V((float)(r*cos(a)),(float)-depth,(float)(r*sin(a)),.5f,.5f,tint,0xf000f0));
-  }
-  Random rng=new Random(91);
-  for(int i=0;i<1250;i++){
-    double d=2.26*pow(43,rng.nextDouble()),a=rng.nextDouble()*PI*2;
-    double r=(1.45+.033*(d-2))*sqrt(rng.nextDouble());
-    double sz=(.019+.0038*d)*(.14+pow(rng.nextDouble(),4)*1.55);
-    int color=i%11==0?0xffffcb70:i%5==0?0xffffe3a2:0xffc68b49;
-    if(sz/d>.0024 || i%5==0)dust.add(new Star(new Vec3(r*cos(a),-d,r*sin(a)),sz,color));
-  }
   initTracks();
-
  }
- record Star(Vec3 pos,double size,int color){}
- static final List<Star> dust=new ArrayList<>();
  static void emit(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,List<V> vs,double t){
   boolean moving=vs==boards&&t<5.2;
   for(var v:vs){
     double x=v.x,y=v.y,z=v.z;
     if(moving){
         var p=surface(v.ox,v.oz,t,false);x=p.x;y=p.y;z=p.z;
-    }else if(vs==sky){x*=.714286;z*=.54857;}
+    }
     out.addVertex(pose,(float)(x-cam.x),(float)(y-cam.y-.006),(float)(z-cam.z))
       .setColor(moving?col(255-215*ease(-y/2.6),234-182*ease(-y/2.6),205-120*ease(-y/2.6)):v.c)
       .setUv(v.u,v.v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(v.light).setNormal(pose,0,1,0);
@@ -305,17 +283,18 @@ public final class Whorl {
   c.submitCustomGeometry(p,RenderTypes.entityTranslucentEmissive(GLOW),(pose,out)->threads(pose,out,cam,time,true));
   if(time<.65)return;
   c.submitCustomGeometry(p,RenderTypes.entityCutout(WOOD),(pose,out)->emit(pose,out,cam,boards,time));
-  c.submitCustomGeometry(p,RenderTypes.entityCutout(SKY),(pose,out)->emit(pose,out,cam,sky,time));
+  if(time>1.54 && cam.lengthSqr()<144)StarPlatform.belowRug(ctx,cam);
   if(time<2.65)return;
   for(int pass=0;pass<2;pass++){
    boolean cross=pass==1;
    c.submitCustomGeometry(p,RenderTypes.entityTranslucentEmissive(cross?SPARK:GLOW),(pose,out)->{
     if(!cross){
-     for(Star st:dust)glint(pose,out,cam,st.pos.x,st.pos.y,st.pos.z,st.size,st.color);
+
      for(var t:inner){
       double u=(t.phase+time*.067)%1,d=lut(depth,u),a=t.angle-5.4*u;
+      if(d>9)continue;
       double r=(1.26+.035*(d-2))*(.87+.1*sin(11*u+t.arm)+t.height);
-      double size=(.019+.0028*d)*t.scale*min(1,(1-u)*6);
+      double size=(.019+.0028*d)*t.scale*ease((9-d)/5)*ease((cam.y+3.1)/2.3);
       glint(pose,out,cam,r*cos(a),-d,r*sin(a),size,u<.5?t.color:0xffefad62);
      }
     }

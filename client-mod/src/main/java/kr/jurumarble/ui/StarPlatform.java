@@ -127,7 +127,7 @@ final class StarPlatform {
         for(int i=0;i<6;i++){
             double r=3.7+.72*i;
             var c=new Vec3(0,55-8.8*i,-9);
-            Vec3 up=new Vec3(0,sin(.18*cos(i*1.6)),cos(.18*cos(i*1.6)));
+            Vec3 up=Z;
             var normal=X.cross(up);
             int color=switch(i%3){case 0->BLUE;case 1->GOLD;default->ROSE;};
             ring(c,up,r,.048,color);ring(c,up,r+.38,.019,LIGHT);
@@ -171,30 +171,76 @@ final class StarPlatform {
         }
     }
     static double height(double z){return .0105*pow(max(0,z-18),2);}
+    // The wall, hoops and ceiling all use the landing dial as their axis.
+    // No independent scroll clock: the camera traverses fixed courses in world units.
+    private static final double LIP=10.5;
+    private static final int COURSES=47;
+    private static double radius(double y){
+        double shell=(4.4+.62*(55.12-y)/8.8)*1.18+.39;
+        return shell-(shell-1.46)*Whorl.ease((y-55.3)/5.1);
+    }
+    private static Vec3 wall(double a,double y,double inset){
+        double r=radius(y)-inset;
+        return new Vec3(r*cos(a),y,r*sin(a)-9);
+    }
+    private void course(double bottom,double top,double inset,int tint,int offset){
+        for(int i=0;i<48;i++){
+            double a=i*PI/24,b=a+PI/24;
+            int color=shade(tint,.88+.12*cos(1.74*i+offset));
+            quad(wall(a,bottom,inset),wall(b,bottom,inset),wall(b,top,inset),wall(a,top,inset),color);
+        }
+    }
+    private void shaft(){
+        // Short horizontal timber courses with a shadow seam. Match the collar
+        // spacing to the six clockwork hoops rather than stretching vertical strips.
+        for(int i=0;i<6;i++){
+            double y=55.12-8.8*i,r=4.4+.62*i;
+            cog(new Vec3(0,y,-9),Z,r,i*.6);
+            course(y-.24,y+.24,.155,0xff64391f,i);
+            for(double h:new double[]{y-.25,y+.25})
+                course(h-.035,h+.035,.17,0xffc88c4e,i);
+            for(int k=0;k<12;k++){
+                double a=k*PI/6;
+                Vec3 a0=wall(a,y,.23);
+                line(a0,polar(new Vec3(0,y,-9),Z,PI/2-a,r*1.10),Y,.19,0xff835530);
+            }
+        }
+        for(int j=0;j<COURSES;j++){
+            double y=LIP+j*1.1;
+            course(y,y+1.1,0,0xff1c110f,j);
+            course(y+.022,y+1.078,.022,j%4==0?0xff46291c:0xff372018,j);
+            for(int k=0;k<12;k++){
+                double a=k*PI/6,w=.17/radius(y);
+                quad(wall(a-w,y,.09),wall(a+w,y,.09),wall(a+w,y+1.1,.09),wall(a-w,y+1.1,.09),0xff251711);
+            }
+        }
+        // Connect the round mouth to the rectangular hall with a flush soffit.
+        for(int i=0;i<48;i++){
+            double a=i*PI/24,b=a+PI/24;
+            var p=wall(a,LIP,0);var q=wall(b,LIP,0);
+            var c=new Vec3(0,LIP,-9);
+            var e=p.subtract(c).scale(10/(radius(LIP)*max(abs(cos(a)),abs(sin(a))))).add(c);
+            var f=q.subtract(c).scale(10/(radius(LIP)*max(abs(cos(b)),abs(sin(b))))).add(c);
+            quad(p,q,f,e,0xff452118);
+        }
+        ring(new Vec3(0,LIP-.01,-9),Z,radius(LIP),.16,0xff996336);
+    }
     void buildHall(){
         var random=new Random(77);
-        // A timber clock tower, open at the top of the boarding hall.
-        for(int i=0;i<32;i++){
-            double a=i*PI/16,b=a+PI/16;
-            var p=new Vec3(10*cos(a),10,10*sin(a)-9);
-            var q=new Vec3(10*cos(b),10,10*sin(b)-9);
-            quad(p,q,q.add(0,65,0),p.add(0,65,0),i%2==0?0xff291613:0xff331b14);
-            if(i%2==0)box(p.x,42,p.z,.55,64,.55,0xff673619);
-        }
-        for(int i=0;i<6;i++)cog(new Vec3(0,55.12-8.8*i,-9),Z,4.4+.62*i,i*.6);
+        shaft();
         for(int s:new int[]{-1,1}){
             for(int i=-20;i<=17;i++){
-                box(s*9.6,4,i,.5,19,1,shade(0xff51281a,.7+random.nextDouble()*.32));
+                box(s*9.6,2.5,i,.5,16,1,shade(0xff51281a,.7+random.nextDouble()*.32));
                 if(i%5==0){
-                    box(s*9,5,i,.9,16,.86,0xff79411d);
+                    box(s*9,3.5,i,.9,13,.86,0xff79411d);
                     box(s*8.9,6,i,1.2,.28,1.2,GOLD);
                 }
             }
             cog(new Vec3(s*6,6,16.4),Y,2.3,.34);
             box(s*7,5,16.99,6,17,.5,0xff3f2115);
-            box(s*6,11,7,6,.6,20,0xff472319);
+            box(s*6,10.1,8.9,6,.6,16,0xff472319);
         }
-        box(0,4,-20,20,22,1,0xff301916);
+        box(0,2,-20,20,17,1,0xff301916);
         box(0,10.8,9,20,.55,16,0xff452118);
         box(0,10,17,11,6,.4,0xff552e19);
         box(0,-2,-1,20,1,39,0xff241516);
@@ -208,6 +254,7 @@ final class StarPlatform {
             }
             box(0,y,z,2.48,.075,.105,0xffc48036);
         }
+        interior=mesh.size();
         // Sunset horizon.
         for(int j=0;j<40;j++){
             double v=min(1,abs(j-17)/17.);
@@ -222,17 +269,37 @@ final class StarPlatform {
         box(0,75,38,125,.4,125,0xff312d65);
         box(0,-45,38,124,.4,124,0xff312d65);
     }
+    private int interior;
+    // The server transfers after 22 ticks of free fall, at feet height 58.
+    // Shorten depth along each sightline below the rim to fit the shop's
+    // masked blocks. This preserves perspective, including off-centre views.
+    static void belowRug(LevelRenderContext ctx,Vec3 eye){
+        var cam=eye.add(0,58+Whorl.drop(1.1),-9);
+        double lip=min(LIP+COURSES*1.1,cam.y);
+        double compression=min(.33,.85/max(.1,cam.y-lip));
+        ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),RenderTypes.entityCutout(Whorl.SKY),(pose,out)->{
+            HALL.emit(pose,out,cam,HALL.interior,lip,compression);
+            DROP.emit(pose,out,cam,DROP.mesh.size(),lip,compression);
+            DECK.emit(pose,out,cam,DECK.mesh.size(),lip,compression);
+            StationPreview.belowRug(pose,out,cam,lip,compression);
+        });
+    }
+    private void emit(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,int count,double lip,double compression){
+        for(int i=0;i<count;i++){
+            var v=mesh.get(i);
+            var a=v.p;
+            double k=1/(1+compression*max(0,lip-a.y));
+            out.addVertex(pose,(float)((a.x-cam.x)*k),(float)((a.y-cam.y)*k),(float)((a.z-cam.z)*k))
+                .setColor(v.color).setUv(.5f,.5f).setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(0xf000f0).setNormal(pose,0,1,0);
+        }
+    }
     static void warm(net.minecraft.client.Minecraft mc){
         // Decode the large dome texture while the entrance is still closed.
         CloudPass.warm();StationFog.warm();mc.getTextureManager().getTexture(SanctuarySky.MAP);
     }
     private void emit(PoseStack.Pose pose,VertexConsumer out,Vec3 cam){
-        for(var v:mesh){
-            var a=v.p;
-            out.addVertex(pose,(float)(a.x-cam.x),(float)(a.y-cam.y),(float)(a.z-cam.z))
-                .setColor(v.color).setUv(.5f,.5f).setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(0xf000f0).setNormal(pose,0,1,0);
-        }
+        emit(pose,out,cam,mesh.size(),0,0);
     }
     private void gleam(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,double time){
         int i=0;

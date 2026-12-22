@@ -1,5 +1,8 @@
 package kr.jurumarble.ui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import kr.jurumarble.ui.mixin.GuiBlitInvoker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -42,6 +45,9 @@ public final class CloudPass {
     public static void draw(GuiGraphicsExtractor g,double reveal){
         double age=Whorl.elapsed(start);
         int w=g.guiWidth(),h=g.guiHeight();
+        // Keep the same filtering as the cinematic when the GUI magnifies the cloud bank.
+        var sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        var view=Minecraft.getInstance().getTextureManager().getTexture(ID).getTextureView();
         // Successive billows expand from the vanishing point and stream past the lens.
         for(int i=0;i<4;i++){
             double phase=age*.62+i*.25;
@@ -52,7 +58,7 @@ public final class CloudPass {
             int y=(h-height)/2+(int)(height*.044*cos(i*3.41+floor(phase)));
             double fog=Whorl.ease((age-i*.10)/1.22)*Whorl.ease(f*5)*Whorl.ease((1-f)*6);
             int tint=(int)(255*fog)<<24|0xffffff;
-            g.blit(RenderPipelines.GUI_TEXTURED,ID,x,y,0f,0f,width,height,W,H,W,H,tint);
+            ((GuiBlitInvoker)g).jurumarble$blit(RenderPipelines.GUI_TEXTURED,view,sampler,x,y,x+width,y+height,0,1,0,1,tint);
         }
     }
 }

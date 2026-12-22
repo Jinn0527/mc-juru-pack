@@ -47,6 +47,14 @@ public final class CoasterShow {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "coaster_show"), (g, dt) -> draw(g));
 	}
 
+    // Take over the HUD before vanilla can queue titles, chat or mount hints.
+    // Continue through the first frames even after CloudPass has released its texture.
+    public static boolean transitionHud(GuiGraphicsExtractor g){
+        if(!on || !awaitingLanding || System.currentTimeMillis()-at>=1650)return false;
+        draw(g);
+        return true;
+    }
+
     private static List<UUID> pending;
     private static float[] staged;
     private static final String[] GUESTS={"alex","steve","kai","sunny","zuri","efe","noor"};
