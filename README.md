@@ -28,7 +28,7 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 ## UI 모드 (client-mod/)
 
-Fabric 모드 `jurumarble-ui` (지금 **1.0.94**, 모드팩 **1.8.105**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창, 마피아 미션 창 25종·할 일 목록·우주선 지도, 마피아 더미(마네킹도 찌르기·이름·얼굴이 사람처럼), 영상 화면(Dream Displays)과 셰이더를 같이 켜면 색이 깨지던 것 고침(`DisplayStateMixin`)(Z 키)·보안실 CCTV(`CamScreen`, 카메라 4대를 프레임마다 번갈아 그림), 실시간 마피아(`mafia/`: 시체·피 물리 `Gore`, 투표판, 역할·신고·추방 화면, 사보타지, 정전 손전등·산소 경보 조명·김·시야 제한 `Torch`, 열리는 환풍구 뚜껑 `Vents`, 시체 김 `Torch`, 나만 들리는 발소리 `Steps`).
+Fabric 모드 `jurumarble-ui` (지금 **1.0.95**, 모드팩 **1.8.106**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창, 마피아 미션 창 25종·할 일 목록·우주선 지도, 마피아 더미(마네킹도 찌르기·이름·얼굴이 사람처럼), 영상 화면(Dream Displays)과 셰이더를 같이 켜면 색이 깨지던 것 고침(`DisplayStateMixin`)(Z 키)·보안실 CCTV(`CamScreen`, 카메라 4대를 프레임마다 번갈아 그림), 실시간 마피아(`mafia/`: 시체·피 물리 `Gore`, 투표판, 역할·신고·추방 화면, 사보타지, 정전 손전등·산소 경보 조명·김·시야 제한 `Torch`, 열리는 환풍구 뚜껑 `Vents`, 시체 김 `Torch`, 나만 들리는 발소리 `Steps`).
 
 새 버전 내는 순서:
 큰 연출 그림(별 숲, 폭발, 별길 하늘)은 `client-mod/art/` 에 있고 `juru-art-<버전>.jar` 로 따로 빌드된다. UI 모드는 이 jar 가 없으면 켜지지 않는다.
@@ -40,6 +40,22 @@ Fabric 모드 `jurumarble-ui` (지금 **1.0.94**, 모드팩 **1.8.105**): 치장
 4. `modpack/modrinth.index.json` 의 `versionId` 를 올리고 push.
 
 자세한 설명은 `mc-server` 저장소의 `docs/cosmetic-ui.md`, `docs/game-guide.md`.
+
+### 성소 사진 엔딩
+
+모의 행사에서 쉬프트로 자리를 고정하고 전원이 준비되면 관리자가 `/성소 디버그 영상 시작`으로 37초 편집본을 재생한다. UI 모드와 함께 `modpack/overrides/juru-finale/`의 두 파일을 설치한다. 음악은 컷씬 음량을 따른다. 서버 리소스팩 속 60초 회상과는 따로 관리한다.
+
+원본은 서버 저장소의 `docs/photo-finale/finale-37s.mp4`다. JDK 25와 FFmpeg로 다음과 같이 변환한다. 아래는 두 저장소를 같은 상위 폴더에 두고 팩 저장소 루트에서 실행하는 예다.
+
+```sh
+set -eo pipefail
+src=../mc-juru-server/docs/photo-finale/finale-37s.mp4
+dir=modpack/overrides/juru-finale
+ffmpeg -nostdin -y -i "$src" -map 0:a -af atrim=duration=37 -ac 2 -ar 44100 -c:a pcm_s16le "$dir/music.wav"
+ffmpeg -nostdin -i "$src" -map 0:v -f rawvideo -pix_fmt bgr24 - | java -Djava.awt.headless=true tools/sanctuary/EncodeFinale.java "$dir/film.jf"
+```
+
+`film.jf`는 1440×1440, 60fps의 2,220프레임에서 변한 16×16 영역만 모은다. `tools/sanctuary/CheckFinale.java`와 UI 모드의 `FinaleStream.java`를 LWJGL 3.4.3 코어, STB 및 플랫폼 네이티브 라이브러리와 함께 컴파일하고 `kr.jurumarble.ui.CheckFinale`에 위 디렉터리를 전달하면 게임 실행 없이 전체 프레임과 음원 길이를 검증할 수 있다.
 
 ### 성소 3단계 별길 열차
 

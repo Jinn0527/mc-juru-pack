@@ -102,6 +102,7 @@ public final class MemoryScene {
             kr.jurumarble.ui.mafia.CoasterShow.prepare(msg.riders,view);
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            if(mode==FINALE && seconds()>=FinaleStream.SECONDS)start(0);
             if(ticket==0||mode!=5||mc.level==null||mc.player==null||seconds()<1.05)return;
             var pos=mc.player.blockPosition();
             if(Math.abs(pos.getX())>3||pos.getZ()>-60||pos.getZ()<-75)return;
@@ -146,7 +147,57 @@ public final class MemoryScene {
     private static MemoryFile movie;
     static double returnTime(){return seconds()*20;}
     static double forwardTick(){return Math.clamp(320-returnTime(),0,256);}
+    private static final int FINALE=21;
+    private static FinaleStream finale;
+    private static boolean finaleReady;
+    private static void prepareFinale(){
+        var mc=Minecraft.getInstance();
+        var dir=mc.gameDirectory.toPath().resolve("juru-finale");
+        int token=serial;
+        java.util.function.Consumer<Exception> failed=error->mc.execute(()->{
+            if(serial!=token)return;
+            org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("사진 엔딩을 열 수 없습니다.",error);
+            finaleReady=false;
+            if(ClientPlayNetworking.canSend(Cue.ID))ClientPlayNetworking.send(new Cue(23));
+            if(mode==FINALE)start(0);
+        });
+        finale=new FinaleStream(dir.resolve("film.jf"),()->{
+            // This callback runs on the decoder, before announcing readiness to the server.
+            try(var wav=AudioSystem.getAudioInputStream(dir.resolve("music.wav").toFile())){
+                if(wav.getFrameLength()!=44100L*FinaleStream.SECONDS || wav.getFormat().getSampleRate()!=44100
+                    || wav.getFormat().getChannels()!=2)throw new java.io.IOException("Invalid finale score");
+                Clip clip=AudioSystem.getClip();
+                try{clip.open(wav);}catch(Exception error){clip.close();throw error;}
+                mc.execute(()->{
+                    if(token!=serial || mode!=9){clip.close();return;}
+                    audio=clip;applied=-1;
+                    texture=new DynamicTexture("photo finale",FinaleStream.SIDE,FinaleStream.SIDE,false);
+                    mc.getTextureManager().register(ID,texture);
+                    finale.read(0,texture.getPixels().getPixelBytes());
+                    texture.upload();
+                    finaleReady=true;
+                    if(ClientPlayNetworking.canSend(Cue.ID))ClientPlayNetworking.send(new Cue(22));
+                });
+            }catch(Exception error){failed.accept(error);}
+        },failed);
+    }
+    private static void drawFinale(GuiGraphicsExtractor g,double t){
+        int w=g.guiWidth(),h=g.guiHeight(),side=Math.min(w,h);
+        if(finale.read((int)(t*FinaleStream.FPS),texture.getPixels().getPixelBytes())>=0)texture.upload();
+        adjustVolume();
+        g.fill(0,0,w,h,0xff0d0c10);
+        g.blit(RenderPipelines.GUI_TEXTURED,ID,(w-side)/2,(h-side)/2,0f,0f,side,side,
+            FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,-1);
+    }
     private static void start(int next){
+        if(next==FINALE){
+            if(mode==9 && finaleReady){
+                mode=FINALE;since=System.nanoTime();
+                adjustVolume();
+            }
+            return;
+        }
+        if(finale!=null){finale.close();finale=null;finaleReady=false;}
         if(next!=5){ownCar=-1;java.util.Arrays.fill(trainIds,-1);}
         if(next==0||next==20){
             CloudPass.stop();
@@ -163,6 +214,7 @@ public final class MemoryScene {
         if(pending!=null){pending.cancel(false);pending=null;}
         if(texture!=null){Minecraft.getInstance().getTextureManager().release(ID);texture=null;}
         movie=next==1?MemoryFile.source():null;
+        if(next==9)prepareFinale();
         if(next!=1)return;
         int token=serial;
         var source=movie;
@@ -216,16 +268,17 @@ public final class MemoryScene {
     static boolean returning(){return mode==2&&seconds()<23.5;}
     private static float applied=-1;
     static void adjustVolume(){
-        if(mode!=1 || audio==null)return;
-        double t=seconds()-.5;
-        if(t<0 || t>=60)return;
+        if((mode!=1 && mode!=FINALE) || audio==null)return;
+        double t=seconds()-(mode==FINALE?0:.5);
+        if(t<0 || t>=(mode==FINALE?FinaleStream.SECONDS:60))return;
         float volume=CutsceneVolume.effective();
         if(volume==applied)return;
         applied=volume;
         if(volume<=0){audio.stop();return;}
-        if(!audio.isControlSupported(FloatControl.Type.MASTER_GAIN))return;
-        var gain=(FloatControl)audio.getControl(FloatControl.Type.MASTER_GAIN);
-        gain.setValue(Math.clamp((float)(20*Math.log10(volume)),gain.getMinimum(),gain.getMaximum()));
+        if(audio.isControlSupported(FloatControl.Type.MASTER_GAIN)){
+            var gain=(FloatControl)audio.getControl(FloatControl.Type.MASTER_GAIN);
+            gain.setValue(Math.clamp((float)(20*Math.log10(volume)),gain.getMinimum(),gain.getMaximum()));
+        }else if(mode!=FINALE)return;
         if(!audio.isRunning()){
             audio.setMicrosecondPosition((long)(t*1e6));audio.start();
         }
@@ -274,6 +327,7 @@ public final class MemoryScene {
             CloudPass.draw(g,0);
             return true;
         }
+        if(mode==FINALE && t<FinaleStream.SECONDS){drawFinale(g,t);return true;}
         if(mode==1&&t<65){film(g,t-.5);return true;}
         if(returning()){
             double tick=returnTime();
