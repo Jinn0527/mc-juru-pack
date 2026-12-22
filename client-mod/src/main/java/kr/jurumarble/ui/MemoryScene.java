@@ -1,6 +1,7 @@
 package kr.jurumarble.ui;
 
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.concurrent.*;
 import javax.sound.sampled.*;
 import net.fabricmc.fabric.api.client.networking.v1.*;
@@ -231,8 +232,9 @@ public final class MemoryScene {
     private static double seconds(){return (System.nanoTime()-since)*1e-9;}
     private static final String[] NAMES={"차렷","손 흔들기","만세","경례","머리 위 하트","양팔 벌리기","한 팔 번쩍","앞으로 나란히","댑"};
     public static boolean choose(int key,int action){
-        if(mode!=9||key<49||key>57||Minecraft.getInstance().gui.screen()!=null)return false;
-        if(action==1&&ClientPlayNetworking.canSend(Cue.ID))ClientPlayNetworking.send(new Cue(key-49+11));
+        if(mode!=9||key<InputConstants.KEY_1||key>InputConstants.KEY_9||Minecraft.getInstance().gui.screen()!=null)return false;
+        if(action==InputConstants.PRESS&&ClientPlayNetworking.canSend(Cue.ID))
+            ClientPlayNetworking.send(new Cue(11+(key-InputConstants.KEY_1)));
         return true;
     }
     public static float tilt(){
