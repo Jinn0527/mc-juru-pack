@@ -46,8 +46,31 @@ public final class CoasterShow {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "coaster_show"), (g, dt) -> draw(g));
 	}
 
+    private static List<UUID> pending;
+    private static float[] staged;
+    private static final String[] GUESTS={"alex","steve","kai","sunny","zuri","efe","noor"};
+    static String guest(UUID id){
+        int n=(int)(id.getLeastSignificantBits()-0x535400L);
+        return id.getMostSignificantBits()==0&&n>=0&&n<GUESTS.length?GUESTS[n]:null;
+    }
+    public static void prepare(List<UUID> people,int view){
+        cancelPreparation();
+        pending=List.copyOf(people);
+        var all=new ArrayList<>(people);
+        for(int k=0;all.size()<8;k++)all.add(new UUID(0,0x535400L+k));
+        staged=new float[]{2.1f,1.18f,17.05f,all.size(),people.indexOf(Minecraft.getInstance().player.getUUID()),view};
+        Cine.coaster(20.85f,all,staged);
+        Cine.warming=true;
+    }
+    public static boolean prepared(){return pending!=null&&Cine.warmed();}
+    public static void perspective(int view){if(staged!=null)staged[5]=view;}
+    public static void cancelPreparation(){
+        if(pending!=null)Cine.stop();
+        staged=null;pending=null;
+    }
     public static void ride(boolean start,List<UUID> riders) {
         if(!start) {
+            cancelPreparation();
             entrance(false);
             if(on && awaitingLanding){
                 Cine.stop();
@@ -68,6 +91,8 @@ public final class CoasterShow {
         }
         riders=riders.subList(0,Math.min(9,riders.size()));
         float[] plan={2.1f,1.18f,17.05f,riders.size(),riders.indexOf(player.getUUID())};
+        boolean resume=prepared()&&pending.equals(riders);
+        if(resume)plan=staged;
         lines.clear();
         for(int i=0;i<13;i++)
             lines.add(new Line(gate(plan,i)-.22f,i==12?1.65f:1.15f,
@@ -76,7 +101,9 @@ public final class CoasterShow {
         at=System.currentTimeMillis();
         awaitingLanding=true; revealAt=0;
         len=20.85f; on=true;
-        Cine.coaster(len,riders,plan);
+        if(resume)Cine.depart(at);
+        else Cine.coaster(len,riders,plan);
+        staged=null;pending=null;
     }
 
 	public static void set(JsonObject o) {

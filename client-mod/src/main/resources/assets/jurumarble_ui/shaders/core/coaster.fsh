@@ -242,13 +242,27 @@ vec3 scene(vec2 sc) {
     vec3 profile=vec3(3.35+.32*Boom.w,3.+.165*Boom.w,-4.7-.16*Boom.w);
     profile.x+=12.*opening*(1.-opening);
     ro=mix(ro,P(mid)+trackAxes(mid)*profile,opening);
+    // The first seconds continue in the passenger's frame, then meet the original orbit.
+    int view=int(S.z+.5);
+    float pull=view==0?1.:ease(view==1?1.46:1.08,4.95,t);
+    float lift=view==0?1.:ease(view==1?1.4:1.05,2.65,t);
+    mat3 own=trackAxes(ownZ);
+    vec3 seatBase=P(ownZ);
+    float side=viewer%2==0?-.54:.54;
+    vec3 localEye=view==1?vec3(side,1.70,.21):vec3(0.,3.45,view==3?-3.15:3.15);
+    vec3 aboard=seatBase+own*localEye;
+    // Lift clear of heads before moving sideways across the rest of the train.
+    aboard+=own[1]*(view==1?1.85:.7)*lift;
+    ro=mix(aboard,ro,pull);
     pose(ro,train);
     vec3 target=P(mix(tailZ,leadZ,.46)-1.9)+vec3(0,1.82,0);
     target=mix(target,P(mid)+vec3(0,1.07,0),opening);
     target=mix(target,P(ownZ)+train*vec3(0.,1.47,-.75),dock);
+    vec3 gaze=view==1?seatBase+own*vec3(side,.65,-6.):seatBase+own[1]*1.43;
+    target=mix(gaze,target,pull);
     vec3 f=normalize(target-ro);
     vec3 r=normalize(cross(f,train[1])),u=cross(r,f);
-    float zoom=1.34*min(1.,T.z/1.70);
+    float zoom=mix(1.48,1.34,pull)*min(1.,T.z/1.70);
     vec2 uv=sc*vec2(T.z,1.)/zoom;
     float px=max(fwidth(uv.y),.001);
     vec3 rd=normalize(r*uv.x+u*uv.y+f);
@@ -261,7 +275,8 @@ vec3 scene(vec2 sc) {
     vec3 a,b;
     for(int i=0;i<N;i++){
         vec3 origin=carAxes[i]*(-seat[i]),localRay=carAxes[i]*ray;
-        float k=person(i,origin,localRay,a,b);
+        float k=-1.;
+        if(view!=1||i!=viewer||lift>.46)k=person(i,origin,localRay,a,b);
         if(k>0. && k<z){
             z=k;
             col=a*(.69+.32*max(b.y,0.)+.15*b.z)+GOLD*.065;

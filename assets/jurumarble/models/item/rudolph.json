@@ -1,9 +1,9 @@
 {
  "textures": {
-  "t": "jurumarble:item/rudolph",
+  "t": "jurumarble:block/rudolph",
   "w": "minecraft:block/water_flow",
   "ws": "minecraft:block/water_still",
-  "particle": "jurumarble:item/rudolph"
+  "particle": "jurumarble:block/rudolph"
  },
  "elements": [
   {

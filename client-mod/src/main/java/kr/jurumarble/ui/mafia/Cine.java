@@ -122,7 +122,12 @@ public final class Cine {
 		plan = times;
 	}
 
+    static boolean warming;
+    private static boolean painted;
+    static boolean warmed(){return warming && painted && out!=null;}
+    static void depart(long when){warming=false;at=last=when;}
 	static void stop() {
+        warming=painted=false;
 		home();
 		kind = "";
 		ready = false;
@@ -132,7 +137,7 @@ public final class Cine {
 	}
 
 	private static void free(RenderTarget t) { if (t != null) t.destroyBuffers(); }
-	private static float now() { return (System.currentTimeMillis() - at) / 1000f; }
+	private static float now() { return warming?0:(System.currentTimeMillis() - at) / 1000f; }
 
 	/** 카메라를 원래대로 */
 	private static void home() {
@@ -327,10 +332,12 @@ public final class Cine {
 				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), woodland, view(still), canopy, bough, ferns, treeline, hourglass);
 			}
 			case "coaster" -> {
+                if(warming&&painted)break;
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
 				var sky = mc.getTextureManager().getTexture(id("textures/sanctuary/starpath.png")).getTextureView();
                 pass(COASTER, out, plan.length>4?plan[4]:0, Math.min(9, crowd.size()), view(skins), view(skins2), sky, view(still), null);
+                painted=true;
 			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
 		}
@@ -342,6 +349,11 @@ public final class Cine {
 		GpuTextureView[] v = new GpuTextureView[5];
 		int slim = 0, n = Math.min(5, crowd.size() - from);
 		for (int i = 0; i < n; i++) {
+            String guest=kind.equals("coaster")?CoasterShow.guest(crowd.get(from+i)):null;
+            if(guest!=null){
+                v[i]=mc.getTextureManager().getTexture(Identifier.parse("minecraft:textures/entity/player/wide/"+guest+".png")).getTextureView();
+                continue;
+            }
 			PlayerSkin k = MafiaHud.skin(crowd.get(from + i));
 			v[i] = mc.getTextureManager().getTexture(k.body().texturePath()).getTextureView();
 			if (k.model() == PlayerModelType.SLIM) slim |= 1 << i;
@@ -363,7 +375,7 @@ public final class Cine {
 		try (var m = ubo.currentBuffer().map(false, true)) {
 			Std140Builder.intoBuffer(m.data()).putMat4f(inv).putMat4f(fwd)
 					.putVec4(now(), len, (float) to.width / to.height, at % 1000 / 10f)
-					.putVec4(sx, sy, crop, mc.options.screenEffectScale().get().floatValue())
+					.putVec4(sx, sy, p==COASTER?(plan.length>5?plan[5]:0):crop, mc.options.screenEffectScale().get().floatValue())
 					.putVec4((float) cam.x, (float) cam.y, (float) cam.z, wide)
 					.putVec4(p == STAR || p == COASTER ? plan[0] : (float) CORE.x, p == STAR || p == COASTER ? plan[1] : (float) CORE.y, p == STAR || p == COASTER ? plan[2] : (float) CORE.z, p == STAR || p == COASTER ? plan[3] : 0);
 		}

@@ -200,6 +200,7 @@ public final class SanctuarySky {
         return min(back.tick+16.,backTime.at(System.nanoTime()));
     }
     public static boolean gardenHud(net.minecraft.client.gui.GuiGraphicsExtractor g){
+        if(MemoryScene.hud(g))return true;
         double t=backTick();
         if(t<0)return false;
         GardenDial.date(g,t);
@@ -208,15 +209,25 @@ public final class SanctuarySky {
         return true;
     }
     public static Pose gardenView(){
+        var photo=MemoryScene.camera();if(photo!=null)return photo;
+        if(MemoryScene.returning()){
+            double f=MemoryScene.returnTime();
+            double begin=1-ramp(f/48), end=ramp((f-326)/52);
+            double x=4.5*begin-2.4*end, z=-10*begin-14*end;
+            double y=30-21*begin-15*end;
+            return new Pose(x,168+y,18+z,(float)(180+toDegrees(atan2(6.5*begin-8.6*end,25+z+end))),
+                (float)(90-88*begin-86*end));
+        }
         double t=backTick();
         if(t<0 || t>=563)return null;
         double travel=ramp((t-288)/56), widen=ramp((t-416)/75);
-        double x=6.5*travel, y=30-21*travel+3*widen, z=-10*travel+5*widen;
-        return new Pose(back.x+x,back.y+y,back.z+z,(float)(180+toDegrees(atan2(4.5*travel,25+z))),
+        double x=4.5*travel, y=30-21*travel+3*widen, z=-10*travel+5*widen;
+        return new Pose(back.x+x,back.y+y,back.z+z,(float)(180+toDegrees(atan2(6.5*travel,25+z))),
             (float)(90-88*travel-6*widen));
     }
     static void init(){
         SanctuaryMotion.init();
+        MemoryScene.init();
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.parse("jurumarble:garden_transition"),(g,dt)->{
                 double t=backTick();
@@ -241,8 +252,9 @@ public final class SanctuarySky {
         PayloadTypeRegistry.clientboundPlay().register(Ride.ID,CustomPacketPayload.codec(Ride::write,Ride::read));
         ClientPlayNetworking.registerGlobalReceiver(Ride.ID,(m,c)->{
             if(m.on()){
+                boolean fromTunnel=MemoryScene.releaseTrain();
                 skyStart=System.nanoTime();
-                beforeRide=net.minecraft.client.Minecraft.getInstance().options.getCameraType();
+                beforeRide=fromTunnel?null:net.minecraft.client.Minecraft.getInstance().options.getCameraType();
             }
             else camera(false);
             kr.jurumarble.ui.mafia.CoasterShow.ride(m.on(),m.riders());
