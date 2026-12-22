@@ -1,0 +1,271 @@
+package kr.jurumarble.ui;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.scores.Objective;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 술 점수판. 바닐라 사이드바(sul_view) 자리에 대신 그린다 (SidebarMixin).
+ * 서버 메시지: {"op":"sul","game":,"mini":,"lap":,"laps":,"turn":이름,"next":이름,
+ *   "rows":[{"name","id","n","on","skip","why"}]} — 잔 많은 순. +1·순위 이동은 이전 메시지와 비교해 여기서 만든다.
+ * 주황은 "차례"와 "방금 바뀐 잔"에만 쓴다. 색은 거들기만 한다: 내 줄 = 왼쪽 막대와 "나", 차례 = ▶ 와 위쪽 띠, 변화 = +1/-1 글자, 접속 끊김 = "나감".
+ */
+public final class SulHud {
+	private static final int PANEL = 0xEB1E1512, HEAD = 0xFF33241C, MINE = 0xFF4A3426;
+	private static final int AMBER = 0xFFFFB55C, INK = 0xFF2A170C, TEXT = 0xFFFFF6DF, SUB = 0xFFCDB9A3, DOWN = 0xFF8FD8FF;
+	private static final int W = 160, ROW = 14, PAD = 5;
+	private static final long CHIP_MS = 6000, NEWS_MS = 10000;
+	private static final FontDescription GALMURI = new FontDescription.Resource(Identifier.parse("jurumarble:galmuri"));
+	private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("\\w{3,}");
+	private static final Gson JSON = new Gson();
+
+	private record Row(String name, UUID id, int n, boolean on, int skip, String why) {}
+	private record State(boolean game, boolean mini, int lap, int laps, String turn, String next, List<Row> rows) {}
+	private record Change(int by, long at) {}
+
+	private static State state;
+	private static final Map<String, Change> changes = new HashMap<>();
+	/** 다른 사람이 마셔서 밀리거나 오른 등수 (+ = 등수가 내려감) */
+	private static final Map<String, Change> ranks = new HashMap<>();
+	private static final Map<String, Float> ys = new HashMap<>();
+	private static String news = "";
+	private static long newsAt, turnAt, lastFrame, packAt;
+	private static boolean pack;
+
+	static void init() {
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> c.execute(SulHud::clear));
+	}
+
+	private static void clear() { state = null; changes.clear(); ranks.clear(); ys.clear(); news = ""; }
+
+	static void set(JsonObject o) {
+		State now = JSON.fromJson(o, State.class), old = state;
+		if (now.rows == null) return;
+		var player = Minecraft.getInstance().player;
+		String me = player == null ? "" : player.getGameProfile().name();
+		state = now;
+		long t = System.currentTimeMillis();
+		if (now.turn != null && (old == null || !now.turn.equals(old.turn))) turnAt = t;
+		if (old == null) return;
+		Map<String, Row> before = new HashMap<>();
+		for (Row r : old.rows) before.put(r.name, r);
+		List<Integer> moved = new ArrayList<>();
+		for (int i = 0; i < now.rows.size(); i++) {
+			Row r = now.rows.get(i), b = before.get(r.name);
+			int by = b == null ? 0 : r.n - b.n;
+			// 이유 없이 줄어든 건 새 판 시작이나 관리자 정정이라 알리지 않는다
+			if (by < 0 && r.why == null) { changes.remove(r.name); ranks.remove(r.name); news = ""; continue; }
+			if (by == 0) continue;
+			changes.put(r.name, new Change(by, t));
+			moved.add(i);
+		}
+		if (moved.isEmpty()) return;
+		for (int i = 0; i < now.rows.size(); i++) {
+			Row r = now.rows.get(i);
+			for (int j = 0; j < old.rows.size(); j++) if (old.rows.get(j).name.equals(r.name) && r.n > 0 && old.rows.get(j).n > 0) {
+				int by = rank(now.rows, i) - rank(old.rows, j);
+				if (by != 0) ranks.put(r.name, new Change(by, t));
+			}
+		}
+		newsAt = t;
+		Row first = now.rows.get(moved.getFirst());
+		if (moved.size() == 1) {
+			int by = first.n - before.get(first.name).n;
+			news = (first.name.equals(me) ? "나" : first.name) + " " + signed(by) + "잔" + (first.why == null ? "" : " · " + first.why);
+		} else {
+			// 흑기사처럼 넘긴 경우는 두 사람을 함께, 나머지는 인원만
+			Row up = null, down = null;
+			for (int i : moved) { Row r = now.rows.get(i); if (r.n > before.get(r.name).n) up = r; else down = r; }
+			news = moved.size() == 2 && up != null && down != null && up.why != null ? (down.name.equals(me) ? "나" : down.name) + " → " + (up.name.equals(me) ? "나" : up.name) + " · " + up.why
+					: (moved.stream().anyMatch(i -> now.rows.get(i).name.equals(me)) ? "나 포함 " : "") + moved.size() + "명이 마셨어요" + (first.why == null ? "" : " · " + first.why);
+		}
+	}
+
+	private static String signed(int n) { return n > 0 ? "+" + n : "" + n; }
+
+	private static int rank(List<Row> rows, int i) {
+		int n = rows.get(i).n;
+		while (i > 0 && rows.get(i - 1).n == n) i--;
+		return i + 1;
+	}
+
+	/** 바닐라 사이드바 대신 그렸으면 true */
+	public static boolean draw(GuiGraphicsExtractor g, Objective shown) {
+		State s = state;
+		Minecraft mc = Minecraft.getInstance();
+		if (s == null || mc.player == null || !shown.getName().equals("sul_view")) return false;
+		long t = System.currentTimeMillis();
+		float dt = Math.min(.1f, (t - lastFrame) / 1000f);
+		lastFrame = t;
+		if (t - packAt > 2000) {
+			packAt = t;
+			pack = mc.getResourceManager().getResource(Identifier.parse("jurumarble:font/galmuri.json")).isPresent();
+		}
+		String me = mc.player.getGameProfile().name();
+
+		// GUI 배율이 3 이상이면 한 단계 작게 (픽셀이 정수로 맞아야 글자가 안 뭉갠다)
+		int gui = (int) Math.round(mc.getWindow().getGuiScale());
+		float scale = gui >= 3 ? (gui - 1f) / gui : 1f;
+		float sw = g.guiWidth() / scale, sh = g.guiHeight() / scale;
+		boolean turn = s.game && !s.mini && s.turn != null, fresh = !news.isEmpty() && t - newsAt < NEWS_MS;
+
+		boolean tiny = sw < W * 3f || sh < 15 + 32 + s.rows.size() * ROW + 15 + 90;   // 창이 작음
+		int top = 15 + (turn ? tiny ? 18 : 32 : 0), foot = fresh ? 15 : 0;
+		int fit = Math.max(4, (int) ((sh - top - 15 - 90) / ROW)), mine = -1, n = s.rows.size();
+		for (int i = 0; i < n; i++) if (s.rows.get(i).name.equals(me)) mine = i;
+		// 미니게임 중이거나 창이 작으면 네 줄만: 1등, 나, 내 바로 위아래, 남으면 위에서부터
+		int limit = Math.min(n, tiny || s.mini && !fresh ? 4 : fit);
+		java.util.TreeSet<Integer> pick = new java.util.TreeSet<>();
+		int[] want4 = {0, mine, mine - 1, mine + 1};
+		for (int i : want4) if (i >= 0 && i < n && pick.size() < limit) pick.add(i);
+		for (int i = 0; i < n && pick.size() < limit; i++) pick.add(i);
+		List<Integer> show = List.copyOf(pick);
+		int hidden = s.rows.size() - show.size();
+		int h = top + 3 + show.size() * ROW + (hidden > 0 ? 15 : 2) + foot;
+
+		g.pose().pushMatrix();
+		g.pose().scale(scale, scale);
+		// 윗선은 늘 같은 자리: "방금" 줄이나 미니게임 접힘으로 높이가 바뀌어도 판이 위아래로 튀지 않게
+		int full = 15 + (s.game ? tiny ? 18 : 32 : 0) + 5 + Math.min(s.rows.size(), tiny ? 4 : fit) * ROW;
+		g.pose().translate(Math.round(sw - W - 4), Math.max(4, Math.round((sh - full) / 2 - 16)));
+		g.fill(1, 0, W - 1, h, PANEL);
+		g.fill(0, 1, 1, h - 1, PANEL);
+		g.fill(W - 1, 1, W, h - 1, PANEL);
+		g.fill(1, 0, W - 1, 15, HEAD);
+		g.fill(1, 0, W - 1, 1, AMBER);
+		text(g, mc, "주루마블 시즌2", PAD, 4, TEXT);
+		String right = s.mini && !fresh ? "미니게임 중" : s.game ? s.lap + "/" + s.laps + "바퀴" : "술 순위";
+		text(g, mc, right, W - PAD - width(mc, right), 4, SUB);
+
+		if (turn) {
+			boolean my = s.turn.equals(me);
+			boolean blink = my && t - turnAt < 1800 && (t - turnAt) / 300 % 2 == 1;   // 내 차례가 된 순간에만 세 번
+			g.fill(3, 17, W - 3, tiny ? 32 : 46, my ? blink ? TEXT : AMBER : HEAD);
+			arrow(g, PAD + 3, 21, my ? INK : AMBER);
+			String who = my ? "내 차례예요!" : clip(mc, s.turn, W - 60) + " 차례";
+			String next = s.next == null ? "다음 사람 없음" : "다음  " + (s.next.equals(me) ? "나" : s.next);
+			text(g, mc, who, PAD + 13, 21, my ? INK : TEXT);
+			if (!tiny) text(g, mc, clip(mc, next, W - 24), PAD + 13, 34, my ? INK : SUB);
+			else if (width(mc, who) + width(mc, next) < W - 32) text(g, mc, next, W - PAD - 2 - width(mc, next), 21, my ? INK : SUB);
+		}
+
+		int y0 = top + 2;
+		int[] rowY = new int[show.size()];
+		for (int k = 0; k < show.size(); k++) {
+			int i = show.get(k);
+			Row r = s.rows.get(i);
+			float want = y0 + k * ROW, y = ys.getOrDefault(r.name, want);
+			y = Math.abs(want - y) < .5f ? want : y + (want - y) * (1 - (float) Math.exp(-9 * dt));   // 순위가 바뀌면 미끄러져 이동
+			ys.put(r.name, y);
+			rowY[k] = Math.round(y);
+			boolean my = r.name.equals(me);
+			if (my) g.fill(3, rowY[k], W - 3, rowY[k] + ROW, MINE);
+			if (my) g.fill(1, rowY[k], 3, rowY[k] + ROW, TEXT);
+		}
+		for (int k = 0; k < rowY.length; k++) {   // 옆 줄 배경이 글자를 덮지 않게 배경을 다 깐 뒤에
+			Row r = s.rows.get(show.get(k));
+			row(g, mc, r, rank(s.rows, show.get(k)), rowY[k], r.name.equals(me), turn && r.name.equals(s.turn), t);
+		}
+		ys.keySet().removeIf(name -> show.stream().noneMatch(i -> s.rows.get(i).name.equals(name)));
+		if (hidden > 0) {
+			long gone = s.rows.stream().filter(r -> !r.on && show.stream().noneMatch(i -> s.rows.get(i) == r)).count();
+			String more = "외 " + hidden + "명" + (gone > 0 ? " · 나감 " + gone : "");
+			text(g, mc, more, (W - width(mc, more)) / 2, y0 + show.size() * ROW + 2, SUB);
+		}
+		if (fresh) {
+			g.fill(PAD, h - 15, W - PAD, h - 14, 0x60FFB55C);
+			text(g, mc, clip(mc, news, W - 2 * PAD - 28), PAD + 28, h - 11, TEXT);
+			text(g, mc, "방금", PAD, h - 11, AMBER);
+		}
+		g.pose().popMatrix();
+		return true;
+	}
+
+	private static void row(GuiGraphicsExtractor g, Minecraft mc, Row r, int rank, int y, boolean mine, boolean turn, long t) {
+		boolean first = rank == 1 && r.n > 0;
+		String no = r.n == 0 ? "-" : "" + rank;   // 안 마셨으면 등수 없음
+		text(g, mc, no, 14 - width(mc, no), y + 3, first ? TEXT : SUB);
+		PlayerInfo info = r.id == null || mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(r.id);
+		UUID id = r.id != null ? r.id : UUIDUtil.createOfflinePlayerUUID(r.name);
+		PlayerFaceExtractor.extractRenderState(g, info != null ? info.getSkin() : DefaultPlayerSkin.get(id), 18, y + 2, 9);
+		if (!r.on) g.fill(18, y + 2, 27, y + 11, 0x801E1512);
+
+		int x = W - PAD;
+		String cups = r.n + "잔";
+		x -= width(mc, cups);
+		text(g, mc, cups, x, y + 3, r.on ? TEXT : SUB);
+		Change c = changes.get(r.name), rk = ranks.get(r.name);
+		String tag = null;
+		int bg = 0, fg = SUB;
+		if (c != null && t - c.at < CHIP_MS) { tag = signed(c.by); bg = c.by > 0 ? AMBER : DOWN; fg = INK; }
+		else if (!r.on) tag = "나감";
+		else if (rk != null && t - rk.at < CHIP_MS) tag = (rk.by > 0 ? "↓" : "↑") + Math.abs(rk.by);
+		else if (r.skip > 0) tag = "쉼" + r.skip;
+		else if (turn) arrow(g, W - PAD - Math.max(23, width(mc, cups) + 3) - 8, y + 4, AMBER);
+		x = W - PAD - Math.max(23, width(mc, cups) + 3);
+		if (tag != null) {
+			x -= width(mc, tag) + 2;
+			if (bg != 0) g.fill(x - 2, y + 1, x + width(mc, tag) + 1, y + ROW - 1, bg);
+			text(g, mc, tag, x, y + 3, fg);
+			x -= 4;
+		}
+		int nx = 30;
+		if (mine) {
+			text(g, mc, "나", nx, y + 3, TEXT);
+			nx += width(mc, "나") + 5;
+		}
+		text(g, mc, clip(mc, r.name, x - nx), nx, y + 3, r.on ? TEXT : SUB);
+	}
+
+	/**
+	 * 글꼴은 서버 리소스팩에 있다. 팩을 안 받았으면 네모로 나오므로 기본 글꼴로 그린다.
+	 * 닉네임은 늘 기본 글꼴: 갈무리는 숫자 0 과 글자 O 가 똑같이 생겼다. 갈무리는 12px 상자라 줄 높이를 맞춰 준다.
+	 */
+	private static int run(GuiGraphicsExtractor g, Minecraft mc, String s, int x, int y, int color) {
+		var m = NAME.matcher(s);
+		int at = 0, x0 = x;
+		while (at < s.length()) {
+			boolean name = pack && m.find(at) && m.start() == at;
+			int end = !pack || name ? pack ? m.end() : s.length() : m.find(at) ? m.start() : s.length();
+			Component c = Component.literal(s.substring(at, end));
+			if (pack && !name) c = c.copy().withStyle(st -> st.withFont(GALMURI));
+			if (g != null) g.text(mc.font, c, x, !pack ? y : name ? y + 2 : y - 2, color, false);
+			x += mc.font.width(c);
+			at = end;
+		}
+		return x - x0;
+	}
+
+	private static int width(Minecraft mc, String s) { return run(null, mc, s, 0, 0, 0); }
+
+	private static String clip(Minecraft mc, String s, int w) {
+		if (width(mc, s) <= w) return s;
+		while (!s.isEmpty() && width(mc, s + "…") > w) s = s.substring(0, s.length() - 1);
+		return s + "…";
+	}
+
+	/** 오른쪽을 가리키는 7px 세모 (갈무리 글꼴에 ▶ 가 없음) */
+	private static void arrow(GuiGraphicsExtractor g, int x, int y, int color) {
+		for (int i = 0; i < 4; i++) g.fill(x + i, y + i, x + i + 1, y + 7 - i, color);
+	}
+
+	/** y = 글자 윗선 */
+	private static void text(GuiGraphicsExtractor g, Minecraft mc, String s, int x, int y, int color) { run(g, mc, s, x, y, color); }
+
+	private SulHud() { }
+}

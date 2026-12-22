@@ -52,6 +52,7 @@ public class JuruUi implements ClientModInitializer {
 		CurlingHud.init();
 		AdminKey.init();
 		TaskHud.init();
+		SulHud.init();
 		MafiaHud.init();
 		CamScreen.register();
 		PostWarm.init();
@@ -113,6 +114,7 @@ public class JuruUi implements ClientModInitializer {
 			case "board" -> BoardHud.set(o.get("text").getAsString());
 			case "board_detail" -> BoardScreen.receive(o);
 			case "curling" -> CurlingHud.set(o);
+			case "sul" -> SulHud.set(o);
 			case "afterimage" -> Afterimage.set(o.getAsJsonArray("players"));
 			case "title" -> TitleFx.set(o.getAsJsonObject("players"));
 			default -> { }
