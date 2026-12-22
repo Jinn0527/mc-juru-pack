@@ -111,7 +111,8 @@ public final class SanctuaryMotion {
             if(frame-sample>5000000000L)hands.clear();
             double t=SanctuarySky.backTick();
             if(MemoryScene.returning())t=MemoryScene.forwardTick();
-            else if(t<0 && reverse>=0)t=reverse+(frame-sample)/50000000.;
+            else if(t>=0)t=min(t,256);
+            else if(reverse>=0)t=min(256,reverse+(frame-sample)/50000000.);
             double time=live(frame);
             yaw[24]=angle(time,origin,t,24);
             yaw[10]=angle(time,origin,t,10);

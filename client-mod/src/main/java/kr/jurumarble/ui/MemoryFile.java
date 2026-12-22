@@ -1,16 +1,32 @@
 package kr.jurumarble.ui;
 
-import java.io.IOException;
+import java.io.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
 import java.nio.file.*;
 import java.util.Locale;
 import javax.imageio.ImageIO;
 import javax.sound.sampled.AudioSystem;
 
-/** Private per-instance clip. Decode outside the render loop. */
-final class MemoryFile {
-    static Path frame(Path root,int i){return root.resolve(String.format(Locale.ROOT,"%04d.jpg",i));}
-    static int[] decode(Path path)throws IOException{
-        var image=ImageIO.read(path.toFile());
+/** Use one source per playback so a partial pack cannot mix two different edits. */
+record MemoryFile(ResourceManager pack,Path local){
+    static MemoryFile source(){
+        var mc=Minecraft.getInstance();
+        var manager=mc.getResourceManager();
+        if(manager.getResource(id("sound.wav")).isPresent())
+            return new MemoryFile(manager,null);
+        return new MemoryFile(null,mc.gameDirectory.toPath().resolve("juru-memory"));
+    }
+    private static Identifier id(String file){return Identifier.parse("jurumarble:memory/"+file);}
+    private static String frame(int i){return String.format(Locale.ROOT,"%04d.jpg",i);}
+    private InputStream open(String file)throws IOException{
+        return pack!=null?pack.open(id(file)):Files.newInputStream(local.resolve(file));
+    }
+    BufferedInputStream sound()throws IOException{return new BufferedInputStream(open("sound.wav"));}
+    int[] decode(int n)throws IOException{
+        java.awt.image.BufferedImage image;
+        try(var in=open(frame(n))){image=ImageIO.read(in);}
         if(image==null||image.getWidth()!=960||image.getHeight()!=540)throw new IOException("Invalid memory frame");
         int[] pixels=image.getRGB(0,0,960,540,null,0,960);
         for(int i=0;i<pixels.length;i++){
@@ -19,11 +35,13 @@ final class MemoryFile {
         }
         return pixels;
     }
-    static boolean ready(Path dir){
-        try(var sound=AudioSystem.getAudioInputStream(dir.resolve("sound.wav").toFile())){
+    boolean ready(){
+        try(var in=sound();var sound=AudioSystem.getAudioInputStream(in)){
             if(sound.getFormat().getChannels()!=2 || sound.getFrameLength()!=48000*60 || sound.getFormat().getSampleRate()!=48000)return false;
-            for(int n=0;n<1200;n++)if(Files.size(frame(dir,n))<100)return false;
-            decode(frame(dir,0));decode(frame(dir,1199));
+            for(int n=0;n<1200;n++){
+                if(pack!=null?pack.getResource(id(frame(n))).isEmpty():Files.size(local.resolve(frame(n)))<100)return false;
+            }
+            decode(0);decode(1199);
             return true;
         }catch(Exception e){return false;}
     }

@@ -1,7 +1,6 @@
 package kr.jurumarble.ui;
 
 
-import java.nio.file.*;
 import java.util.concurrent.*;
 import javax.sound.sampled.*;
 import net.fabricmc.fabric.api.client.networking.v1.*;
@@ -128,9 +127,9 @@ public final class MemoryScene {
                 return;
             }
             if(msg.value!=6){start(msg.value);return;}
-            Path dir=root();
+            var source=MemoryFile.source();
             var connection=ctx.client().getConnection();
-            CompletableFuture.supplyAsync(()->MemoryFile.ready(dir)).thenAccept(ok->ctx.client().execute(()->{
+            CompletableFuture.supplyAsync(source::ready).thenAccept(ok->ctx.client().execute(()->{
                 if(connection!=null && connection==ctx.client().getConnection() && ClientPlayNetworking.canSend(Cue.ID))
                     ClientPlayNetworking.send(new Cue(ok?7:8));
             }));
@@ -144,7 +143,7 @@ public final class MemoryScene {
     private static boolean snapped,missing;
     private static Clip audio;
     private static CompletableFuture<int[]> pending;
-    private static Path root(){return Minecraft.getInstance().gameDirectory.toPath().resolve("juru-memory");}
+    private static MemoryFile movie;
     static double returnTime(){return seconds()*20;}
     static double forwardTick(){return Math.clamp(320-returnTime(),0,256);}
     private static void start(int next){
@@ -163,12 +162,12 @@ public final class MemoryScene {
         if(audio!=null){audio.stop();audio.close();audio=null;}
         if(pending!=null){pending.cancel(false);pending=null;}
         if(texture!=null){Minecraft.getInstance().getTextureManager().release(ID);texture=null;}
+        movie=next==1?MemoryFile.source():null;
         if(next!=1)return;
         int token=serial;
-        var wav=root().resolve("sound.wav");
-        if(!Files.isRegularFile(wav)){missing=true;return;}
+        var source=movie;
         CompletableFuture.runAsync(()->{
-            try(var in=AudioSystem.getAudioInputStream(wav.toFile())){
+            try(var wav=source.sound();var in=AudioSystem.getAudioInputStream(wav)){
                 Clip clip=AudioSystem.getClip();clip.open(in);
                 Minecraft.getInstance().execute(()->{
                     if(token!=serial){clip.close();return;}
@@ -247,9 +246,9 @@ public final class MemoryScene {
         }
         if(!missing&&pending==null&&n!=requested){
             requested=n;
-            var file=MemoryFile.frame(root(),n);
+            var source=movie;
             pending=CompletableFuture.supplyAsync(()->{
-                try{return MemoryFile.decode(file);}catch(Exception e){return null;}
+                try{return source.decode(n);}catch(Exception e){return null;}
             });
         }
         if(t>=0 && audio!=null && t<60)adjustVolume();
