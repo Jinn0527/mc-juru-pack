@@ -28,9 +28,12 @@ assets/jurumarble/textures/item/dice.png   텍스처
 
 ## UI 모드 (client-mod/)
 
-Fabric 모드 `jurumarble-ui` (지금 **1.0.89**, 모드팩 **1.8.100**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창, 마피아 미션 창 25종·할 일 목록·우주선 지도, 마피아 더미(마네킹도 찌르기·이름·얼굴이 사람처럼), 영상 화면(Dream Displays)과 셰이더를 같이 켜면 색이 깨지던 것 고침(`DisplayStateMixin`)(Z 키)·보안실 CCTV(`CamScreen`, 카메라 4대를 프레임마다 번갈아 그림), 실시간 마피아(`mafia/`: 시체·피 물리 `Gore`, 투표판, 역할·신고·추방 화면, 사보타지, 정전 손전등·산소 경보 조명·김·시야 제한 `Torch`, 열리는 환풍구 뚜껑 `Vents`, 시체 김 `Torch`, 나만 들리는 발소리 `Steps`).
+Fabric 모드 `jurumarble-ui` (지금 **1.0.90**, 모드팩 **1.8.101**): 치장 상점 창, 몸에 붙는 치장(날개·튜브·잔상), 미니 보드판, 양궁 미세 조준, 컬링 하우스 미니맵, J 키 관리자 미니게임 창, 마피아 미션 창 25종·할 일 목록·우주선 지도, 마피아 더미(마네킹도 찌르기·이름·얼굴이 사람처럼), 영상 화면(Dream Displays)과 셰이더를 같이 켜면 색이 깨지던 것 고침(`DisplayStateMixin`)(Z 키)·보안실 CCTV(`CamScreen`, 카메라 4대를 프레임마다 번갈아 그림), 실시간 마피아(`mafia/`: 시체·피 물리 `Gore`, 투표판, 역할·신고·추방 화면, 사보타지, 정전 손전등·산소 경보 조명·김·시야 제한 `Torch`, 열리는 환풍구 뚜껑 `Vents`, 시체 김 `Torch`, 나만 들리는 발소리 `Steps`).
 
 새 버전 내는 순서:
+큰 연출 그림(별 숲, 폭발, 별길 하늘)은 `client-mod/art/` 에 있고 `juru-art-<버전>.jar` 로 따로 빌드된다. UI 모드는 이 jar 가 없으면 켜지지 않는다.
+**그림을 바꿨을 때만** `client-mod/art/fabric.mod.json` 의 `version` 을 올리고 `modpack/overrides/mods/` 의 옛 `juru-art-*.jar` 를 새것으로 바꾼다.
+
 1. `client-mod/gradle.properties` 의 `version` 을 올린다 (서버에 보내는 버전은 1.0.21부터 빌드 버전을 그대로 씀).
 2. `JAVA_HOME=<JDK25> ./gradlew clean build`
 3. 새 jar 를 `modpack/overrides/mods/` 에 **먼저 복사**한 다음 옛 jar 를 `git rm` 한다.

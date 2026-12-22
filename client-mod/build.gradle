@@ -4,7 +4,19 @@ plugins {
 
 base { archivesName = project.archives_base_name }
 
+// 큰 연출 그림(17MB)은 거의 안 바뀌므로 모드 jar 에서 뺐다. 그림을 바꿨을 때만
+// art/fabric.mod.json 의 version 을 올리고 build/libs/juru-art-*.jar 를 모드팩에 새로 넣는다.
+def artVersion = new groovy.json.JsonSlurper().parse(file('art/fabric.mod.json')).version
+def artJar = tasks.register('artJar', Jar) {
+	archiveFileName = "juru-art-${artVersion}.jar"
+	from 'art'
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}
+assemble.dependsOn artJar
+
 dependencies {
+	localRuntime files(artJar)   // runClient 에서도 그림이 보이게
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"

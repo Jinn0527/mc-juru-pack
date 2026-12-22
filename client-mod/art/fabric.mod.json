@@ -1,0 +1,11 @@
+{
+	"schemaVersion": 1,
+	"id": "jurumarble_ui_art",
+	"version": "1.0.0",
+	"name": "주루마블 연출 그림",
+	"description": "주루마블 UI 가 쓰는 큰 그림. 거의 안 바뀌어서 모드와 따로 둠",
+	"authors": ["주루마블"],
+	"license": "MIT",
+	"environment": "client",
+	"depends": { "fabricloader": ">=0.20.1", "fabric-api": "*" }
+}
