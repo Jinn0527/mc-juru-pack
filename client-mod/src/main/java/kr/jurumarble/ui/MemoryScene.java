@@ -103,6 +103,11 @@ public final class MemoryScene {
             kr.jurumarble.ui.mafia.CoasterShow.prepare(msg.riders,view);
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            if(mode==9 && group.active() && group.exposed() && finaleReady && !group.acknowledged
+                && ClientPlayNetworking.canSend(Cue.ID)){
+                group.acknowledged=true;
+                ClientPlayNetworking.send(new Cue(group.receipt()));
+            }
             if(mode==FINALE && seconds()>=FinaleStream.SECONDS)start(0);
             if(ticket==0||mode!=5||mc.level==null||mc.player==null||seconds()<1.05)return;
             var pos=mc.player.blockPosition();
@@ -128,6 +133,14 @@ public final class MemoryScene {
                 if(index==15)poses.remove(id);else if(index<9)poses.put(id,index);
                 return;
             }
+            if((msg.value&0xf0000000)==GroupPhoto.PREVIEW || msg.value==26){
+                if(mode==9)group.reset(msg.value==26?0:msg.value&GroupPhoto.MASK);
+                return;
+            }
+            if(msg.value==24){
+                if(mode==9 && group.acknowledged)group.ready=true;
+                return;
+            }
             if(msg.value!=6){start(msg.value);return;}
             var source=MemoryFile.source();
             var connection=ctx.client().getConnection();
@@ -151,6 +164,22 @@ public final class MemoryScene {
     private static final int FINALE=21;
     private static FinaleStream finale;
     private static boolean finaleReady;
+    private static final GroupPhoto group=new GroupPhoto();
+    private static int decodedFrame;
+    public static boolean groupView(){return mode==9 && group.active();}
+    public static void afterWorld(){
+        if(groupView())group.preview();
+    }
+    public static boolean shutter(int button,int action){
+        var mc=Minecraft.getInstance();
+        if(button!=0 || mc.gui.screen()!=null || mc.player==null || (mode!=9 && mode!=FINALE))return false;
+        if(mode==9 && action==InputConstants.PRESS && group.ready && ClientPlayNetworking.canSend(Cue.ID)){
+            String name=mc.player.getGameProfile().name();
+            if(name.equalsIgnoreCase("kimkc35")||name.equalsIgnoreCase("s0nn3t"))
+                ClientPlayNetworking.send(new Cue(group.shutter()));
+        }
+        return action==InputConstants.PRESS;
+    }
     private static void prepareFinale(){
         var mc=Minecraft.getInstance();
         var dir=mc.gameDirectory.toPath().resolve("juru-finale");
@@ -177,27 +206,31 @@ public final class MemoryScene {
                     finale.read(0,texture.getPixels().getPixelBytes());
                     texture.upload();
                     finaleReady=true;
-                    if(ClientPlayNetworking.canSend(Cue.ID))ClientPlayNetworking.send(new Cue(22));
+                    decodedFrame=0;
                 });
             }catch(Exception error){failed.accept(error);}
         },failed);
     }
     private static void drawFinale(GuiGraphicsExtractor g,double t){
         int w=g.guiWidth(),h=g.guiHeight(),side=Math.min(w,h);
-        if(finale.read((int)(t*FinaleStream.FPS),texture.getPixels().getPixelBytes())>=0)texture.upload();
+        int frame=(int)(t*FinaleStream.FPS);
+        int decoded=finale.read(frame,texture.getPixels().getPixelBytes());
+        if(decoded>=0){decodedFrame=decoded;texture.upload();}
         adjustVolume();
         g.fill(0,0,w,h,0xff0d0c10);
         g.blit(RenderPipelines.GUI_TEXTURED,ID,(w-side)/2,(h-side)/2,0f,0f,side,side,
             FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,-1);
+        group.draw(g,frame,decodedFrame);
     }
     private static void start(int next){
         if(next==FINALE){
-            if(mode==9 && finaleReady){
+            if(mode==9 && finaleReady && group.exposed() && group.acknowledged){
                 mode=FINALE;since=System.nanoTime();
                 adjustVolume();
             }
             return;
         }
+        group.reset(0);
         if(finale!=null){finale.close();finale=null;finaleReady=false;}
         if(next!=5){ownCar=-1;java.util.Arrays.fill(trainIds,-1);}
         if(next==0||next==20){
@@ -255,14 +288,20 @@ public final class MemoryScene {
         }
         if((mode!=9&&!photo())||mc.player==null)return null;
         double a=mc.player.getX(),b=a,y=mc.player.getY(),z=mc.player.getZ();
-        if(mode==3)for(int id:poses.keySet()){
+        if(mode==3||groupView())for(int id:poses.keySet()){
             var e=mc.level.getEntity(id);if(e==null)continue;
             a=Math.min(a,e.getX());b=Math.max(b,e.getX());
             z=Math.min(z,e.getZ());
             y=Math.min(y,e.getY());
         }
+        if(groupView() && a>=-3 && b<=3 && z>=7 && z<11)
+            return new SanctuarySky.Pose(0,172.35,.75,0,-11);
         if(mode==3 && a>=-3 && b<=3 && z>=7 && z<11)
             return new SanctuarySky.Pose(0,172.5,1,0,-15);
+        if(groupView()){
+            double d=Math.max(3.5,(b-a+1.8)*.86);
+            return new SanctuarySky.Pose((a+b)/2,y+1.53,z-d,0,3);
+        }
         double d=mode==9?3.4:Math.max(3.35,(b-a)*.72);
         return new SanctuarySky.Pose((a+b)/2,y+1.53,z-d,0,mode==9?9:8);
     }
@@ -340,6 +379,7 @@ public final class MemoryScene {
         }
         if(mode==9){
             var mc=Minecraft.getInstance();
+            if(groupView())group.guides(g);
             int selected=mc.player==null?0:poses.getOrDefault(mc.player.getId(),0);
             int x=g.guiWidth()/2,y=g.guiHeight()-36;
             String hint=NAMES[selected]+"   ·   쉬프트로 고정 해제";

@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MafiaNameMixin {
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void jurumarble$name(Entity e, EntityRenderState s, float pt, CallbackInfo ci) {
-		if (e instanceof Avatar && MafiaHud.hideName(e)) { s.nameTag = null; s.scoreText = null; }
+		if (e instanceof Avatar && (MafiaHud.hideName(e) || kr.jurumarble.ui.MemoryScene.groupView())) { s.nameTag = null; s.scoreText = null; }
 		if (e instanceof Avatar && kr.jurumarble.ui.mafia.Torch.plain(e) && s instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState av) av.showCape = false;
 	}
 }

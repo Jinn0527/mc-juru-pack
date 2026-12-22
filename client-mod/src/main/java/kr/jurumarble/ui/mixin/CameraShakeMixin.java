@@ -12,6 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** 원자로 사보타지: 화면만 조금 떨림 (겨누는 곳은 그대로) */
 @Mixin(Camera.class)
 abstract class CameraShakeMixin {
+    @Inject(method="calculateFov",at=@At("HEAD"),cancellable=true)
+    private void juru$photoFov(float partial,org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Float> ci){
+        if(kr.jurumarble.ui.MemoryScene.groupView())ci.setReturnValue(70f);
+    }
+
 	@Shadow private boolean detached;
 	@Shadow protected abstract void setPosition(double x,double y,double z);
 	@Shadow private float xRot;

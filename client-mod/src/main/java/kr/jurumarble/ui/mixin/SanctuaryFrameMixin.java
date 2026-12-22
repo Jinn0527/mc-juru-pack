@@ -9,6 +9,9 @@ import net.minecraft.client.renderer.GameRenderer;
 
 @Mixin(GameRenderer.class)
 abstract class SanctuaryFrameMixin {
+    @Inject(method="renderLevel",at=@At("RETURN"))
+    private void juru$viewfinder(CallbackInfo ci){kr.jurumarble.ui.MemoryScene.afterWorld();}
+
     @Inject(method="extract",at=@At("HEAD"))
     private void juru$frame(CallbackInfo ci){SanctuaryMotion.beginFrame();}
 }

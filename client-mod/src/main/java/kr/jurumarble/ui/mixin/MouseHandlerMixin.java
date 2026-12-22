@@ -3,6 +3,10 @@ package kr.jurumarble.ui.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.input.MouseButtonInfo;
+import kr.jurumarble.ui.MemoryScene;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -18,6 +22,11 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(MouseHandler.class)
 abstract class MouseHandlerMixin {
+    @Inject(method="onButton",at=@At("HEAD"),cancellable=true)
+    private void juru$shutter(long window, MouseButtonInfo button, int action, CallbackInfo ci){
+        if(MemoryScene.shutter(button.button(),action))ci.cancel();
+    }
+
 	@Unique
 	private static final Identifier JURUMARBLE$ZOOM = Identifier.fromNamespaceAndPath("jurumarble", "bow_zoom");
 
