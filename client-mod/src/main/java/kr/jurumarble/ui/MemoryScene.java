@@ -149,7 +149,9 @@ public final class MemoryScene {
                     ClientPlayNetworking.send(new Cue(ok?7:8));
             }));
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->mc.execute(()->start(0)));
+        PayloadTypeRegistry.clientboundPlay().register(FinaleShots.Part.ID,CustomPacketPayload.codec(FinaleShots.Part::write,FinaleShots.Part::read));
+        ClientPlayNetworking.registerGlobalReceiver(FinaleShots.Part.ID,(msg,ctx)->shots.receive(msg));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->mc.execute(()->{start(0);shots.clear();}));
     }
     private static final Identifier ID=Identifier.parse("jurumarble:local_memory");
     private static DynamicTexture texture;
@@ -165,6 +167,7 @@ public final class MemoryScene {
     private static FinaleStream finale;
     private static boolean finaleReady;
     private static final GroupPhoto group=new GroupPhoto();
+    private static final FinaleShots shots=new FinaleShots();
     private static int decodedFrame;
     public static boolean groupView(){return mode==9 && group.active();}
     public static void afterWorld(){
@@ -220,6 +223,7 @@ public final class MemoryScene {
         g.fill(0,0,w,h,0xff0d0c10);
         g.blit(RenderPipelines.GUI_TEXTURED,ID,(w-side)/2,(h-side)/2,0f,0f,side,side,
             FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,-1);
+        shots.draw(g,frame);
         group.draw(g,frame,decodedFrame);
     }
     private static void start(int next){
@@ -230,7 +234,7 @@ public final class MemoryScene {
             }
             return;
         }
-        group.reset(0);
+        group.reset(0);shots.rewind();
         if(finale!=null){finale.close();finale=null;finaleReady=false;}
         if(next!=5){ownCar=-1;java.util.Arrays.fill(trainIds,-1);}
         if(next==0||next==20){

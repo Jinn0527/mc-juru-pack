@@ -40,7 +40,7 @@ final class GroupPhoto {
         target.copyColorFrom(main);
         frames++;
     }
-    private static void corners(GuiGraphicsExtractor g,int x,int y,int size){
+    static void corners(GuiGraphicsExtractor g,int x,int y,int size){
         int gap=Math.max(2,size*52/1280),len=Math.max(3,size*66/1280),line=Math.max(1,size/320);
         for(int a:new int[]{-1,1})for(int b:new int[]{-1,1}){
             int u=x+(a<0?gap:size-gap),v=y+(b<0?gap:size-gap);
