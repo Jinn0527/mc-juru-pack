@@ -24,6 +24,18 @@ jobs:
           find pack.mcmeta assets -type f | LC_ALL=C sort | zip -X -q pack.zip -@
       - name: 모드팩(juru.mrpack) 만들기
         run: cd modpack && zip -r -X ../juru.mrpack modrinth.index.json overrides
+      - name: 영상 파일(media 릴리스) 올리기
+        # 이름에 해시가 들어가서 내용이 바뀔 때만 새로 올라간다. 모드팩이 이 주소를 가리키므로 먼저 올린다.
+        # 옛 버전 모드팩이 쓰고 있을 수 있어 예전 파일은 지우지 않는다.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/media.py --build media-out
+          gh release view media >/dev/null 2>&1 || gh release create media --latest=false --title "media" --notes "모드팩이 받아가는 큰 파일. 자동 생성"
+          have=$(gh release view media --json assets --jq '.assets[] | select(.state=="uploaded") | .name')
+          for f in media-out/*; do
+            grep -qxF "$(basename "$f")" <<<"$have" || gh release upload media "$f" --clobber
+          done
       - name: latest 릴리스에 올리기
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.108",
+    "versionId": "1.8.109",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (음성 채팅 + Fresh Animations + 셰이더)",
     "files": [
@@ -274,6 +274,51 @@
                 "https://cdn.modrinth.com/data/4IIKQyBu/versions/mnXItaUD/dreamdisplays-fabric-26.3-1.10.12.jar"
             ],
             "fileSize": 26992658
+        },
+        {
+            "path": "juru-media/memory.zip",
+            "hashes": {
+                "sha1": "f1bb4e292fd0ab2cd97ab14764b96bcd07cc27e2",
+                "sha512": "d870a7f28f34079733039fa561cab85dc4a99f430bdc3080ea6c4c229156448400bf4bad96b2d05225142b70dcf34d508138404f84fe6174f633f1720c8e38c8"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/memory-d870a7f28f34.zip"
+            ],
+            "fileSize": 132195513
+        },
+        {
+            "path": "juru-media/film.jf",
+            "hashes": {
+                "sha1": "e525b11655c42270c70c9124f4d7aee387aa6d12",
+                "sha512": "0bae2d758f9ddb655ad3f620492f3a7f3602b1c836489e6f85cb0125d094e06c5822a8816f40c5f8b1c0dec1c56cb88fca6242ef749b785ef7d62b24da73f79a"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/film-0bae2d758f9d.jf"
+            ],
+            "fileSize": 67590345
+        },
+        {
+            "path": "juru-media/music.wav",
+            "hashes": {
+                "sha1": "bafe725801ecf32ebc74adde143fbee7a8ce719b",
+                "sha512": "461722f8628a08fd781242a296a1bf5791935074398a9a8b99d9aa232fcedefed68ea61d9457952118e607216e804029e4d9f601591d1fbd5d39409a4fb65d37"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/music-461722f8628a.wav"
+            ],
+            "fileSize": 6526878
         }
     ],
     "dependencies": {

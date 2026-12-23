@@ -182,7 +182,7 @@ public final class MemoryScene {
     }
     private static void prepareFinale(){
         var mc=Minecraft.getInstance();
-        var dir=mc.gameDirectory.toPath().resolve("juru-finale");
+        var dir=mc.gameDirectory.toPath().resolve("juru-media");
         int token=serial;
         java.util.function.Consumer<Exception> failed=error->mc.execute(()->{
             if(serial!=token)return;
