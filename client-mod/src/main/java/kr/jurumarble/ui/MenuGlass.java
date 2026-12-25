@@ -64,10 +64,15 @@ public final class MenuGlass {
         for(var a:actions)if(a==null)return null;
         if(title==null || tools.size()>4)return null;
         title.visible=false;
-        return new MenuGlass(screen,actions,tools);
+        // Hide only after validating the entire layout, so fallback menus stay intact.
+        for(var tool:tools){
+            tool.visible=false;
+            tool.active=false;
+        }
+        return new MenuGlass(screen,actions);
     }
 
-    private MenuGlass(PauseScreen screen,AbstractButton[] buttons,ArrayList<AbstractButton> tools) {
+    private MenuGlass(PauseScreen screen,AbstractButton[] buttons) {
         var mc=Minecraft.getInstance();
         galmuri=mc.getResourceManager().getResource(Identifier.parse("jurumarble:font/galmuri.json")).isPresent();
         title=styled(screen.getTitle());
@@ -87,22 +92,14 @@ public final class MenuGlass {
             String label=b.getMessage().getString();
             if(label.endsWith("..."))label=label.substring(0,label.length()-3);
             labels[i]=styled(Component.literal(label));
-            b.setTabOrderGroup(i==LEAVE?10:i);
+            b.setTabOrderGroup(i);
             if(i==RESUME)b.setRectangle(span,row+4,start,top);
             else if(i!=LEAVE){
                 int col=(i-1)%2;
                 b.setRectangle(unit,row,start+col*(unit+8),top+row+12+(i-1)/2*(row+8));
             }
         }
-        int bottom=y+h-43, gap=span<208?3:4;
-        int side=Math.clamp((span-94)/4-gap,20,26);
-        for(int i=0;i<tools.size();i++){
-            var tool=tools.get(i);
-            tool.setRectangle(side,side,start+i*(side+gap),bottom+(28-side)/2);
-            tool.setTabOrderGroup(5+i);
-        }
-        int leave=Math.min(unit,span-tools.size()*(side+gap)-3);
-        buttons[LEAVE].setRectangle(leave,28,start+span-leave,bottom);
+        buttons[LEAVE].setRectangle(unit,28,start+span-unit,y+h-43);
     }
 
     private Component styled(Component c) {
@@ -150,12 +147,6 @@ public final class MenuGlass {
             available-=38;
         }
         text(g,labels[id],labelX,cy,available,id==RESUME?1.25f:1f,color,false,galmuri);
-        return true;
-    }
-
-    public boolean tool(AbstractButton b,GuiGraphicsExtractor g){
-        if(!(b instanceof SpriteIconButton))return false;
-        paint(g,3,b.getX(),b.getY(),b.getWidth(),b.getHeight(),!b.active?3:b.isFocused()?2:b.isHovered()?1:0);
         return true;
     }
 
