@@ -12,68 +12,96 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
-/** The only scene-dependent material in the HUD. Copy the visible chat rectangle on the GPU. */
+/** One independent GPU crop per visible panel. Nested controls share the backplate. */
 public final class ChatGlass {
     private static final RenderPipeline PIPE = PipelinesAccessor.jurumarble$register(
         RenderPipeline.builder(PipelinesAccessor.jurumarble$guiTextured())
             .withLocation(Identifier.parse("jurumarble_ui:pipeline/chat"))
             .withFragmentShader(Identifier.parse("jurumarble_ui:core/chat")).build());
     private static final Identifier MASK = Identifier.parse("jurumarble_ui:textures/gui/sprites/hud/frost.png");
-    private static TextureTarget crop;
-    private static int left, bottom;
-    private static long nextSample;
-    private static boolean request;
-    private static Object world;
     private ChatGlass() {}
 
+    enum Pane {
+        CHAT(0), BOARD(6), RANK(7), MINI(7);
+        final int kind;
+        TextureTarget crop;
+        int left, bottom;
+        long nextSample, lastUse;
+        boolean request;
+        Pane(int kind) { this.kind=kind; }
+
+        void release() {
+            if (crop!=null) crop.destroyBuffers();
+            crop=null;
+            request=false;
+            nextSample=0;
+        }
+
+        void copy(long now) {
+            if (!request || crop==null) return;
+            request=false;
+            var main=Minecraft.getInstance().gameRenderer.mainRenderTarget();
+            if (left+crop.width>main.width || bottom+crop.height>main.height) return;
+            RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
+                main.getColorTexture(),crop.getColorTexture(),0,0,0,left,bottom,crop.width,crop.height);
+            nextSample=now+33_333_333L;
+        }
+
+        void draw(GuiGraphicsExtractor g,int x,int y,int w,int h,int alpha) {
+            var mc=Minecraft.getInstance();
+            var main=mc.gameRenderer.mainRenderTarget();
+            // HUD scaling and the board's letterbox transform are independent of GUI scale.
+            var m=g.pose();
+            float scale=(float)mc.getWindow().getGuiScale();
+            int pw=Math.round(w*m.m00()*scale), ph=Math.round(h*m.m11()*scale);
+            if (pw<1 || ph<1 || pw>main.width || ph>main.height || mc.level==null) {
+                shape(g,x,y,w,h,5,alpha,null);
+                return;
+            }
+            int sx=Math.clamp(Math.round((m.m20()+x*m.m00())*scale),0,main.width-pw);
+            int sy=Math.clamp(main.height-Math.round((m.m21()+y*m.m11())*scale)-ph,0,main.height-ph);
+            if (crop==null || crop.width!=pw || crop.height!=ph) {
+                release();
+                crop=new TextureTarget("Juru "+name(),pw,ph,GpuFormat.RGBA8_UNORM,null);
+            }
+            lastUse=System.nanoTime();
+            request=sx!=left || sy!=bottom || lastUse>=nextSample;
+            left=sx;
+            bottom=sy;
+            shape(g,x,y,w,h,kind,alpha,crop.getColorTextureView());
+        }
+    }
+    private static final Pane[] PANES=Pane.values();
+    private static Object world;
+
     static void release() {
-        if (crop != null) crop.destroyBuffers();
-        crop = null;
-        world = null;
-        request = false;
-        nextSample = 0;
+        for (var pane:PANES) pane.release();
+        world=null;
     }
 
     public static void afterWorld() {
-        if (!request || crop == null) return;
-        request = false;
-        var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        if (left+crop.width > main.width || bottom+crop.height > main.height) return;
-        RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
-            main.getColorTexture(), crop.getColorTexture(), 0, 0, 0, left, bottom, crop.width, crop.height);
-        nextSample = System.nanoTime()+33_333_333L;
+        long now=System.nanoTime();
+        for (var pane:PANES) pane.copy(now);
     }
 
     static void beginFrame() {
-        if (crop != null && (GlassHud.mode != 1 || world != Minecraft.getInstance().level)) release();
+        var level=Minecraft.getInstance().level;
+        if (world!=level || GlassHud.mode!=1) {
+            if (world!=null) release();
+            world=GlassHud.mode==1 ? level : null;
+        }
+        long now=System.nanoTime();
+        for (var pane:PANES) if (pane.crop!=null && now-pane.lastUse>5_000_000_000L) pane.release();
     }
 
-    // Coordinates are in GUI units before any nested text scaling.
     public static void background(GuiGraphicsExtractor g,int x,int y,int w,int h,int alpha) {
-        if (GlassHud.mode != 1) {
-            GlassHud.surface(g,x,y,w,h,((alpha*213/255)<<24)|0x201f37);
-            return;
-        }
-        var mc=Minecraft.getInstance();
-        var main=mc.gameRenderer.mainRenderTarget();
-        int scale=(int)mc.getWindow().getGuiScale();
-        int pw=w*scale, ph=h*scale;
-        int sx=x*scale, sy=main.height-(y+h)*scale;
-        if (pw<1 || ph<1 || sx<0 || pw>main.width || ph>main.height || mc.level==null) {
-            shape(g, x,y,w,h,5,alpha,null);
-            return;
-        }
-        sx=Math.clamp(sx,0,main.width-pw);
-        sy=Math.clamp(sy,0,main.height-ph);
-        if (crop==null || crop.width!=pw || crop.height!=ph) {
-            release();
-            crop=new TextureTarget("Juru Chat",pw,ph,GpuFormat.RGBA8_UNORM,null);
-            world=mc.level;
-        }
-        request = sx!=left || sy!=bottom || System.nanoTime()>=nextSample;
-        left=sx;
-        bottom=sy;
-        shape(g,x,y,w,h,0,alpha,crop.getColorTextureView());
+        if (GlassHud.mode!=1) GlassHud.surface(g,x,y,w,h,((alpha*213/255)<<24)|0x201f37);
+        else Pane.CHAT.draw(g,x,y,w,h,alpha);
+    }
+
+    enum Tint { MIST, TILE, BLUE, MINT, HONEY, ROSE, TURN, NEXT, BUTTON, HOVER, LILAC, WELL }
+    static void lens(GuiGraphicsExtractor g,int x,int y,int w,int h,Tint tint) {
+        shape(g,x,y,w,h,10+tint.ordinal(),255,null);
     }
 
     public static void inset(GuiGraphicsExtractor g,int x,int y,int w,int h,int alpha) {

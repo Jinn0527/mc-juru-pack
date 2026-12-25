@@ -60,6 +60,8 @@ public final class GlassHud {
             if (mc != null && mc.level != null) mc.gui.hud.getChat().rescaleChat();
         }
     }
+    static boolean liquid() { return mode==1; }
+    public static boolean boardOpen() { return liquid() && Minecraft.getInstance().gui.screen() instanceof BoardScreen; }
     public static boolean active() { return mode != 0; }
 
     // Leave space beside the hotbar at common desktop scales.

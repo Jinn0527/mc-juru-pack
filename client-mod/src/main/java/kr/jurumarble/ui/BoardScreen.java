@@ -3,6 +3,7 @@ package kr.jurumarble.ui;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import kr.jurumarble.ui.BoardSnapshot.Pawn;
+import kr.jurumarble.ui.ChatGlass.Tint;
 import kr.jurumarble.ui.BoardSnapshot.Tile;
 import kr.jurumarble.ui.mafia.Cine;
 import kr.jurumarble.ui.mafia.MafiaHud;
@@ -43,6 +44,8 @@ final class BoardScreen extends Screen {
 	private GuiGraphicsExtractor g;
 	private float scale, left, top;
 	private int mx, my;
+	private boolean liquid;
+	private static final int WHITE=0xfffaf9ff, SOFT=0xffd2d2e8, PEACH=0xffffd396, AQUA=0xff98f5e1, HAIRLINE=0x36edeaff;
 
 	private BoardScreen(String session, BoardSnapshot data) {
 		super(label("주루마블 보드판"));
@@ -165,12 +168,13 @@ final class BoardScreen extends Screen {
 	}
 
 	@Override public void extractBackground(GuiGraphicsExtractor g, int x, int y, float pt) {
-		g.fill(0, 0, width, height, 0x99322219);
+		g.fill(0, 0, width, height, GlassHud.liquid() ? 0x550c0b1c : 0x99322219);
 	}
 
 	@Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float pt) {
 		super.extractRenderState(g,x,y,pt);
 		this.g = g;
+		liquid = GlassHud.liquid();
 		scale = Math.min(width / 640f, height / 360f);
 		left = (width - 640*scale)/2;
 		top = (height - 360*scale)/2;
@@ -194,6 +198,22 @@ final class BoardScreen extends Screen {
 	}
 
 	private void frame() {
+		if (liquid) {
+			ChatGlass.Pane.BOARD.draw(g,12,11,616,334,255);
+			rect(26,49,588,1,HAIRLINE);
+			item("jurumarble:dice",25,18,25);
+			text("주루마블",55,24,WHITE,1.5f);
+			text("보드판",138,27,PEACH,1);
+			if (!data.players().isEmpty()) {
+				text("목표  "+data.targetLaps()+"바퀴",310,27,WHITE,1);
+				text("참가자  "+data.players().size()+"명",406,27,WHITE,1);
+			}
+			ChatGlass.lens(g,578,18,40,26,over(578,18,40,26)?Tint.HOVER:Tint.MIST);
+			center("닫기",598,27,WHITE,1);
+			text("칸에 마우스를 올리면 설명이 보여요",28,328,SOFT,1);
+			text("우클릭 또는 Esc로 접기",477,328,SOFT,1);
+			return;
+		}
 		chip(12,16,616,334,0x88301b0d);
 		panel(12,11,616,334,0xff995530,0xff3f2116);
 		panel(15,14,610,327,0xff784129,0xffe9af61);
@@ -219,20 +239,32 @@ final class BoardScreen extends Screen {
 		boolean current = turn != null && turn.tile() == i;
 		boolean mine = me != null && me.tile() == i;
 		Tile tile = data.tiles().get(i);
-		int fill = switch (tile) {
-			case WATER, TELEPORT -> 0xffe2f2f7;
-			case SHELTER, START -> 0xffe7f3d5;
-			case GOLDEN_KEY -> 0xffffe5a4;
-			case TARGET, SUL -> 0xffffe1d8;
-			default -> PAPER;
-		};
-		panel(x,y,45,32,current ? 0xffffdf8c : mine ? MINT : fill,
-				inspect ? INK : current ? 0xffd55b19 : mine ? TEAL : 0xff96623e);
-		if (inspect || current || mine) g.outline(x+2,y+2,41,28,inspect ? WOOD : current ? ORANGE : TEAL);
+		if (liquid) {
+			Tint color = switch (tile) {
+				case WATER, TELEPORT -> Tint.BLUE;
+				case SHELTER, START -> Tint.MINT;
+				case GOLDEN_KEY -> Tint.HONEY;
+				case TARGET, SUL -> Tint.ROSE;
+				case ODD_EVEN, UP_DOWN, RANDOM -> Tint.LILAC;
+				default -> Tint.TILE;
+			};
+			ChatGlass.lens(g,x+1,y+1,43,30,inspect?Tint.HOVER:current?Tint.TURN:mine?Tint.NEXT:color);
+		} else {
+			int fill = switch (tile) {
+				case WATER, TELEPORT -> 0xffe2f2f7;
+				case SHELTER, START -> 0xffe7f3d5;
+				case GOLDEN_KEY -> 0xffffe5a4;
+				case TARGET, SUL -> 0xffffe1d8;
+				default -> PAPER;
+			};
+			panel(x,y,45,32,current ? 0xffffdf8c : mine ? MINT : fill,
+					inspect ? INK : current ? 0xffd55b19 : mine ? TEAL : 0xff96623e);
+			if (inspect || current || mine) g.outline(x+2,y+2,41,28,inspect ? WOOD : current ? ORANGE : TEAL);
+		}
 
 		int count = 0;
 		for (Pawn p : data.players()) if (p.tile()==i) count++;
-		text(i==0?"출발":""+i,x+4,y+4,INK,.72f);
+		text(i==0?"출발":""+i,x+4,y+4,liquid?WHITE:INK,.72f);
 		if (count <= 1) {
 			// 두 글자인 출발 표시와 과녁·주사위의 위쪽 모서리가 닿지 않게 여백을 둔다.
 			int size = count == 1 && (i == 0 || i >= 10) ? 17 : 21;
@@ -250,13 +282,18 @@ final class BoardScreen extends Screen {
 			}
 			k++;
 		}
-		if (count>8) text("+"+(count-8),x+16,y+3,WOOD,.85f);
+		if (count>8) text("+"+(count-8),x+16,y+3,liquid?WHITE:WOOD,.85f);
 	}
 
 	private void face(int n,int x,int y,int size) {
 		Pawn p = data.player(n);
 		var conn = minecraft.getConnection();
 		var info = conn == null ? null : conn.getPlayerInfo(p.id());
+		if (liquid) {
+			var skin=info!=null ? info.getSkin() : DefaultPlayerSkin.get(p.id());
+			ChatGlass.head(g,skin.body().texturePath(),x,y,size,255);
+			return;
+		}
 		rect(x,y,size,size,n==data.current()?0xff9f430e:WOOD);
 		rect(x+1,y+1,size-2,size-2,COLORS[n%COLORS.length]);
 		int pad = size>=14 ? 3 : 1;
@@ -265,17 +302,20 @@ final class BoardScreen extends Screen {
 	}
 
 	private void centerPanel(int inspect,int hovered) {
-		panel(69,90,275,197,CREAM,WOOD);
-		g.fillGradient(73,94,340,282,0xffffefd0,0xfffffbf3);
+		if (liquid) ChatGlass.lens(g,70,91,273,195,Tint.WELL);
+		else {
+			panel(69,90,275,197,CREAM,WOOD);
+			g.fillGradient(73,94,340,282,0xffffefd0,0xfffffbf3);
+		}
 		for (int i=0;i<6;i++) {
 			int x=206+(i%2==0?1:-1)*(54+i*7), y=141+(i*23)%62;
-			int c=i%3==0 ? 0xffcc7e32 : 0xffeeb865;
+			int c=liquid ? (i%3==0?PEACH:0x99eadbff) : i%3==0 ? 0xffcc7e32 : 0xffeeb865;
 			rect(x-3,y,7,1,c);rect(x,y-3,1,7,c);rect(x-1,y-1,3,3,c);
 		}
 		Pawn current = data.player(data.current());
 		String title = current == null ? "게임 대기 중" :
 				data.current()==data.viewer()?"내 차례":current.name()+" 님 차례";
-		fit(title,206,104,242,WOOD,1.5f);
+		fit(title,206,104,242,liquid?WHITE:WOOD,1.5f);
 		String model = "jurumarble:dice";
 		String info = status();
 		String detail = "";
@@ -297,18 +337,20 @@ final class BoardScreen extends Screen {
 		} else detail = "칸을 가리켜 어떤 일이 일어나는지 살펴보세요";
 
 		int bob = (int)Math.round(1.5*Math.sin(System.nanoTime()/4.5e8));
-		chip(176,192,60,6,0xffedd5ae);
+		if (liquid) GlassHud.surface(g,176,192,60,6,0x6907091a);
+		else chip(176,192,60,6,0xffedd5ae);
 		g.pose().pushMatrix();
 		g.pose().translate(206,160+bob);
 		if (inspect < 0) g.pose().rotate("ROLLING".equals(data.state())?(float)((System.nanoTime()%1000000000L)/1e9*2*Math.PI):-.13f);
 		item(model,-35,-35,70);
 		g.pose().popMatrix();
-		fit(info,206,205,247,INK,1);
+		fit(info,206,205,247,liquid?WHITE:INK,1);
 		boolean dice = diceSlot() >= 0;
 		boolean over = over(138,227,136,26);
-		panel(138,227,136,26,over?GOLD:dice?0xffffad57:0xffffebc6,0xffa35a27);
-		center(dice?"주사위 들기   Enter":"보드판 접기",206,236,INK,1);
-		fit(detail,206,266,253,SUB,1);
+		if (liquid) ChatGlass.lens(g,138,227,136,26,over?Tint.HOVER:dice?Tint.BUTTON:Tint.TILE);
+		else panel(138,227,136,26,over?GOLD:dice?0xffffad57:0xffffebc6,0xffa35a27);
+		center(dice?"주사위 들기   Enter":"보드판 접기",206,236,liquid && (!dice || over)?WHITE:INK,1);
+		fit(detail,206,266,253,liquid?SOFT:SUB,1);
 	}
 
 	private String status() {
@@ -332,55 +374,64 @@ final class BoardScreen extends Screen {
 	}
 
 	private void roster(int hovered) {
-		panel(399,55,220,267,CREAM,0xff4b281a);
-		text("진행 순서",412,67,WOOD,1.25f);
+		if (liquid) ChatGlass.lens(g,399,55,220,267,Tint.WELL);
+		else panel(399,55,220,267,CREAM,0xff4b281a);
+		text("진행 순서",412,67,liquid?WHITE:WOOD,1.25f);
 		if (lastPage()>0) {
-			center("<",561,69,SUB,1);
-			center((page+1)+"/"+(lastPage()+1),578,69,WOOD,1);
-			center(">",595,69,SUB,1);
+			center("<",561,69,liquid?SOFT:SUB,1);
+			center((page+1)+"/"+(lastPage()+1),578,69,liquid?WHITE:WOOD,1);
+			center(">",595,69,liquid?SOFT:SUB,1);
 		} else if (!data.players().isEmpty()) {
-			chip(546,63,60,16,0xfff4d9ac);
-			center("총 "+data.players().size()+"명",576,67,WOOD,1);
+			if (liquid) ChatGlass.lens(g,546,63,60,16,Tint.MIST);
+			else chip(546,63,60,16,0xfff4d9ac);
+			center("총 "+data.players().size()+"명",576,67,liquid?WHITE:WOOD,1);
 		}
-		rect(409,84,200,1,LINE);
-		text("참가자",414,89,SUB,1);
-		center("위치",540,89,SUB,1);
-		center("바퀴",569,89,SUB,1);
-		center("기록",598,89,SUB,1);
+		rect(409,84,200,1,liquid?HAIRLINE:LINE);
+		text("참가자",414,89,liquid?SOFT:SUB,liquid?.85f:1);
+		center("위치",540,89,liquid?SOFT:SUB,liquid?.85f:1);
+		center("바퀴",569,89,liquid?SOFT:SUB,liquid?.85f:1);
+		center("기록",598,89,liquid?SOFT:SUB,liquid?.85f:1);
 		int start = page*ROWS;
 		if (data.players().isEmpty()) {
 			item("jurumarble:golden_key",488,146,40);
-			center("아직 참가자가 없어요",509,200,SUB,1);
+			center("아직 참가자가 없어요",509,200,liquid?SOFT:SUB,1);
 		}
 		for (int i=start; i<Math.min(start+ROWS,data.players().size()); i++) {
 			int y = 101 + (i-start)*23;
 			Pawn p = data.player(i);
 			boolean active = i==data.current(), me = i==data.viewer();
 			boolean next = !active && i==data.next();
-			if (active || me || i==hovered) panel(405,y,208,22,active?0xffffe3a0:me?MINT:PAPER,active?0xffca762b:me?TEAL:LINE);
+			if (liquid) {
+				if (active || me || i==hovered)
+					ChatGlass.lens(g,405,y,208,22,i==hovered?Tint.HOVER:active?Tint.TURN:Tint.NEXT);
+			} else if (active || me || i==hovered) panel(405,y,208,22,active?0xffffe3a0:me?MINT:PAPER,active?0xffca762b:me?TEAL:LINE);
 			else if ((i-start)%2==0) chip(405,y,208,22,0xffffedd0);
 			face(i,410,y+3,16);
-			Component name=label(me?"나":p.name());
-			if (font.width(name)>62) {
-				int available=62-font.width(label("…"));
-				name=label(font.substrByWidth(name,available).getString()+"…");
-			}
-			drawLabel(name,430,y+7,me ? TEAL:INK,1);
 			String tag=!p.online()?"접속 끊김":active?"지금":p.skip()>0?"쉼터":next?"다음":"";
-			if (!tag.isEmpty()) {
-				chip(494,y+4,30,14,active?WOOD:next?TEAL:0xffe8d6bd);
-				fit(tag,509,y+7,28,active||next?CREAM:WOOD,1);
+			Component name=liquid && !me ? Component.literal(p.name()) : label(me?"나":p.name());
+			int nameSpace=liquid && tag.isEmpty() ? 92 : 62;
+			if (font.width(name)>nameSpace) {
+				int available=nameSpace-font.width(label("…"));
+				String shortName=font.substrByWidth(name,available).getString()+"…";
+				name=liquid ? Component.literal(shortName) : label(shortName);
 			}
-			fit(p.tile()==0?"출발":p.tile()<0?"-":p.tile()+"번",540,y+7,27,INK,1);
-			fit(""+p.lap(),569,y+7,24,SUB,1);
-			fit(p.cups()+"잔",598,y+7,28,0xff873f1b,1);
+			if (liquid && !me) g.text(font,name,430,y+7,0xff000000|ChatRows.pastel(p.name()),false);
+			else drawLabel(name,430,y+7,liquid?WHITE:me?TEAL:INK,1);
+			if (!tag.isEmpty()) {
+				if (liquid) ChatGlass.lens(g,494,y+4,30,14,active?Tint.BUTTON:next?Tint.NEXT:Tint.TILE);
+				else chip(494,y+4,30,14,active?WOOD:next?TEAL:0xffe8d6bd);
+				fit(tag,509,y+7,28,liquid?(active?INK:next?AQUA:WHITE):active||next?CREAM:WOOD,1);
+			}
+			fit(p.tile()==0?"출발":p.tile()<0?"-":p.tile()+"번",540,y+7,27,liquid?WHITE:INK,1);
+			fit(""+p.lap(),569,y+7,24,liquid?SOFT:SUB,1);
+			fit(p.cups()+"잔",598,y+7,28,liquid?PEACH:0xff873f1b,1);
 		}
-		rect(409,288,200,1,LINE);
+		rect(409,288,200,1,liquid?HAIRLINE:LINE);
 		Pawn me = data.player(data.viewer());
-		if (me==null) center(data.players().isEmpty()?"게임 대기 중":"관전 중",509,301,SUB,1);
+		if (me==null) center(data.players().isEmpty()?"게임 대기 중":"관전 중",509,301,liquid?SOFT:SUB,1);
 		else {
-			text("나   "+data.position(me.tile()),411,300,TEAL,1);
-			fit(me.lap()+" / "+data.targetLaps()+"바퀴",570,300,76,WOOD,1);
+			text("나   "+data.position(me.tile()),411,300,liquid?AQUA:TEAL,1);
+			fit(me.lap()+" / "+data.targetLaps()+"바퀴",570,300,76,liquid?WHITE:WOOD,1);
 		}
 	}
 

@@ -29,7 +29,7 @@ public final class ChatRows {
                 && mc.gui.chatListener().queueSize()==0;
     }
 
-    private static int pastel(String name) {
+    static int pastel(String name) {
         return switch (name.toLowerCase(Locale.ROOT)) {
             case "seol9" -> PASTELS[0];
             case "kimkc35" -> PASTELS[1];

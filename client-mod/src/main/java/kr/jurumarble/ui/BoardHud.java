@@ -54,8 +54,11 @@ final class BoardHud {
 		g.pose().pushMatrix();
 		g.pose().translate(8f, 8f);
 		g.pose().scale(scale, scale);
-		g.fill(0, 0, panelW, panelH, 0xE5261B17);
-		g.fill(0, 0, panelW, 2, 0xFFFFB55C);
+		if (GlassHud.liquid()) ChatGlass.Pane.MINI.draw(g,0,0,panelW,panelH,255);
+		else {
+			g.fill(0, 0, panelW, panelH, 0xE5261B17);
+			g.fill(0, 0, panelW, 2, 0xFFFFB55C);
+		}
 		int divider = left + 2 * pad;
 		if (split) {
 			g.text(mc.font, header, pad, pad, 0xFFFFFFFF, true);

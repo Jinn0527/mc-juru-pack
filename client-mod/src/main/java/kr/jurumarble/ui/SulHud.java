@@ -28,7 +28,8 @@ import java.util.UUID;
 public final class SulHud {
 	private static final int PANEL = 0xEB1E1512, HEAD = 0xFF33241C, MINE = 0xFF4A3426;
 	private static final int AMBER = 0xFFFFB55C, INK = 0xFF2A170C, TEXT = 0xFFFFF6DF, SUB = 0xFFCDB9A3, DOWN = 0xFF8FD8FF;
-	private static final int W = 160, ROW = 14, PAD = 5;
+	private static final int PAD = 5;
+	private static final int WHITE=0xfffaf9ff, LIGHT=0xffd6d6ea, GOLD=0xffffd392;
 	private static final long CHIP_MS = 6000, NEWS_MS = 10000;
 	private static final FontDescription GALMURI = new FontDescription.Resource(Identifier.parse("jurumarble:galmuri"));
 	private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("\\w{3,}");
@@ -109,6 +110,9 @@ public final class SulHud {
 		State s = state;
 		Minecraft mc = Minecraft.getInstance();
 		if (s == null || mc.player == null || !shown.getName().equals("sul_view")) return false;
+		if (GlassHud.boardOpen()) return true;
+		boolean liquid=GlassHud.liquid();
+		int W=liquid?182:160, ROW=liquid?21:14;
 		long t = System.currentTimeMillis();
 		float dt = Math.min(.1f, (t - lastFrame) / 1000f);
 		lastFrame = t;
@@ -128,7 +132,7 @@ public final class SulHud {
 
 		boolean tiny = sw < W * 3f || sh < 15 + 32 + s.rows.size() * ROW + 15 + 90;   // 창이 작음
 		boolean separate = glass && sw >= 445;
-		int top = (glass ? 20 : 15) + (turn && !separate ? tiny ? 18 : 32 : 0), foot = fresh ? 15 : 0;
+		int top = (liquid ? 25 : glass ? 20 : 15) + (turn && !separate ? tiny ? 18 : 32 : 0), foot = fresh ? 15 : 0;
 		int fit = Math.max(4, (int) ((sh - top - 15 - 90) / ROW)), mine = -1, n = s.rows.size();
 		for (int i = 0; i < n; i++) if (s.rows.get(i).name.equals(me)) mine = i;
 		// 미니게임 중이거나 창이 작으면 네 줄만: 1등, 나, 내 바로 위아래, 남으면 위에서부터
@@ -139,7 +143,7 @@ public final class SulHud {
 		for (int i = 0; i < n && pick.size() < limit; i++) pick.add(i);
 		List<Integer> show = List.copyOf(pick);
 		int hidden = s.rows.size() - show.size();
-		int h = top + 3 + show.size() * ROW + (hidden > 0 ? 15 : 2) + foot;
+		int h = top + 3 + show.size() * ROW + (hidden > 0 ? 15 : 2) + foot + (liquid ? 5 : 0);
 
 		g.pose().pushMatrix();
 		g.pose().scale(scale, scale);
@@ -170,9 +174,15 @@ public final class SulHud {
 				}
 			}
 			g.pose().translate(GlassHud.mirror ? 8 : Math.round(sw-W-8),8);
-			GlassHud.card(g,0,0,W,h);
-			g.fill(6,17,W-6,18,0x32ffffff);
-			text(g,mc,"술 순위",PAD+3,5,0xffffdfab);
+			if (liquid) {
+				ChatGlass.Pane.RANK.draw(g,0,0,W,h,255);
+				g.fill(10,23,W-10,24,0x35ffffff);
+				text(g,mc,"술 순위",12,8,WHITE);
+			} else {
+				GlassHud.card(g,0,0,W,h);
+				g.fill(6,17,W-6,18,0x32ffffff);
+				text(g,mc,"술 순위",PAD+3,5,0xffffdfab);
+			}
 		} else {
 			g.pose().translate(Math.round(sw - W - 4), Math.max(4, Math.round((sh - full) / 2 - 16)));
 			g.fill(1, 0, W - 1, h, PANEL);
@@ -183,9 +193,17 @@ public final class SulHud {
 			text(g, mc, "주루마블 시즌2", PAD, 4, TEXT);
 		}
 		String right = glass && !s.game && !s.mini ? "시즌 2" : s.mini && !fresh ? "미니게임 중" : s.game ? s.lap + "/" + s.laps + "바퀴" : "술 순위";
-		text(g, mc, right, W - PAD - width(mc, right) - (glass ? 3 : 0), glass ? 5 : 4, SUB);
+		if (liquid) {
+			int rw=width(mc,right);
+			ChatGlass.lens(g,W-rw-22,5,rw+14,14,ChatGlass.Tint.MIST);
+			text(g,mc,right,W-rw-15,8,GOLD);
+		} else text(g, mc, right, W - PAD - width(mc, right) - (glass ? 3 : 0), glass ? 5 : 4, SUB);
 
 		if (turn && !separate) {
+			if (liquid) {
+				g.pose().pushMatrix();
+				g.pose().translate(0,8);
+			}
 			boolean my = s.turn.equals(me);
 			boolean blink = !glass && my && t - turnAt < 1800 && (t - turnAt) / 300 % 2 == 1;   // 내 차례가 된 순간에만 세 번
 			g.fill(3, 17, W - 3, tiny ? 32 : 46, my ? blink ? TEXT : AMBER : HEAD);
@@ -195,6 +213,7 @@ public final class SulHud {
 			text(g, mc, who, PAD + 13, 21, my ? INK : TEXT);
 			if (!tiny) text(g, mc, clip(mc, next, W - 24), PAD + 13, 34, my ? INK : SUB);
 			else if (width(mc, who) + width(mc, next) < W - 32) text(g, mc, next, W - PAD - 2 - width(mc, next), 21, my ? INK : SUB);
+			if (liquid) g.pose().popMatrix();
 		}
 
 		int y0 = top + 2;
@@ -207,13 +226,14 @@ public final class SulHud {
 			ys.put(r.name, y);
 			rowY[k] = Math.round(y);
 			boolean my = r.name.equals(me);
-			if (my && glass) GlassHud.panel(g,3,rowY[k],W-6,ROW,1,230);
+			if (my && liquid) ChatGlass.lens(g,5,rowY[k],W-10,ROW,ChatGlass.Tint.TURN);
+			else if (my && glass) GlassHud.panel(g,3,rowY[k],W-6,ROW,1,230);
 			else if (my) g.fill(3, rowY[k], W - 3, rowY[k] + ROW, MINE);
 			if (my && !glass) g.fill(1, rowY[k], 3, rowY[k] + ROW, TEXT);
 		}
 		for (int k = 0; k < rowY.length; k++) {   // 옆 줄 배경이 글자를 덮지 않게 배경을 다 깐 뒤에
 			Row r = s.rows.get(show.get(k));
-			row(g, mc, r, rank(s.rows, show.get(k)), rowY[k], r.name.equals(me), turn && r.name.equals(s.turn), t);
+			row(g, mc, W, ROW, r, rank(s.rows, show.get(k)), rowY[k], r.name.equals(me), turn && r.name.equals(s.turn), t);
 		}
 		ys.keySet().removeIf(name -> show.stream().noneMatch(i -> s.rows.get(i).name.equals(name)));
 		if (hidden > 0) {
@@ -230,19 +250,25 @@ public final class SulHud {
 		return true;
 	}
 
-	private static void row(GuiGraphicsExtractor g, Minecraft mc, Row r, int rank, int y, boolean mine, boolean turn, long t) {
+	private static void row(GuiGraphicsExtractor g, Minecraft mc, int W, int ROW, Row r, int rank, int y, boolean mine, boolean turn, long t) {
+		boolean liquid=GlassHud.liquid();
+		int baseline=y+(liquid?6:3);
 		boolean first = rank == 1 && r.n > 0;
 		String no = r.n == 0 ? "-" : "" + rank;   // 안 마셨으면 등수 없음
-		text(g, mc, no, 14 - width(mc, no), y + 3, first ? TEXT : SUB);
+		text(g, mc, no, (liquid?20:14) - width(mc, no), baseline, liquid?(first?GOLD:LIGHT):first ? TEXT : SUB);
 		PlayerInfo info = r.id == null || mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(r.id);
 		UUID id = r.id != null ? r.id : UUIDUtil.createOfflinePlayerUUID(r.name);
-		PlayerFaceExtractor.extractRenderState(g, info != null ? info.getSkin() : DefaultPlayerSkin.get(id), 18, y + 2, 9);
-		if (!r.on) g.fill(18, y + 2, 27, y + 11, 0x801E1512);
+		var skin=info != null ? info.getSkin() : DefaultPlayerSkin.get(id);
+		if (liquid) ChatGlass.head(g,skin.body().texturePath(),26,y+4,13,r.on?255:145);
+		else {
+			PlayerFaceExtractor.extractRenderState(g,skin,18,y+2,9);
+			if (!r.on) g.fill(18,y+2,27,y+11,0x801E1512);
+		}
 
-		int x = W - PAD;
+		int x = W - (liquid?12:PAD);
 		String cups = r.n + "잔";
 		x -= width(mc, cups);
-		text(g, mc, cups, x, y + 3, r.on ? TEXT : SUB);
+		text(g, mc, cups, x, baseline, liquid?(first?GOLD:WHITE):r.on ? TEXT : SUB);
 		Change c = changes.get(r.name), rk = ranks.get(r.name);
 		String tag = null;
 		int bg = 0, fg = SUB;
@@ -250,20 +276,26 @@ public final class SulHud {
 		else if (!r.on) tag = "나감";
 		else if (rk != null && t - rk.at < CHIP_MS) tag = (rk.by > 0 ? "↓" : "↑") + Math.abs(rk.by);
 		else if (r.skip > 0) tag = "쉼" + r.skip;
-		else if (turn) arrow(g, W - PAD - Math.max(23, width(mc, cups) + 3) - 8, y + 4, AMBER);
-		x = W - PAD - Math.max(23, width(mc, cups) + 3);
+		else if (turn && !liquid) arrow(g, W - PAD - Math.max(23, width(mc, cups) + 3) - 8, baseline + 1, AMBER);
+		x = W - (liquid?12:PAD) - Math.max(23, width(mc, cups) + 3);
+		if (liquid && turn && tag==null) {
+			x-=8;
+			arrow(g,x,baseline+1,GOLD);
+			x-=3;
+		}
 		if (tag != null) {
 			x -= width(mc, tag) + 2;
 			if (bg != 0) g.fill(x - 2, y + 1, x + width(mc, tag) + 1, y + ROW - 1, bg);
-			text(g, mc, tag, x, y + 3, fg);
+			text(g, mc, tag, x, baseline, fg);
 			x -= 4;
 		}
-		int nx = 30;
+		int nx = liquid?45:30;
 		if (mine) {
-			text(g, mc, "나", nx, y + 3, TEXT);
+			text(g, mc, "나", nx, baseline, liquid?GOLD:TEXT);
 			nx += width(mc, "나") + 5;
 		}
-		text(g, mc, clip(mc, r.name, x - nx), nx, y + 3, r.on ? TEXT : SUB);
+		int nameColor=liquid ? (mine?WHITE:0xff000000|ChatRows.pastel(r.name)) : TEXT;
+		text(g,mc,clip(mc,r.name,x-nx),nx,baseline,r.on?nameColor:SUB);
 	}
 
 	/**
