@@ -25,7 +25,7 @@ public final class ChatGlass {
     private ChatGlass() {}
 
     enum Pane {
-        CHAT(0), BOARD(6), RANK(7), MINI(7);
+        CHAT(0), BOARD(6), RANK(7), MINI(7), PAUSE(6), SHOP(6);
         final int kind;
         TextureTarget crop;
         int left, bottom;

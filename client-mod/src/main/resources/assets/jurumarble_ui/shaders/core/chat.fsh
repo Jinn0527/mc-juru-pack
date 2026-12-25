@@ -28,7 +28,8 @@ void main() {
     if (kind==0 || kind==5) r=min(r,size.x*0.136);
     if (kind==6) r=min(r,size.x*0.048);
     if (kind==7) r=min(r,size.x*0.155);
-    if (kind>=10) r*=size.x>size.y*3.0 ? 0.94 : (kind==21 ? 0.115 : 0.40);
+    // Avoid changing corner radius within a 3:1 lens due to derivative noise.
+    if (kind>=10) r*=size.x>size.y*2.98 ? 0.94 : (kind==21 ? 0.115 : 0.40);
     if (kind==3) r*=0.66;
     vec2 q=abs(pos)-size+r;
     float d=rounded(q,r);

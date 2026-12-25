@@ -65,7 +65,7 @@ abstract class GlassChatMixin {
     @Inject(method="extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",at=@At("HEAD"),cancellable=true)
     private void juru$chat(GuiGraphicsExtractor g, Font font, int tick, int mx, int my, ChatComponent.DisplayMode display, boolean insertion, CallbackInfo ci) {
         if (!GlassHud.active() || display.showRestrictedPrompt) return;
-        if (GlassHud.boardOpen()) { ci.cancel(); return; }
+        if (GlassHud.hideOverlays()) { ci.cancel(); return; }
         if (display.foreground) {
             if (ChatRows.focused()) ChatRows.portraits(g,trimmedMessages,chatScrollbarPos,
                     Math.min(getLinesPerPage(),trimmedMessages.size()-chatScrollbarPos),getLineHeight(),(float)getScale());

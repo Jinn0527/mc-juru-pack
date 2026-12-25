@@ -61,7 +61,11 @@ public final class GlassHud {
         }
     }
     static boolean liquid() { return mode==1; }
-    public static boolean boardOpen() { return liquid() && Minecraft.getInstance().gui.screen() instanceof BoardScreen; }
+    public static boolean hideOverlays() {
+        if (!liquid()) return false;
+        var screen = Minecraft.getInstance().gui.screen();
+        return screen instanceof BoardScreen || (screen instanceof UiScreen ui && "cosmetic".equals(ui.windowId()));
+    }
     public static boolean active() { return mode != 0; }
 
     // Leave space beside the hotbar at common desktop scales.

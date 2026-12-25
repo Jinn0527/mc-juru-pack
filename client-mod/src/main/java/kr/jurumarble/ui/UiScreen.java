@@ -138,6 +138,8 @@ public class UiScreen extends Screen {
 		super.onClose();
 	}
 
+	private boolean glassShop() { return GlassHud.liquid() && "cosmetic".equals(id); }
+
 	private void layout() {
 		s = Math.min((width - 12) / (float) W, (height - 12) / (float) H);
 		s = Math.min(s, 2.0f);
@@ -154,7 +156,7 @@ public class UiScreen extends Screen {
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
-		g.fill(0, 0, width, height, 0x99000000);
+		g.fill(0, 0, width, height, glassShop() ? 0x5C090812 : 0x99000000);
 	}
 
 	@Override
@@ -178,6 +180,7 @@ public class UiScreen extends Screen {
 		g.pose().pushMatrix();
 		g.pose().translate(ox, oy);
 		g.pose().scale(s, s);
+		if (glassShop()) ShopGlass.plate(g, W, H, keepEquipped != null);
 		drawList(g, win.getAsJsonArray("els"), 0, 0, cx, cy, keyboardFocus == null);
 		g.pose().popMatrix();
 		for (PlayerSlot p : players) drawPlayer(g, p, mx, my);
@@ -195,7 +198,11 @@ public class UiScreen extends Screen {
 		int w = (int) num(e, "w", 0), h = (int) num(e, "h", 0);
 		boolean hov = mouseIn && cx >= x && cx < x + w && cy >= y && cy < y + h;
 		switch (t) {
-			case "rect" -> g.fill(x, y, x + w, y + h, col(e, "c", 0x80000000));
+			case "rect" -> {
+				if (glassShop() && col(e, "c", 0) == 0xA0EEE4D6)
+					ChatGlass.lens(g, x, y, w, h, ChatGlass.Tint.WELL);
+				else g.fill(x, y, x + w, y + h, col(e, "c", 0x80000000));
+			}
 			case "spr" -> spr(g, str(e, "id", ""), x, y, w, h, col(e, "c", 0xFFFFFFFF), num(e, "r", 1));
 			case "frame" -> {
 				g.fill(x, y, x + w, y + h, col(e, "c", 0xC0101020));
@@ -207,7 +214,10 @@ public class UiScreen extends Screen {
 				boolean off = disabled(e);
 				boolean focused = keyboardFocus != null && keyboardFocus.button() == e;
 				hov |= focused;
-				if (e.has("spr")) {
+				int labelColor = col(e, "lc", 0xFFFFFFFF);
+				if (glassShop() && e.has("spr")) {
+					labelColor = ShopGlass.button(g, str(e, "spr", ""), x, y, w, h, hov, off);
+				} else if (e.has("spr")) {
 					String sp = off && e.has("dspr") ? str(e, "dspr", "") : hov && !off && e.has("hspr") ? str(e, "hspr", "") : str(e, "spr", "");
 					spr(g, sp, x, y, w, h, 0xFFFFFFFF, num(e, "r", 1));
 					if (e.has("oc")) g.outline(x, y, w, h, col(e, "oc", 0xFFFFFFFF));
@@ -223,15 +233,18 @@ public class UiScreen extends Screen {
 					g.pose().translate(x + w / 2f, y + (h - fh * sc) / 2f + 0.5f);
 					g.pose().scale(sc, sc);
 					int lw = font.width(label);
-					if (e.has("lo")) outline(g, label, -lw / 2, 0, col(e, "lo", 0xFF000000));
-					g.text(font, label, -lw / 2, 0, col(e, "lc", 0xFFFFFFFF), !e.has("lo"));
+					if (!glassShop() && e.has("lo")) outline(g, label, -lw / 2, 0, col(e, "lo", 0xFF000000));
+					g.text(font, label, -lw / 2, 0, labelColor, !glassShop() && !e.has("lo"));
 					g.pose().popMatrix();
 				}
 				drawList(g, e.getAsJsonArray("els"), x, y, cx, cy, mouseIn);
 				if (focused) {
 					// 스크롤 목록의 가장자리에서도 두 줄 모두 보이게 안쪽에 그린다.
-					g.outline(x, y, w, h, 0xFF352719);
-					g.outline(x + 1, y + 1, w - 2, h - 2, 0xFFFFED92);
+					if (glassShop()) ChatGlass.inset(g, x, y, w, h, 255);
+					else {
+						g.outline(x, y, w, h, 0xFF352719);
+						g.outline(x + 1, y + 1, w - 2, h - 2, 0xFFFFED92);
+					}
 					tipX = Math.round(ox + (x + w) * s);
 					tipY = Math.round(oy + (y + h / 2f) * s);
 				}
@@ -285,8 +298,8 @@ public class UiScreen extends Screen {
 		String align = str(e, "a", "l");
 		int tw = font.width(s1);
 		int tx = align.equals("c") ? -tw / 2 : align.equals("r") ? -tw : 0;
-		if (e.has("o")) outline(g, s1, tx, 0, col(e, "o", 0xFF000000));
-		g.text(font, s1, tx, 0, c, shadow && !e.has("o"));
+		if (!glassShop() && e.has("o")) outline(g, s1, tx, 0, col(e, "o", 0xFF000000));
+		g.text(font, s1, tx, 0, glassShop() ? ShopGlass.ink(c) : c, shadow && !e.has("o"));
 		g.pose().popMatrix();
 	}
 
@@ -298,8 +311,9 @@ public class UiScreen extends Screen {
 	}
 
 	/** 리소스팩 GUI 스프라이트 (textures/gui/sprites/..., .mcmeta 의 nine_slice 지원) */
-	private static void spr(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, int color, float r) {
+	private void spr(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, int color, float r) {
 		if (id.isEmpty() || w <= 0 || h <= 0) return;
+		if (glassShop() && ShopGlass.sprite(g, id, x, y, w, h)) return;
 		var rp = net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED;
 		if (r == 1) { g.blitSprite(rp, Identifier.parse(id), x, y, w, h, color); return; }
 		// r 배 촘촘한 그림: r 배 크게 그리고 1/r 로 줄임 → 둥근 모서리가 매끈함

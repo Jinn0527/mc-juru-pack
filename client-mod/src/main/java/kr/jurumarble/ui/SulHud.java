@@ -110,7 +110,7 @@ public final class SulHud {
 		State s = state;
 		Minecraft mc = Minecraft.getInstance();
 		if (s == null || mc.player == null || !shown.getName().equals("sul_view")) return false;
-		if (GlassHud.boardOpen()) return true;
+		if (GlassHud.hideOverlays()) return true;
 		boolean liquid=GlassHud.liquid();
 		int W=liquid?182:160, ROW=liquid?21:14;
 		long t = System.currentTimeMillis();
