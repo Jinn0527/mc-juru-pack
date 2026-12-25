@@ -167,7 +167,7 @@ public final class MenuGlass {
     }
 
     // Pass shape, interaction state and height to the fragment shader in the RGB bytes.
-    private static void paint(GuiGraphicsExtractor g,int kind,int x,int y,int w,int h,int state){
+    static void paint(GuiGraphicsExtractor g,int kind,int x,int y,int w,int h,int state){
         var mask=Minecraft.getInstance().getTextureManager().getTexture(MASK).getTextureView();
         ((GuiBlitInvoker)g).jurumarble$blit(PIPE,mask,RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
             x,y,x+w,y+h,0,1,0,1,0xff000000|(kind<<16)|(state<<8)|h);

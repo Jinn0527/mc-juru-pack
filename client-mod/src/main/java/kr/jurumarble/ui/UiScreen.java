@@ -50,8 +50,9 @@ public class UiScreen extends Screen {
 	public String windowId() { return id; }
 
 	public void update(JsonObject o) {
-		win = o;
 		id = o.get("id").getAsString();
+		if (glassShop()) o = ShopLayout.arrange(o);
+		win = o;
 		W = o.get("w").getAsInt();
 		H = o.get("h").getAsInt();
 		defFont = o.has("font") ? o.get("font").getAsString() : null;
@@ -73,8 +74,14 @@ public class UiScreen extends Screen {
 		tabStops.clear();
 		collectButtons(win.getAsJsonArray("els"), null);
 		keepEquipped = "cosmetic".equals(id) ? buttonById("keep_equipped") : null;
-		if (previous != null) {
-			focusButton(buttonById(previous));
+		if (previous != null) focusButton(buttonById(previous));
+		if (glassShop() && W == ShopLayout.WIDTH && (keyboardFocus == null || keyboardFocus.scrollArea() == null)) {
+			for (var entry : tabStops) {
+				if (entry.scrollArea() != null && str(entry.button(), "spr", "").endsWith("/slot_sel")) {
+					revealButton(entry);
+					break;
+				}
+			}
 		}
 	}
 
@@ -142,7 +149,7 @@ public class UiScreen extends Screen {
 
 	private void layout() {
 		s = Math.min((width - 12) / (float) W, (height - 12) / (float) H);
-		s = Math.min(s, 2.0f);
+		s = Math.min(s, glassShop() ? 1.75f : 2.0f);
 		ox = (width - W * s) / 2f;
 		oy = (height - H * s) / 2f;
 	}
@@ -180,7 +187,7 @@ public class UiScreen extends Screen {
 		g.pose().pushMatrix();
 		g.pose().translate(ox, oy);
 		g.pose().scale(s, s);
-		if (glassShop()) ShopGlass.plate(g, W, H, keepEquipped != null);
+		if (glassShop()) ShopGlass.plate(g, W, H, keepEquipped != null, editing != null);
 		drawList(g, win.getAsJsonArray("els"), 0, 0, cx, cy, keyboardFocus == null);
 		g.pose().popMatrix();
 		for (PlayerSlot p : players) drawPlayer(g, p, mx, my);
@@ -216,7 +223,7 @@ public class UiScreen extends Screen {
 				hov |= focused;
 				int labelColor = col(e, "lc", 0xFFFFFFFF);
 				if (glassShop() && e.has("spr")) {
-					labelColor = ShopGlass.button(g, str(e, "spr", ""), x, y, w, h, hov, off);
+					labelColor = ShopGlass.button(g, str(e, "id", ""), str(e, "spr", ""), x, y, w, h, hov, off, focused);
 				} else if (e.has("spr")) {
 					String sp = off && e.has("dspr") ? str(e, "dspr", "") : hov && !off && e.has("hspr") ? str(e, "hspr", "") : str(e, "spr", "");
 					spr(g, sp, x, y, w, h, 0xFFFFFFFF, num(e, "r", 1));
@@ -240,8 +247,7 @@ public class UiScreen extends Screen {
 				drawList(g, e.getAsJsonArray("els"), x, y, cx, cy, mouseIn);
 				if (focused) {
 					// 스크롤 목록의 가장자리에서도 두 줄 모두 보이게 안쪽에 그린다.
-					if (glassShop()) ChatGlass.inset(g, x, y, w, h, 255);
-					else {
+					if (!glassShop()) {
 						g.outline(x, y, w, h, 0xFF352719);
 						g.outline(x + 1, y + 1, w - 2, h - 2, 0xFFFFED92);
 					}
@@ -271,6 +277,7 @@ public class UiScreen extends Screen {
 				g.disableScissor();
 				// 스크롤바 (오른쪽)
 				int bw = (int) num(e, "bw", 6), bx = x + w + (int) num(e, "bgap", 4);
+				if (glassShop() && ch <= h) break;
 				if (e.has("bspr")) spr(g, str(e, "bspr", ""), bx, y, bw, h, 0xFFFFFFFF, num(e, "r", 1));
 				else g.fill(bx, y, bx + bw, y + h, col(e, "bc", 0x60000000));
 				if (ch > h) {
@@ -290,6 +297,7 @@ public class UiScreen extends Screen {
 	private void text(GuiGraphicsExtractor g, JsonObject e, int x, int y) {
 		Component s1 = cmp(e.get("s").getAsString(), e);
 		float sc = num(e, "sc", 1);
+		if (glassShop() && e.has("maxWidth")) sc = Math.min(sc, num(e, "maxWidth", 100) / Math.max(1, font.width(s1)));
 		int c = col(e, "c", 0xFFFFFFFF);
 		boolean shadow = !e.has("shadow") || e.get("shadow").getAsBoolean();
 		g.pose().pushMatrix();
@@ -435,7 +443,10 @@ public class UiScreen extends Screen {
 
 	private void focusButton(TabStop target) {
 		keyboardFocus = target;
-		if (target == null || target.scrollArea() == null) return;
+		if (target != null && target.scrollArea() != null) revealButton(target);
+	}
+
+	private void revealButton(TabStop target) {
 		JsonObject area = target.scrollArea();
 		String sid = area.get("id").getAsString();
 		int h = (int) num(area, "h", 0);
@@ -457,8 +468,29 @@ public class UiScreen extends Screen {
 		JuruUi.send(o);
 	}
 
+	// Navigate by row and column without activating a different cosmetic.
+	private boolean moveShopFocus(int key) {
+		if (keyboardFocus == null || !keyboardFocus.id().startsWith("pick:")) return false;
+		int i = tabStops.indexOf(keyboardFocus);
+		int step = switch (key) {
+			case InputConstants.KEY_LEFT -> -1;
+			case InputConstants.KEY_RIGHT -> 1;
+			case InputConstants.KEY_UP -> -ShopLayout.COLUMNS;
+			case InputConstants.KEY_DOWN -> ShopLayout.COLUMNS;
+			default -> 0;
+		};
+		if (step == 0) return false;
+		int j = i + step;
+		if (j >= 0 && j < tabStops.size() && tabStops.get(j).scrollArea() == keyboardFocus.scrollArea()) {
+			var next = tabStops.get(j);
+			if (Math.abs(step) > 1 || num(next.button(), "y", 0) == num(keyboardFocus.button(), "y", 0)) focusButton(next);
+		}
+		return true;
+	}
+
 	@Override
 	public boolean keyPressed(KeyEvent ev) {
+		if (glassShop() && W == ShopLayout.WIDTH && moveShopFocus(ev.key())) return true;
 		if (ev.isEscape() && "cosmetic".equals(id)) {
 			if (cancelHeld) return true;
 			if (editing != null || keepEquipped != null) {
