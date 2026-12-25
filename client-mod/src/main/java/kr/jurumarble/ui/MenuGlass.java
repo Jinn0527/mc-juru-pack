@@ -99,7 +99,7 @@ public final class MenuGlass {
                 b.setRectangle(unit,row,start+col*(unit+8),top+row+12+(i-1)/2*(row+8));
             }
         }
-        buttons[LEAVE].setRectangle(unit,28,start+span-unit,y+h-43);
+        buttons[LEAVE].setRectangle(span,34,start,y+h-50);
     }
 
     private Component styled(Component c) {
@@ -138,6 +138,11 @@ public final class MenuGlass {
         boolean small=bw<105;
         int icon=id==RESUME?20:id==LEAVE?16:18;
         int pad=small?6:12;
+        if(id==LEAVE){
+            // Center the icon and localized label together, keeping room for long translations.
+            int labelWidth=Minecraft.getInstance().font.width(labels[id]);
+            pad=Math.max(pad,(bw-icon-8-labelWidth)/2);
+        }
         paint(g,10+id,bx+pad,cy-icon/2,icon,icon,state);
         int labelX=bx+pad+icon+(small?4:8);
         int available=bx+bw-labelX-pad;
