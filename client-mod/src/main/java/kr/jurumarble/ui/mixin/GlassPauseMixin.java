@@ -9,9 +9,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(PauseScreen.class)
-abstract class GlassPauseMixin {
+abstract class GlassPauseMixin implements MenuGlass.Owner {
+    @org.spongepowered.asm.mixin.Unique private MenuGlass juru$menuLayout;
+    public MenuGlass juru$layout(){return juru$menuLayout;}
+
+    @Inject(method="init",at=@At("RETURN"))
+    private void juru$place(CallbackInfo ci){
+        juru$menuLayout=MenuGlass.create((PauseScreen)(Object)this);
+    }
+
     @Inject(method="extractBackground",at=@At("RETURN"))
     private void juru$menu(GuiGraphicsExtractor g,int x,int y,float tick,CallbackInfo ci){
-        MenuGlass.pause((PauseScreen)(Object)this,g);
+        if(juru$menuLayout!=null)juru$menuLayout.background(g,x,y);
     }
 }

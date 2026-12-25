@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class GlassPauseButtonMixin {
     @Inject(method="extractDefaultSprite",at=@At("HEAD"),cancellable=true)
     private void juru$button(GuiGraphicsExtractor g,CallbackInfo ci){
-        if(MenuGlass.button((AbstractButton)(Object)this,g))ci.cancel();
+        var layout=MenuGlass.current();
+        if(layout!=null && layout.tool((AbstractButton)(Object)this,g))ci.cancel();
     }
 }
