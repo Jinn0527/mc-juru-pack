@@ -240,8 +240,44 @@ public final class Cine {
             org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("성소 화면 효과 오류",error);
         }
     }
+	// 한 프레임만 작은 화면 밖 버퍼에 그린다. 실제 장면의 시계, 카메라, 스킨은 건드리지 않는다.
+	private static boolean starsRequested, starsPrepared;
+	public static void prepareStars() {
+		if (!starsPrepared && !broken) starsRequested = true;
+	}
+
+	private static void starPass(RenderTarget target, int count, RenderTarget first, RenderTarget second, RenderTarget background) {
+		Minecraft mc = Minecraft.getInstance();
+		var woodland = mc.getTextureManager().getTexture(id("textures/star/trees.png")).getTextureView();
+		var canopy = mc.getTextureManager().getTexture(id("textures/star/canopy.png")).getTextureView();
+		var bough = mc.getTextureManager().getTexture(id("textures/star/bough.png")).getTextureView();
+		var ferns = mc.getTextureManager().getTexture(id("textures/star/ferns.png")).getTextureView();
+		var treeline = mc.getTextureManager().getTexture(id("textures/star/treeline.png")).getTextureView();
+		var hourglass = mc.getTextureManager().getTexture(id("textures/star/hourglass.png")).getTextureView();
+		pass(STAR, target, 1, count, view(first), view(second), woodland, view(background), canopy, bough, ferns, treeline, hourglass);
+	}
+
+	private static void warmStars() {
+		starsRequested = false;
+		if (starsPrepared || broken || !kind.isEmpty()) return;
+		RenderTarget target = null, source = null;
+		try {
+			// 실제 스킨과 배경도 RGBA8 렌더 타깃이다. 다른 포맷을 쓰면 드라이버가 다시 컴파일한다.
+			source = size(null, "star_sample", 320, 64, false);
+			target = size(null, "star_preview", 64, 36, false);
+			starPass(target, 1, source, source, source);
+			starsPrepared = true;
+		} catch (RuntimeException e) {
+			org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("별 보기 사전 준비 실패", e);
+		} finally {
+			free(target);
+			free(source);
+		}
+	}
+
 	public static void afterWorld() {
         sanctuaryPost();
+		if (starsRequested) warmStars();
 		if (kind.isEmpty() || broken) return;
 		try { paint(); } catch (RuntimeException e) { fail(e); }
 	}
@@ -351,13 +387,8 @@ public final class Cine {
 			case "star" -> {
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
-				var woodland = mc.getTextureManager().getTexture(id("textures/star/trees.png")).getTextureView();
-				var canopy = mc.getTextureManager().getTexture(id("textures/star/canopy.png")).getTextureView();
-				var bough = mc.getTextureManager().getTexture(id("textures/star/bough.png")).getTextureView();
-				var ferns = mc.getTextureManager().getTexture(id("textures/star/ferns.png")).getTextureView();
-				var treeline = mc.getTextureManager().getTexture(id("textures/star/treeline.png")).getTextureView();
-				var hourglass = mc.getTextureManager().getTexture(id("textures/star/hourglass.png")).getTextureView();
-				pass(STAR, out, 1, Math.min(10, crowd.size()), view(skins), view(skins2), woodland, view(still), canopy, bough, ferns, treeline, hourglass);
+				starPass(out, Math.min(10, crowd.size()), skins, skins2 == null ? skins : skins2, still);
+				starsPrepared = true;
 			}
 			case "coaster" -> {
                 if(warming&&painted)break;
@@ -404,7 +435,7 @@ public final class Cine {
 			boolean fog=p==FOG||p==FOG_MIX;
             Vec3 origin=fog?fogEye:cam;
             Std140Builder.intoBuffer(m.data()).putMat4f(fog?fogInv:inv).putMat4f(fwd)
-					.putVec4(now(), len, (float) to.width / to.height, at % 1000 / 10f)
+					.putVec4(p == STAR && kind.isEmpty() ? 0f : now(), len, (float) to.width / to.height, at % 1000 / 10f)
 					.putVec4(sx, sy, p==COASTER?(plan.length>5?plan[5]:0):crop, mc.options.screenEffectScale().get().floatValue())
 					.putVec4((float) origin.x, (float) origin.y, (float) origin.z, wide)
 					.putVec4(p == STAR || p == COASTER ? plan[0] : (float) CORE.x, p == STAR || p == COASTER ? plan[1] : (float) CORE.y, p == STAR || p == COASTER ? plan[2] : (float) CORE.z, p == STAR || p == COASTER ? plan[3] : 0);

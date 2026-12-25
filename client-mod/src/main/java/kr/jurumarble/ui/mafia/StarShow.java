@@ -69,6 +69,7 @@ public final class StarShow {
 		cues.clear();
 		float intro = plan[0] / 13f, rain = plan[2];
 		int n = Math.clamp(Math.round(plan[3]), 0, 10);
+		boolean extended = len >= 59.5f && rain >= 39.5f;
 		cues.add(new Cue(5.45f * intro, "shore", 0.21f, 1f));
 		// star.fsh의 tap()에 맞춰 0번이 누워 있는 2번을 깨울 때만 재생한다.
 		if (viewers >= 3) {
@@ -81,13 +82,14 @@ public final class StarShow {
 			cues.add(new Cue(plan[0] + i * plan[1], "trail", 0.20f, pitch));
 		}
 		cues.add(new Cue(rain - 0.28f, "shower", 0.25f, 1f));
-		cues.add(new Cue(rain + 3.38f, "reveal", 0.38f, 1f));
-		// gift(i) + 2.06초에 금빛이 가장 밝아진다. 0.16초 간격으로 겹치는 잔향을 줄인다.
+		cues.add(new Cue(rain + (extended ? 9.45f : 3.38f), "reveal", 0.38f, 1f));
+		if (extended) cues.add(new Cue(rain + 12.74f, "glass", 0.20f, 1.48f));
+		// gift(i) + 2.06초에 금빛이 가장 밝아진다. 짧은 간격으로 겹치는 잔향을 줄인다.
 		float gain = 0.31f / (float) Math.sqrt(Math.clamp(n, 1, 5));
 		float[] pitch = {0.82f, 0.92f, 1.03f, 1.23f, 1.38f};
 		for (int i = 0; i < n; i++)
-			cues.add(new Cue(rain + 8.03f + 0.16f * i, "glass", gain, pitch[i % pitch.length]));
-		cues.add(new Cue(rain + 10.13f, "return", 0.19f, 1.18f));
+			cues.add(new Cue(rain + (extended ? 16.16f + 0.12f * i : 8.03f + 0.16f * i), "glass", gain, pitch[i % pitch.length]));
+		cues.add(new Cue(rain + (extended ? 17.65f : 10.13f), "return", 0.19f, 1.18f));
 	}
 
 	private static void stopEffects() {

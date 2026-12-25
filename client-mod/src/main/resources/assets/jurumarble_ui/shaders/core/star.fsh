@@ -18,7 +18,7 @@ layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 
 int who = 0;
-vec4 skinAt(ivec2 p) { if(who==2 && T.x<7.88 && p.y==12 && p.x>=9 && p.x<=14 && p.x!=11 && p.x!=12)return vec4(.18,.10,.08,1.); p.x += (who % 5) * 64; return who < 5 ? texelFetch(TexA, p, 0) : texelFetch(TexB, p, 0); }
+vec4 skinAt(ivec2 p) { if(who==2 && T.x*13.0/max(Boom.x,0.1)<7.88 && p.y==12 && p.x>=9 && p.x<=14 && p.x!=11 && p.x!=12)return vec4(.18,.10,.08,1.); p.x += (who % 5) * 64; return who < 5 ? texelFetch(TexA, p, 0) : texelFetch(TexB, p, 0); }
 #include <jurumarble_ui:body.glsl>
 
 const float SIZE = 1.8 / 32.0, GAP = 1.12, CUT = 1.5;
@@ -35,7 +35,9 @@ vec3 tint(int i) {
     return k == 0 ? vec3(0.45, 0.75, 1.0) : k == 1 ? vec3(1.0, 0.60, 0.30) : k == 2 ? vec3(0.55, 1.0, 0.70) : k == 3 ? vec3(1.0, 0.48, 0.72) : k == 4 ? vec3(0.76, 0.58, 1.0) : vec3(1.0, 0.86, 0.42);
 }
 float born(int i) { return Boom.x + float(i) * Boom.y; }
-float gift(int i) { return SHOW + 6.0 + 0.16 * float(i); }       // 빛이 내려오기 시작하는 때 (1.5초 걸림)
+// 35초 서버에서도 기존 수령 시각과 카메라를 유지한다.
+bool extended() { return T.y >= 59.5 && Boom.z >= 39.5; }
+float gift(int i) { return SHOW + (extended() ? 14.1 + 0.12 * float(i) : 6.0 + 0.16 * float(i)); }       // 빛이 내려오기 시작하는 때 (1.5초 걸림)
 
 // 한 줄기: a 에서 b 로. k = 얼마나 갔나 (1 이 넘으면 사라지는 중)
 vec3 streak(vec3 d, vec3 a, vec3 b, float k, float w, vec3 c, float train) {
@@ -56,17 +58,67 @@ vec3 leadStart() { return aim(-24.0, 17.0); }
 vec3 leadEnd() { return aim(18.0, 34.0); }
 float leadTime() { return (intro - 10.2) / 2.35; }
 
+const vec2 KNOTS[9] = vec2[9](
+    vec2(-0.66,1), vec2(0.66,1), vec2(0.50,0.56), vec2(0,0), vec2(0.50,-0.56),
+    vec2(0.66,-1), vec2(-0.66,-1), vec2(-0.50,-0.56), vec2(-0.50,0.56));
+const int OUTLINE[11] = int[11](0,1,2,3,4,5,6,7,3,8,0);
+
+vec3 C() { return aim(0.0, extended() ? 53.0 : 62.0); }
+// 여덟 외곽점은 각자의 소원. 아홉째는 중심, 열째는 떨어지는 모래알.
+vec2 anchor(int i) {
+    const int order[9] = int[9](0,5,7,2,6,1,8,4,3);
+    return i==9 ? vec2(0,.74) : KNOTS[order[i]];
+}
+vec3 destination(int i) {
+    const vec2 field[10] = vec2[10](vec2(-24,42),vec2(28,23),vec2(-37,28),vec2(12,35),
+       vec2(-12,19),vec2(36,41),vec2(-8,34),vec2(6,22),vec2(-24,26),vec2(1,44));
+    return aim(field[i].x,field[i].y);
+}
+vec3 wishLight(vec3 d,int i,float age,vec3 landing) {
+    float move = ease(SHOW+5.6+.17*float(i), SHOW+9.05+.12*float(i), t);
+    vec3 up=cross(vec3(1,0,0),C());
+    vec2 a=anchor(i);
+    if (i==9) a.y-=.74*ease(SHOW+11.5,SHOW+12.65,t);
+    vec3 dest=normalize(C()+.29*(vec3(a.x,0,0)+up*a.y));
+    vec3 point=normalize(mix(landing,dest,move)+up*.14*move*(1.-move));
+    vec3 delta=d-point;
+    float rr=dot(delta,delta);
+    if (rr>.036) return vec3(0);
+    vec2 e=abs(vec2(dot(delta,vec3(1,0,0)),dot(delta,up)));
+    float pulse=.93+.07*sin(t*2.3+float(i)*1.47)+.7*exp(-pow(abs(age-1.96)/.34,2.));
+    vec3 color=mix(tint(i),GOLD,.68*ease(SHOW+9.,SHOW+13.,t));
+    float ray=exp(-min(e.x,e.y)*410.-max(e.x,e.y)*52.);
+    return ease(1.56,1.86,age)*pulse*(color*(.32*exp(-rr*380.)+1.22*ray)+vec3(2.5)*exp(-rr*11200.));
+}
 vec3 meteors(vec3 d) {
     vec3 c = streak(d, leadStart(), leadEnd(), leadTime(), 0.0075, vec3(0.68, 0.79, 1.0), 0.42);
     for (int i = 0; i < W; i++) {
+        if (extended()) {
+            float age=t-born(i);
+            if(age<0.) continue;
+            vec3 end=destination(i);
+            if(age<4.4){
+                vec3 start=aim((i%2==0?1.:-1.)*(16.+3.*float(i)),50.+float(i%3)*2.5);
+                c+=streak(d,start,end,age/1.82,.0075,tint(i),.62);
+            }
+            if(age>1.56) c+=wishLight(d,i,age,end);
+            continue;
+        }
         float k = (t - born(i)) / 0.95; if (k < 0.0 || k > 4.0) continue;
         float h = hash11(float(i) * 3.1 + 1.0), g = hash11(float(i) * 5.7 + 2.0), s = i % 2 == 0 ? 1.0 : -1.0;
         c += streak(d, aim(s * (-30.0 + 14.0 * h), 50.0 + 5.0 * g), aim(s * (14.0 + 24.0 * h), 13.0 + 12.0 * g), k, 0.0085, tint(i), 0.5);
     }
-    if (t > SHOW && t < SHOW + 7.5) {
+    // 인원이 적은 날에는 별 사이로 작고 먼 유성이 지난다. 소원 별은 실제 인원만 남는다.
+    if (extended() && Boom.y>3.5 && t>=Boom.x && t<SHOW-5.) {
+        float slot=floor((t-Boom.x)/2.5);
+        if(mod(slot*2.5+.01,Boom.y)>2.25 && mod(slot*2.5+.01,Boom.y)<Boom.y-1.5)
+            c+=streak(d,aim(-32.+slot*5.,52.),aim(8.+slot*4.,19.),mod(t-Boom.x,2.5)/1.45,.003,vec3(.58,.76,1.),.12);
+    }
+    if (t > SHOW && t < SHOW + (extended()?10.0:7.5)) {
         vec3 rad = aim(-6.0, 58.0), sx = normalize(cross(rad, vec3(0, 0, -1))), sy = cross(sx, rad);
-        for (int i = 0; i < 24; i++) {     // 모래시계를 건넬 때 쏟아지는 별: 적게, 듬성듬성
-            vec3 h = hash33(vec3(float(i) * 1.7, 4.0, 9.0)); float at = SHOW + 5.0 * pow(float(i) / 24.0, 0.85), dur = 0.75 + 0.45 * h.z, k = (t - at) / dur; if (k < 0.0 || k > 3.0) continue;
+        int count=extended()?46:24;
+        for (int i = 0; i < count; i++) {
+            vec3 h = hash33(vec3(float(i) * 1.7, 4.0, 9.0)); float at = SHOW + (extended()?7.35:5.0) * pow(float(i) / float(count), 0.85), dur = 0.75 + 0.45 * h.z, k = (t - at) / dur; if (k < 0.0 || k > 3.0) continue;
             float a = 6.2832 * fract(float(i) * 0.618 + 0.13 * h.x), r0 = 0.08 + 0.32 * h.y, r1 = r0 + 0.65 + 0.45 * h.x;
             vec3 o = sx * cos(a) + sy * sin(a);
             c += streak(d, normalize(rad + o * r0), normalize(rad + o * r1), k, 0.0020 + 0.0040 * h.z * h.z * h.z, mix(tint(i), vec3(0.85, 0.92, 1.0), 0.45), 0.10);
@@ -75,12 +127,6 @@ vec3 meteors(vec3 d) {
     return c;
 }
 
-// 별자리: 자리표 q 에서 (가로 ±0.62, 세로 ±1). on = 얼마나 이어졌나
-// 위와 아래가 별 하나(3)를 공유한다. 별 9개와 선 10개를 한꺼번에 밝힌다.
-const vec2 KNOTS[9] = vec2[9](
-    vec2(-0.66,1), vec2(0.66,1), vec2(0.50,0.56), vec2(0,0), vec2(0.50,-0.56),
-    vec2(0.66,-1), vec2(-0.66,-1), vec2(-0.50,-0.56), vec2(-0.50,0.56));
-const int OUTLINE[11] = int[11](0,1,2,3,4,5,6,7,3,8,0);
 vec3 figure(vec2 q, float on, float thin, float big) {
     if (dot(q,q) > 4.5 || on <= 0.0) return vec3(0);
     float line = 0.0, star = 0.0;
@@ -95,8 +141,35 @@ vec3 figure(vec2 q, float on, float thin, float big) {
     return on * (GOLD * line * 0.85 + vec3(1.0, 0.95, 0.85) * star);
 }
 
-vec3 C() { return aim(0.0, 62.0); }
+
 vec3 sign_(vec3 d) {        // 하늘의 별자리
+    if (extended()) {
+        float phase=t-SHOW;
+        float z=dot(d,C());
+        if (phase<9. || z<.88) return vec3(0);
+        vec2 q=vec2(d.x,dot(d,cross(vec3(1,0,0),C())))/(.29*z);
+        // 위아래 두 줄기가 중심에서 출발해 소원 별을 한 점씩 잇는다.
+        float light=0.;
+        for(int i=0;i<10;i++){
+            int edge=(i+3)%10;
+            float span=clamp((phase-9.45)*1.55-float(i%5),0.,1.);
+            if(span<=0.)continue;
+            vec2 a=KNOTS[OUTLINE[edge]], b=mix(a,KNOTS[OUTLINE[edge+1]],span);
+            float k,r=segment(q,a,b,k);
+            light+=span*(.67*exp(-r*r*4300.)+.10*exp(-r*r*165.));
+        }
+        vec3 dust=vec3(0);
+        float drop=ease(12.72,14.1,phase);
+        vec2 grain=q+vec2(0,.91*drop);
+        dust+=GOLD*ease(12.25,12.72,phase)*(1.-ease(14.,14.45,phase))*
+            (3.5*exp(-dot(grain,grain)*980.)+.66*exp(-dot(grain,grain)*75.));
+        float glow=ease(10.,12.8,phase);
+        for(int i=0;i<9;i++){
+            vec2 e=q-KNOTS[i];
+            dust+=glow*vec3(1.,.89,.63)*(1.4*exp(-dot(e,e)*730.)+.12*exp(-dot(e,e)*32.));
+        }
+        return dust+GOLD*light;
+    }
     float on = ease(SHOW + 3.4, SHOW + 4.15, t); if (on <= 0.0) return vec3(0);
     vec3 c = C(), x = vec3(1, 0, 0), y = cross(x, c); y *= sign(y.y); float z = dot(d, c); if (z < 0.3) return vec3(0);
     return figure(vec2(dot(d, x), dot(d, y)) / z / 0.235, on, 0.014, 1.0) * (0.9 + 0.1 * sin(t * 2.0));
@@ -610,7 +683,7 @@ vec3 scene(vec2 c) {
     pose();
     // 서버의 첫 개인 소원까지를 13초로 정규화해 구버전에서도 자막과 겹치지 않는다.
     float orbit = ease(4.42, 7.85, intro), angle = PI * orbit;
-    float lift = ease(11.0, 12.95, intro), settle = ease(13.15, 15.45, intro);
+    float lift = ease(11.0, 12.95, intro), settle = extended() ? ease(12.1, 14.15, intro) : ease(13.15, 15.45, intro);
     float fin = ease(SHOW + 2.6, SHOW + 6.2, t);
     float spread = float(N) * GAP * 0.5;
     float front = max(4.0, 1.3 + spread * 1.06);
@@ -628,9 +701,25 @@ vec3 scene(vec2 c) {
     yaw += degrees(atan(lead.x, -lead.z)) * 0.66 * ease(9.0, 10.32, intro) * (1.0 - lift);
     vec3 f = aim(yaw, pitch); f=normalize(mix(f,normalize(vec3(1.08,.60,.82)-ro),.87*beat(5.74,7.2,8.33,9.91)));
     float rise = ease(SHOW+10.12, SHOW+12.75,t);
+    if (extended()) {
+        // 모래알이 내려오면 선물을 따라 내려와 별자리와 뒷모습을 한 화면에 담는다.
+        float phase=t-SHOW;
+        float skyward=ease(.15,8.7,phase);
+        float follow=ease(14.05,16.05,phase);
+        float drift=ease(Boom.x+2.,SHOW-5.,t);
+        float still=ease(-5.,0.,phase);
+        pitch=mix(pitch, 19.+4.*drift-3.*still+32.*skyward-41.*follow+17.5*ease(16.25,18.95,phase),lift);
+        yaw+=3.5*sin(6.2831853*drift);
+        ro.z+=.85*still+1.05*ease(16.25,19.,phase);
+        ro.y+=.22*still+.34*ease(16.7,20.,phase);
+        if(lift>0.) f=aim(yaw,pitch);
+        rise=0.;
+    }
     ro += vec3(0, 2.2, 0.6) * rise * rise; f = normalize(mix(f, C(), rise));
     vec3 r = normalize(cross(f, vec3(0.010 * (1.-rise) * sin(t * 0.3), 1, 0))), u = cross(r, f);
-    float zoom = (1.30 + .85*beat(5.7,7.23,8.3,9.83)) * (1.0 + 1.15 * ease(8.75,10.42,intro) * (pow(1.0-ease(10.83,12.65,intro),2.0))), px = 1.0 / (zoom * 450.0); vec3 rd = normalize(f * zoom + r * c.x * T.z + u * c.y);
+    float zoom = (1.30 + .85*beat(5.7,7.23,8.3,9.83)) * (1.0 + 1.15 * ease(8.75,10.42,intro) * (pow(1.0-ease(10.83,12.65,intro),2.0)));
+    if (extended()) zoom-=.41*ease(SHOW+16.25,SHOW+18.95,t);
+    float px = 1.0 / (zoom * 450.0); vec3 rd = normalize(f * zoom + r * c.x * T.z + u * c.y);
 
 
     float z = 1e9; vec3 alb = vec3(0), n = vec3(0), col = vec3(0), a, b, q; bool hit = false; float dim = 1.0;
