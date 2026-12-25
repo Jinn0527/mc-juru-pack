@@ -74,16 +74,7 @@ abstract class GlassChatMixin {
         if (chatScrollbarPos!=0) return;
         var mc = Minecraft.getInstance();
         if (mc.options.chatVisibility().get()==ChatVisiblity.HIDDEN || mc.gui.chatListener().queueSize()>0) return;
-        int count = Math.min(getLinesPerPage(),trimmedMessages.size());
-        float scale = (float)getScale();
-        int lines = 0;
-        int limit = Math.min(count, GlassHud.shortChat ? 1 : 3);
-        while (lines < limit && tick-trimmedMessages.get(lines).addedTime() < 200) {
-            lines++;
-        }
-        if (lines==0 && (mc.gui.screen()!=null || mc.options.keyChat.isUnbound())) return;
-        // Never cut the beginning off a wrapped message.
-        if (lines > 0 && lines < count && trimmedMessages.get(lines-1).parent()==trimmedMessages.get(lines).parent()) return;
-        if (ChatRows.draw(g,font,trimmedMessages,tick,lines,scale)) ci.cancel();
+        ChatRows.draw(g,font,trimmedMessages,tick,getLinesPerPage(),(float)getScale());
+        ci.cancel();
     }
 }

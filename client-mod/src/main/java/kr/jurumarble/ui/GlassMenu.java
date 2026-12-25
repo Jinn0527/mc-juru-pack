@@ -23,7 +23,7 @@ public final class GlassMenu extends Screen {
         g.text(font,"HUD 편집",l+4,top-24,0xffffdb9b,true);
         g.text(font,failed?"저장 실패":"자동 저장   Esc 닫기",l+205-font.width(failed?"저장 실패":"자동 저장   Esc 닫기"),top-24,0xffe7e6f1,true);
         String[] names = {"화면 효과","채팅 미리보기","채팅 글자","순위표 위치","순위 애니메이션","프레임 비교 시작"};
-        String[] values = {GlassHud.NAMES[GlassHud.mode],GlassHud.shortChat?"한 줄":"세 줄",GlassHud.large?"크게":"기본",
+        String[] values = {GlassHud.NAMES[GlassHud.mode],GlassHud.shortChat?"최근 1개":"최근 3개",GlassHud.large?"크게":"기본",
                 GlassHud.mirror?"왼쪽":"오른쪽",GlassHud.still?"끔":"켬","약 45초"};
         int hover=hit(x,y);
         for(int i=0;i<6;i++) {

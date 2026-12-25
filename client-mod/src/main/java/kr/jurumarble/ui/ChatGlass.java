@@ -3,6 +3,9 @@ package kr.jurumarble.ui;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL43C;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -26,7 +29,7 @@ public final class ChatGlass {
         final int kind;
         TextureTarget crop;
         int left, bottom;
-        long nextSample, lastUse;
+        long lastUse;
         boolean request;
         Pane(int kind) { this.kind=kind; }
 
@@ -34,17 +37,20 @@ public final class ChatGlass {
             if (crop!=null) crop.destroyBuffers();
             crop=null;
             request=false;
-            nextSample=0;
         }
 
-        void copy(long now) {
+        void copy() {
             if (!request || crop==null) return;
             request=false;
             var main=Minecraft.getInstance().gameRenderer.mainRenderTarget();
             if (left+crop.width>main.width || bottom+crop.height>main.height) return;
-            RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
-                main.getColorTexture(),crop.getColorTexture(),0,0,0,left,bottom,crop.width,crop.height);
-            nextSample=now+33_333_333L;
+            // In 26.3 the OpenGL encoder passes width/height as the blit's end
+            // coordinates. Nonzero source offsets then stretch a different region.
+            // Copy exact texels instead, without changing the bound framebuffer.
+            if (main.getColorTexture() instanceof GlTexture src && crop.getColorTexture() instanceof GlTexture dst) {
+                GL43C.glCopyImageSubData(src.glId(),GL43C.GL_TEXTURE_2D,0,left,bottom,0,
+                        dst.glId(),GL43C.GL_TEXTURE_2D,0,0,0,0,crop.width,crop.height,1);
+            }
         }
 
         void draw(GuiGraphicsExtractor g,int x,int y,int w,int h,int alpha) {
@@ -54,7 +60,11 @@ public final class ChatGlass {
             var m=g.pose();
             float scale=(float)mc.getWindow().getGuiScale();
             int pw=Math.round(w*m.m00()*scale), ph=Math.round(h*m.m11()*scale);
-            if (pw<1 || ph<1 || pw>main.width || ph>main.height || mc.level==null) {
+            if (pw<1 || ph<1 || pw>main.width || ph>main.height || mc.level==null
+                    || !(main.getColorTexture() instanceof GlTexture)
+                    || main.getColorTexture().getFormat()!=GpuFormat.RGBA8_UNORM
+                    || GL.getCapabilities().glCopyImageSubData==0L) {
+                // Direct translucency still shows the local scene on other backends.
                 shape(g,x,y,w,h,5,alpha,null);
                 return;
             }
@@ -65,7 +75,7 @@ public final class ChatGlass {
                 crop=new TextureTarget("Juru "+name(),pw,ph,GpuFormat.RGBA8_UNORM,null);
             }
             lastUse=System.nanoTime();
-            request=sx!=left || sy!=bottom || lastUse>=nextSample;
+            request=true;
             left=sx;
             bottom=sy;
             shape(g,x,y,w,h,kind,alpha,crop.getColorTextureView());
@@ -80,8 +90,7 @@ public final class ChatGlass {
     }
 
     public static void afterWorld() {
-        long now=System.nanoTime();
-        for (var pane:PANES) pane.copy(now);
+        for (var pane:PANES) pane.copy();
     }
 
     static void beginFrame() {
@@ -107,9 +116,6 @@ public final class ChatGlass {
     public static void inset(GuiGraphicsExtractor g,int x,int y,int w,int h,int alpha) {
         if (GlassHud.mode==2) GlassHud.surface(g,x,y,w,h,((alpha/8)<<24)|0xffffff);
         else shape(g,x,y,w,h,1,alpha,null);
-    }
-    public static void key(GuiGraphicsExtractor g,int x,int y,int w,int alpha) {
-        shape(g,x,y,w,14,2,alpha,null);
     }
     public static void icon(GuiGraphicsExtractor g,int x,int y,int alpha) {
         shape(g,x,y,11,11,4,alpha,null);

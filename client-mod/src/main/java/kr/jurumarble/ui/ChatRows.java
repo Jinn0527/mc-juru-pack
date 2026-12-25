@@ -5,7 +5,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -51,7 +50,8 @@ public final class ChatRows {
                 // bidirectional run cannot accidentally have its first characters removed.
                 var visible=new StringBuilder();
                 line.content().accept((i,s,c)->{visible.appendCodePoint(c);return true;});
-                if (visible.toString().startsWith(matcher.group())) {
+                // Vanilla drops the separator space if the first word wraps after the name.
+                if (visible.toString().startsWith(matcher.group().stripTrailing())) {
                     var parts=new ArrayList<FormattedCharSequence>();
                     int[] offset={0};
                     line.content().accept((i,style,c)->{
@@ -90,52 +90,67 @@ public final class ChatRows {
         g.pose().popMatrix();
     }
 
-    public static boolean draw(GuiGraphicsExtractor g, Font font, List<GuiMessage.Line> history, int tick, int count, float chatScale) {
+    // Match ChatComponent.AlphaCalculator.timeBased (26.3), including the quadratic fade.
+    private static int opacity(int alpha, int age) {
+        float remaining = Math.clamp((200 - age) / 20f, 0f, 1f);
+        return (int)(alpha * remaining * remaining);
+    }
+
+    public static void draw(GuiGraphicsExtractor g, Font font, List<GuiMessage.Line> history, int tick, int pageLines, float chatScale) {
+        if (history.isEmpty() || pageLines <= 0) return;
         var mc=Minecraft.getInstance();
+        int alpha=(int)(255*(0.1+0.9*mc.options.chatOpacity().get()));
+        int panelAlpha=opacity(alpha,tick-history.getFirst().addedTime());
+        if (panelAlpha<4) return;
         int sw=g.guiWidth(), sh=g.guiHeight();
         int w=GlassHud.chatWidth(sw);
-        float scale=chatScale*(GlassHud.large ? 1.25f : 1f);
-        scale=Math.min(scale,(sw-16f)/w);
-        int rowH=23, footer=25, h=count*rowH+footer+(count>0?15:12);
-        int width=Math.round(w*scale), height=Math.round(h*scale);
+        float scale=Math.min(chatScale*(GlassHud.large ? 1.25f : 1f),(sw-18f)/w);
+        int width=Math.round(w*scale);
+        if (width<1) return;
+        int bottom=sh-(width+10 < sw/2-96 ? 9 : mc.player!=null && mc.player.isCreative()?54:73);
+        int available=(int)((bottom-4)/scale);
+        // Vanilla stores newest lines first. Keep wrapped lines with their parent,
+        // using compact leading within a message and one portrait per sender.
+        int limit=Math.min(pageLines,history.size());
+        int count=0, messages=0, h=12;
+        while (count<limit) {
+            var line=history.get(count);
+            if (opacity(alpha,tick-line.addedTime())<4) break;
+            int end=count+1;
+            while (end<limit && history.get(end).parent()==line.parent()) end++;
+            int block=21+12*(end-count-1);
+            if (h+block>available || (end==limit && end<history.size() && history.get(end).parent()==line.parent())) {
+                // Keep the newest lines of an oversized message. T always opens the entire log.
+                if (count==0 && available>=h+21) {
+                    count=Math.min(end,1+(available-h-21)/12);
+                    h+=21+12*(count-1);
+                }
+                break;
+            }
+            h+=block;
+            count=end;
+            if (++messages >= (GlassHud.shortChat ? 1 : 3)) break;
+        }
+        if (count==0) return;
         int x=GlassHud.mirror ? sw-9-width : 9;
-        int y=sh-height-(width+10 < sw/2-96 ? 9 : mc.player!=null && mc.player.isCreative()?54:73);
-        if (y<3 || width<1 || height<1) return false;
-        int alpha=(int)(255*(0.1+0.9*mc.options.chatOpacity().get()));
-        ChatGlass.background(g,x,y,width,height,alpha);
+        int y=bottom-Math.round(h*scale);
+        ChatGlass.background(g,x,y,width,bottom-y,panelAlpha);
         g.pose().pushMatrix();
         g.pose().translate(x,y);
         g.pose().scale(scale,scale);
-        int white=(alpha<<24)|0xf7f6ff;
-        for (int i=0;i<count;i++) {
+        int top=6;
+        for (int i=count-1;i>=0;i--) {
             var line=history.get(i);
             var item=row(line);
-            int top=9+(count-i-1)*rowH;
-            int a=alpha*Math.clamp(200-tick+line.addedTime(),0,20)/20;
-            if (a<4) continue;
-            int color=(a<<24)|0xffffff;
+            int a=opacity(alpha,tick-line.addedTime());
+            int color=(a<<24)|0xf7f6ff;
             if (item.player!=null) {
-                ChatGlass.head(g,item.player.getSkin().body().texturePath(),10,top,16,a);
-                g.text(font,item.text,31,top+4,color,false);
-            } else {
-                g.text(font,item.text,11,top+4,color,true);
+                ChatGlass.head(g,item.player.getSkin().body().texturePath(),10,top+3,15,a);
             }
-            if (line.tag()!=null) g.fill(6,top+4,7,top+12,(a<<24)|(line.tag().indicatorColor()&0xffffff));
-        }
-        int fy=h-footer-6;
-        ChatGlass.inset(g,7,fy,w-14,footer,alpha);
-        ChatGlass.icon(g,15,fy+7,alpha);
-        g.text(font,"채팅하기",31,fy+9,white,false);
-        var key=mc.options.keyChat;
-        if (!key.isUnbound()) {
-            Component label=key.getTranslatedKeyMessage();
-            int tw=font.width(label), kw=Math.max(14,tw+7);
-            if (kw<w-95) {
-                ChatGlass.key(g,w-16-kw,fy+5,kw,alpha);
-                g.text(font,label,w-16-kw+(kw-tw)/2,fy+8,white,false);
-            }
+            g.text(font,item.text,31,top+6,color,item.player==null);
+            if (line.tag()!=null) g.fill(6,top+6,7,top+14,(a<<24)|(line.tag().indicatorColor()&0xffffff));
+            top+=i>0 && history.get(i-1).parent()==line.parent() ? 12 : 21;
         }
         g.pose().popMatrix();
-        return true;
     }
 }

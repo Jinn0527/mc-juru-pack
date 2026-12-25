@@ -150,28 +150,17 @@ public final class SulHud {
 		// 윗선은 늘 같은 자리: "방금" 줄이나 미니게임 접힘으로 높이가 바뀌어도 판이 위아래로 튀지 않게
 		int full = 15 + (s.game ? tiny ? 18 : 32 : 0) + 5 + Math.min(s.rows.size(), tiny ? 4 : fit) * ROW;
 		if (glass) {
-			if (separate) {
-				String key = GlassHud.edit.getTranslatedKeyMessage().getString();
-				String brand = "주루마블  시즌 2";
-				int bw = width(mc, brand) + 19 + width(mc, key);
-				int bx = GlassHud.mirror ? Math.round(sw)-bw-8 : 8;
-				GlassHud.card(g,bx,8,bw,20);
-				text(g,mc,key,bx+7,14,0xffffd894);
-				text(g,mc,brand,bx+bw-width(mc,brand)-7,14,TEXT);
-				if (turn) {
-					boolean my = s.turn.equals(me);
-					String who = my ? "내 차례" : clip(mc,s.turn,65)+" 차례";
-					String next = s.next == null ? "" : "다음  "+clip(mc,s.next.equals(me)?"나":s.next,54);
-					int tw = width(mc,who)+width(mc,next)+30;
-					int tx = Math.round((sw-tw)/2);
-					tx = GlassHud.mirror ? Math.max(tx,W+20) : Math.min(tx,Math.round(sw)-W-20-tw);
-					if (GlassHud.mirror ? tx+tw < sw-bw-12 : tx > bw+12) {
-						GlassHud.card(g,tx,8,tw,22);
-						GlassHud.panel(g,tx+2,10,width(mc,who)+12,18,my?2:1,255);
-						text(g,mc,who,tx+8,15,my?INK:TEXT);
-						text(g,mc,next,tx+tw-width(mc,next)-8,15,TEXT);
-					} else text(g,mc,who,tx,15,AMBER);
-				}
+			if (separate && turn) {
+				boolean my = s.turn.equals(me);
+				String who = my ? "내 차례" : clip(mc,s.turn,65)+" 차례";
+				String next = s.next == null ? "" : "다음  "+clip(mc,s.next.equals(me)?"나":s.next,54);
+				int tw = width(mc,who)+width(mc,next)+30;
+				int tx = Math.round((sw-tw)/2);
+				tx = GlassHud.mirror ? Math.max(tx,W+20) : Math.min(tx,Math.round(sw)-W-20-tw);
+				GlassHud.card(g,tx,8,tw,22);
+				GlassHud.panel(g,tx+2,10,width(mc,who)+12,18,my?2:1,255);
+				text(g,mc,who,tx+8,15,my?INK:TEXT);
+				text(g,mc,next,tx+tw-width(mc,next)-8,15,TEXT);
 			}
 			g.pose().translate(GlassHud.mirror ? 8 : Math.round(sw-W-8),8);
 			if (liquid) {

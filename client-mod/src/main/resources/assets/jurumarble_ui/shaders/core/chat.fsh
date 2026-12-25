@@ -29,7 +29,6 @@ void main() {
     if (kind==6) r=min(r,size.x*0.048);
     if (kind==7) r=min(r,size.x*0.155);
     if (kind>=10) r*=size.x>size.y*3.0 ? 0.94 : (kind==21 ? 0.115 : 0.40);
-    if (kind==2) r*=0.55;
     if (kind==3) r*=0.66;
     vec2 q=abs(pos)-size+r;
     float d=rounded(q,r);
@@ -45,8 +44,8 @@ void main() {
         fragColor=vec4(mix(mix(skin.rgb,hair.rgb,hair.a),vec3(1),0.25*rim),alpha*a);
         return;
     }
-    if (kind==1 || kind==2) {
-        float shine=(kind==1 ? 0.065+0.068*(1.0-uv.x) : 0.114);
+    if (kind==1) {
+        float shine=0.065+0.068*(1.0-uv.x);
         fragColor=vec4(0.94,0.94,1.0,a*alpha*(shine+rim*(0.22+0.35*glint)));
         return;
     }
@@ -66,20 +65,18 @@ void main() {
         fragColor=vec4(col,a*alpha*min(1.0,tint.a+light*0.11+edge));
         return;
     }
-    vec3 base=mix(vec3(0.132,0.121,0.214),vec3(0.080,0.074,0.155),uv.y);
-    float bevel=exp(min(d,0.0)*0.15);
+    vec3 base=vec3(0.046,0.049,0.058);
+    float bevel=exp(min(d,0.0)*0.21);
     if (kind==0 || kind==6 || kind==7) {
         vec2 stepSize=1.0/vec2(textureSize(Sampler0,0));
         vec2 normal=sign(pos)*max(q,vec2(0.0))/max(r,1.0);
-        vec2 center=vec2(uv.x,1.0-uv.y)-normal*vec2(1,-1)*bevel*stepSize*9.0;
-        vec2 t=stepSize*min(12.0,size.x*0.04);
-        vec3 blur=texture(Sampler0,center).rgb*0.20;
-        blur+=0.10*(texture(Sampler0,center+vec2(0.85,0.28)*t).rgb+texture(Sampler0,center-vec2(0.85,0.28)*t).rgb
-                  +texture(Sampler0,center+vec2(-0.28,0.85)*t).rgb+texture(Sampler0,center-vec2(-0.28,0.85)*t).rgb
-                  +texture(Sampler0,center+vec2(0.24,0.47)*t).rgb+texture(Sampler0,center-vec2(0.24,0.47)*t).rgb
-                  +texture(Sampler0,center+vec2(-0.47,0.24)*t).rgb+texture(Sampler0,center-vec2(-0.47,0.24)*t).rgb);
-        base+=blur*((kind==6 ? 0.30 : 0.23)+0.18*bevel);
+        vec2 center=vec2(uv.x,1.0-uv.y)-normal*vec2(1,-1)*bevel*stepSize*4.0;
+        vec2 t=stepSize*min(3.5,size.x*0.02);
+        vec3 blur=texture(Sampler0,center).rgb*0.28;
+        blur+=0.18*(texture(Sampler0,center+vec2(0.85,0.35)*t).rgb+texture(Sampler0,center-vec2(0.85,0.35)*t).rgb
+                   +texture(Sampler0,center+vec2(-0.35,0.85)*t).rgb+texture(Sampler0,center-vec2(-0.35,0.85)*t).rgb);
+        base+=blur*((kind==6 ? 0.30 : 0.39)+0.06*bevel);
     }
-    base+=0.061*glint+0.033*bevel;
-    fragColor=vec4(mix(base,vec3(0.96,0.965,1.0),rim*(0.24+0.77*glint)),a*alpha*0.97);
+    base+=0.038*glint+0.026*bevel;
+    fragColor=vec4(mix(base,vec3(0.96,0.965,1.0),rim*(0.24+0.77*glint)),a*alpha*(kind==5 ? 0.56 : 0.90));
 }
