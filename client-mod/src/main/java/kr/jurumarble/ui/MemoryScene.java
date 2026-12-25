@@ -175,7 +175,7 @@ public final class MemoryScene {
     }
     public static boolean shutter(int button,int action){
         var mc=Minecraft.getInstance();
-        if(button!=0 || mc.gui.screen()!=null || mc.player==null || (mode!=9 && mode!=FINALE))return false;
+        if(button!=InputConstants.MOUSE_BUTTON_LEFT || mc.gui.screen()!=null || mc.player==null || (mode!=9 && mode!=FINALE))return false;
         if(mode==9 && action==InputConstants.PRESS && group.ready && ClientPlayNetworking.canSend(Cue.ID)){
             String name=mc.player.getGameProfile().name();
             if(name.equalsIgnoreCase("kimkc35")||name.equalsIgnoreCase("s0nn3t"))
