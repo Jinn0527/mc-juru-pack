@@ -121,11 +121,14 @@ public final class SulHud {
 		// GUI 배율이 3 이상이면 한 단계 작게 (픽셀이 정수로 맞아야 글자가 안 뭉갠다)
 		int gui = (int) Math.round(mc.getWindow().getGuiScale());
 		float scale = gui >= 3 ? (gui - 1f) / gui : 1f;
+		boolean glass = GlassHud.active();
+		if (glass && GlassHud.large && g.guiWidth() >= 540) scale = 1f;
 		float sw = g.guiWidth() / scale, sh = g.guiHeight() / scale;
 		boolean turn = s.game && !s.mini && s.turn != null, fresh = !news.isEmpty() && t - newsAt < NEWS_MS;
 
 		boolean tiny = sw < W * 3f || sh < 15 + 32 + s.rows.size() * ROW + 15 + 90;   // 창이 작음
-		int top = 15 + (turn ? tiny ? 18 : 32 : 0), foot = fresh ? 15 : 0;
+		boolean separate = glass && sw >= 445;
+		int top = (glass ? 20 : 15) + (turn && !separate ? tiny ? 18 : 32 : 0), foot = fresh ? 15 : 0;
 		int fit = Math.max(4, (int) ((sh - top - 15 - 90) / ROW)), mine = -1, n = s.rows.size();
 		for (int i = 0; i < n; i++) if (s.rows.get(i).name.equals(me)) mine = i;
 		// 미니게임 중이거나 창이 작으면 네 줄만: 1등, 나, 내 바로 위아래, 남으면 위에서부터
@@ -142,19 +145,49 @@ public final class SulHud {
 		g.pose().scale(scale, scale);
 		// 윗선은 늘 같은 자리: "방금" 줄이나 미니게임 접힘으로 높이가 바뀌어도 판이 위아래로 튀지 않게
 		int full = 15 + (s.game ? tiny ? 18 : 32 : 0) + 5 + Math.min(s.rows.size(), tiny ? 4 : fit) * ROW;
-		g.pose().translate(Math.round(sw - W - 4), Math.max(4, Math.round((sh - full) / 2 - 16)));
-		g.fill(1, 0, W - 1, h, PANEL);
-		g.fill(0, 1, 1, h - 1, PANEL);
-		g.fill(W - 1, 1, W, h - 1, PANEL);
-		g.fill(1, 0, W - 1, 15, HEAD);
-		g.fill(1, 0, W - 1, 1, AMBER);
-		text(g, mc, "주루마블 시즌2", PAD, 4, TEXT);
-		String right = s.mini && !fresh ? "미니게임 중" : s.game ? s.lap + "/" + s.laps + "바퀴" : "술 순위";
-		text(g, mc, right, W - PAD - width(mc, right), 4, SUB);
+		if (glass) {
+			if (separate) {
+				String key = GlassHud.edit.getTranslatedKeyMessage().getString();
+				String brand = "주루마블  시즌 2";
+				int bw = width(mc, brand) + 19 + width(mc, key);
+				int bx = GlassHud.mirror ? Math.round(sw)-bw-8 : 8;
+				GlassHud.card(g,bx,8,bw,20);
+				text(g,mc,key,bx+7,14,0xffffd894);
+				text(g,mc,brand,bx+bw-width(mc,brand)-7,14,TEXT);
+				if (turn) {
+					boolean my = s.turn.equals(me);
+					String who = my ? "내 차례" : clip(mc,s.turn,65)+" 차례";
+					String next = s.next == null ? "" : "다음  "+clip(mc,s.next.equals(me)?"나":s.next,54);
+					int tw = width(mc,who)+width(mc,next)+30;
+					int tx = Math.round((sw-tw)/2);
+					tx = GlassHud.mirror ? Math.max(tx,W+20) : Math.min(tx,Math.round(sw)-W-20-tw);
+					if (GlassHud.mirror ? tx+tw < sw-bw-12 : tx > bw+12) {
+						GlassHud.card(g,tx,8,tw,22);
+						GlassHud.panel(g,tx+2,10,width(mc,who)+12,18,my?2:1,255);
+						text(g,mc,who,tx+8,15,my?INK:TEXT);
+						text(g,mc,next,tx+tw-width(mc,next)-8,15,TEXT);
+					} else text(g,mc,who,tx,15,AMBER);
+				}
+			}
+			g.pose().translate(GlassHud.mirror ? 8 : Math.round(sw-W-8),8);
+			GlassHud.card(g,0,0,W,h);
+			g.fill(6,17,W-6,18,0x32ffffff);
+			text(g,mc,"술 순위",PAD+3,5,0xffffdfab);
+		} else {
+			g.pose().translate(Math.round(sw - W - 4), Math.max(4, Math.round((sh - full) / 2 - 16)));
+			g.fill(1, 0, W - 1, h, PANEL);
+			g.fill(0, 1, 1, h - 1, PANEL);
+			g.fill(W - 1, 1, W, h - 1, PANEL);
+			g.fill(1, 0, W - 1, 15, HEAD);
+			g.fill(1, 0, W - 1, 1, AMBER);
+			text(g, mc, "주루마블 시즌2", PAD, 4, TEXT);
+		}
+		String right = glass && !s.game && !s.mini ? "시즌 2" : s.mini && !fresh ? "미니게임 중" : s.game ? s.lap + "/" + s.laps + "바퀴" : "술 순위";
+		text(g, mc, right, W - PAD - width(mc, right) - (glass ? 3 : 0), glass ? 5 : 4, SUB);
 
-		if (turn) {
+		if (turn && !separate) {
 			boolean my = s.turn.equals(me);
-			boolean blink = my && t - turnAt < 1800 && (t - turnAt) / 300 % 2 == 1;   // 내 차례가 된 순간에만 세 번
+			boolean blink = !glass && my && t - turnAt < 1800 && (t - turnAt) / 300 % 2 == 1;   // 내 차례가 된 순간에만 세 번
 			g.fill(3, 17, W - 3, tiny ? 32 : 46, my ? blink ? TEXT : AMBER : HEAD);
 			arrow(g, PAD + 3, 21, my ? INK : AMBER);
 			String who = my ? "내 차례예요!" : clip(mc, s.turn, W - 60) + " 차례";
@@ -170,12 +203,13 @@ public final class SulHud {
 			int i = show.get(k);
 			Row r = s.rows.get(i);
 			float want = y0 + k * ROW, y = ys.getOrDefault(r.name, want);
-			y = Math.abs(want - y) < .5f ? want : y + (want - y) * (1 - (float) Math.exp(-9 * dt));   // 순위가 바뀌면 미끄러져 이동
+			y = (glass && GlassHud.still) || Math.abs(want - y) < .5f ? want : y + (want - y) * (1 - (float) Math.exp(-9 * dt));   // 순위가 바뀌면 미끄러져 이동
 			ys.put(r.name, y);
 			rowY[k] = Math.round(y);
 			boolean my = r.name.equals(me);
-			if (my) g.fill(3, rowY[k], W - 3, rowY[k] + ROW, MINE);
-			if (my) g.fill(1, rowY[k], 3, rowY[k] + ROW, TEXT);
+			if (my && glass) GlassHud.panel(g,3,rowY[k],W-6,ROW,1,230);
+			else if (my) g.fill(3, rowY[k], W - 3, rowY[k] + ROW, MINE);
+			if (my && !glass) g.fill(1, rowY[k], 3, rowY[k] + ROW, TEXT);
 		}
 		for (int k = 0; k < rowY.length; k++) {   // 옆 줄 배경이 글자를 덮지 않게 배경을 다 깐 뒤에
 			Row r = s.rows.get(show.get(k));

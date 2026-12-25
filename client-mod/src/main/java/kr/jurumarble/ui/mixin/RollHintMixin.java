@@ -30,10 +30,13 @@ abstract class RollHintMixin {
         float scale = Math.min(1f, (g.guiWidth() - 16f) / width);
         g.nextStratum();
         g.pose().pushMatrix();
-        g.pose().translate((int) ((g.guiWidth() - width * scale) / 2), 12);
+        g.pose().translate((int) ((g.guiWidth() - width * scale) / 2), kr.jurumarble.ui.GlassHud.active() ? 36 : 12);
         g.pose().scale(scale, scale);
-        g.fill(0, 0, width, font.lineHeight + 10, (alpha * 9 / 10 << 24) | 0x261B17);
-        g.fill(0, 0, 2, font.lineHeight + 10, (alpha << 24) | 0xFFB55C);
+        if (kr.jurumarble.ui.GlassHud.active()) kr.jurumarble.ui.GlassHud.panel(g,0,0,width,font.lineHeight+10,1,alpha);
+        else {
+            g.fill(0, 0, width, font.lineHeight + 10, (alpha * 9 / 10 << 24) | 0x261B17);
+            g.fill(0, 0, 2, font.lineHeight + 10, (alpha << 24) | 0xFFB55C);
+        }
         g.text(font, overlayMessageString, 8, 5, (alpha << 24) | 0xFFFFFF, true);
         g.pose().popMatrix();
     }
