@@ -95,6 +95,7 @@ public final class MemoryScene {
     static boolean releaseTrain(){if(mode!=5&&mode!=20)return false;mode=0;ticket=0;return true;}
     static void init(){
         Whorl.init();
+        ReunionFilm.init();
         PayloadTypeRegistry.clientboundPlay().register(Boarding.ID,CustomPacketPayload.codec(Boarding::write,Boarding::read));
         ClientPlayNetworking.registerGlobalReceiver(Boarding.ID,(msg,ctx)->{
             if(mode!=20||ctx.client().player==null||!msg.riders.contains(ctx.client().player.getUUID()))return;
@@ -215,16 +216,15 @@ public final class MemoryScene {
         },failed);
     }
     private static void drawFinale(GuiGraphicsExtractor g,double t){
-        int w=g.guiWidth(),h=g.guiHeight(),side=Math.min(w,h);
         int frame=(int)(t*FinaleStream.FPS);
         int decoded=finale.read(frame,texture.getPixels().getPixelBytes());
         if(decoded>=0){decodedFrame=decoded;texture.upload();}
         adjustVolume();
-        g.fill(0,0,w,h,0xff0d0c10);
-        g.blit(RenderPipelines.GUI_TEXTURED,ID,(w-side)/2,(h-side)/2,0f,0f,side,side,
-            FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,FinaleStream.SIDE,-1);
-        shots.draw(g,frame);
-        group.draw(g,frame,decodedFrame);
+        var alternate=shots.frame(frame);
+        var portrait=group.frame(frame,decodedFrame);
+        if(portrait!=null)ReunionFilm.portrait(g,portrait,t);
+        else if(alternate!=null)ReunionFilm.alternate(g,alternate,t,shots.seen(frame));
+        else ReunionFilm.finale(g,texture.getTextureView(),t);
     }
     private static void start(int next){
         if(next==FINALE){
@@ -352,10 +352,7 @@ public final class MemoryScene {
         if(t>=0 && audio!=null && t<60)adjustVolume();
         g.fill(0,0,w,h,(int)(255*Math.clamp(1+t*2,0,1))<<24);
         if(t<0)return;
-        if(texture!=null){
-            int a=Math.min(w,h*16/9),b=a*9/16;
-            g.blit(RenderPipelines.GUI_TEXTURED,ID,(w-a)/2,(h-b)/2,0f,0f,a,b,960,540,960,540,-1);
-        }
+        if(texture!=null)ReunionFilm.memory(g,texture.getTextureView(),t);
         if(missing){
             var mc=Minecraft.getInstance();
             String text="2026. 01. 01   ·   회상 영상 파일 확인 필요";

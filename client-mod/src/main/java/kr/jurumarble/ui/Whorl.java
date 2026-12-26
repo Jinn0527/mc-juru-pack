@@ -38,6 +38,7 @@ public final class Whorl {
         double u=max(0,min(1,value));return u*u*(3-2*u);
     }
     static void clear(){
+        kr.jurumarble.ui.mafia.Cine.requestCoasterWarmup(false);
         stationStart=opening=fall=arrival=0;unfolding=false;room=null;falling.clear();
     }
     static void init(){
@@ -61,7 +62,11 @@ public final class Whorl {
                 case 3 -> {clear();station=new Vec3(g.x,g.y,g.z);arrival=stationStart=now;room=mc.level;}
                 case 4 -> {arrival=0;StationPreview.clear();}
                 case 5 -> unfolding=true;
-                case 6 -> StarPlatform.warm(mc);
+                case 6 -> {
+                    StarPlatform.warm(mc);
+                    if(opening==0 && stationStart==0 && !descending())
+                        kr.jurumarble.ui.mafia.Cine.requestCoasterWarmup(true);
+                }
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->client.execute(()->{clear();StationPreview.clear();}));
@@ -151,8 +156,50 @@ public final class Whorl {
             }
         }
     }
+    // The eight points seen above the lake settle over the rug in the same order.
+    // Before anyone steps in, each one touches the fabric and opens its own ripple.
+    private static final int[] WISH_TINT={0xffacdbff,0xffffbd7e,0xffb6ffd0,0xffffacc5,
+        0xffd6bcff,0xffffe192,0xffacdbff,0xffffbd7e};
+    static Vec3 wish(int i,double time){
+        double n=i-3.5,k=n/3.5;
+        double t=time-.067*i,down=ease((t-.54)/.86);
+        double spin=ease((t-1.77)/2.81);
+        double a=PI*i/4+spin*4.86;
+        double x=1.98*k-.18*(1-down),z=.26*k*k-.11*sin(4.2*n);
+        // Preserve the last polar angle when the spiral has faded inside the throat.
+        double r=max(1e-5,.82*(1-ease((t-2.63)/1.95))),orbit=ease((t-1.77)/1.17);
+        x+=(2.5*r*cos(a)-x)*orbit;
+        z+=(r*sin(a)-z)*orbit;
+        double h=(1.01-.29*k*k+.15*sin(4.2*n))*(1-down);
+        return surface(x,z,time,false).add(0,.115+h+.34*sin(PI*spin),0);
+    }
+    private static void homecoming(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,double time,boolean bloom){
+        if(time>5.1)return;
+        for(int i=0;i<8;i++){
+            double t=time-.067*i,show=ease(t/.45)*(1-ease((t-4.03)/.49));
+            if(show<=0)continue;
+            Vec3 p=wish(i,time);
+            double age=t-1.4,hit=exp(-age*age*48.);
+            if(bloom){
+                flare(pose,out,cam,p,show*(.17+.11*hit),WISH_TINT[i]);
+                flare(pose,out,cam,p,show*.066,0xfffffbe8);
+                for(int j=1;j<=5;j++)
+                    flare(pose,out,cam,wish(i,time-.041*j),show*(6-j)*.013,WISH_TINT[i]);
+            }else if(age>0 && age<.79){
+                double a=age/.79,rad=.042+.36*(1-(1-a)*(1-a));
+                Vec3 last=p.add(rad,0,0);
+                for(int j=1;j<=24;j++){
+                    double angle=PI*j/12;
+                    Vec3 point=p.add(rad*cos(angle),0,rad*sin(angle));
+                    strand(pose,out,cam,last,point,.014*(1-ease(a)),WISH_TINT[i]);
+                    last=point;
+                }
+            }
+        }
+    }
     // Two halves of the woven hourglass, then a pair of counterposed spirals.
     static void threads(PoseStack.Pose pose,VertexConsumer out,Vec3 cam,double t,boolean bloom){
+        homecoming(pose,out,cam,t,bloom);
         for(int side:new int[]{-1,1}){
             Vec3 last=null;
             if(t<4.92)for(int i=0;i<=96;i++){
@@ -174,7 +221,7 @@ public final class Whorl {
                 var pt=surface(side*2.5*r*cos(angle),side*r*sin(angle),t,false)
                     .add(0,.052+.015*sin(12*u-t*3),0);
                 double flow=.5+.5*cos(14*u-3.4*t);
-                double f=ease((t-1.42-1.5*u)/.82)*sin(PI*u)*(.42+.58*flow);
+                double f=ease((t-1.84-1.5*u)/.82)*sin(PI*u)*(.42+.58*flow);
                 if(last!=null&&f>.01){
                     if(bloom)flare(pose,out,cam,pt,.051*f,0xffffa435);
                     else strand(pose,out,cam,last,pt,.009*f,0xffefaa38);

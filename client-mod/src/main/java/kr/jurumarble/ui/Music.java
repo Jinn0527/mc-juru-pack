@@ -2,6 +2,7 @@ package kr.jurumarble.ui;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
@@ -57,6 +58,10 @@ public final class Music {
 	private static final Map<String, byte[]> partial = new HashMap<>();
 	private static final Map<String, Integer> got = new HashMap<>();
 	private static Song now;
+	// 접속 직후 시연을 누르면 이전 음원만 캐시에 남아 있을 수 있다.
+	private static final String LAKE = "sanc_blink";
+	private record PendingLake(long at, float start, float fade, float volume) {}
+	private static PendingLake waiting;
 	private static int resumes;   // 소리 장치가 없을 때 계속 다시 틀지 않게
 
 	static void init() {
@@ -64,6 +69,12 @@ public final class Music {
 		PayloadTypeRegistry.serverboundPlay().register(Need.ID, CustomPacketPayload.codec(Need::write, Need::read));
 		ClientPlayNetworking.registerGlobalReceiver(Msg.ID, (m, c) -> {
 			try { handle(m.b); } catch (Exception e) { LOG.warn("음악 메시지 처리 실패", e); }
+		});
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> {
+			waiting = null;
+			offered.clear();
+			partial.clear();
+			got.clear();
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> tick());
 	}
@@ -78,6 +89,7 @@ public final class Music {
 				String id = in.readUTF(), sha = in.readUTF();
 				offered.put(id, sha);
 				if (!Files.exists(file(id, sha))) ClientPlayNetworking.send(new Need(id));
+				else resumeLake(id);
 			}
 			case 1 -> {   // 조각
 				String id = in.readUTF(), sha = in.readUTF();
@@ -93,6 +105,7 @@ public final class Music {
 				try (var old = Files.newDirectoryStream(dir(), id + "-*.ogg")) { for (Path p : old) Files.deleteIfExists(p); }
 				Files.write(file(id, sha), buf);
 				LOG.info("음악 받음: {} ({} 바이트)", id, total);
+				resumeLake(id);
 			}
 			case 2 -> play(in.readUTF(), in.readFloat(), in.readFloat(), in.readFloat());
 			case 3 -> stop(in.readFloat());
@@ -103,13 +116,19 @@ public final class Music {
 	private static Path find(String id) {
 		String sha = offered.get(id);
 		if (sha != null && Files.exists(file(id, sha))) return file(id, sha);
+		if (LAKE.equals(id)) return null;
 		try (var all = Files.newDirectoryStream(dir(), id + "-*.ogg")) { for (Path p : all) return p; } catch (IOException ignored) {}
 		return null;
 	}
 
 	/** 다른 곡이 나오는 중이면 fade 동안 겹쳐서 바뀜 */
 	static void play(String id, float start, float fade, float volume) {
+		waiting = null;
 		Path f = find(id);
+		if (f == null && LAKE.equals(id)) {
+			waiting = new PendingLake(System.nanoTime(), start, fade, volume);
+			return;
+		}
 		if (f == null) { LOG.info("음악 {} 아직 못 받음", id); return; }
 		LOG.info("음악 재생: {} {}초부터", id, start);
 		if (now != null) now.fadeOut(Math.max(0.3f, fade));
@@ -118,7 +137,16 @@ public final class Music {
 		Minecraft.getInstance().getSoundManager().play(now);
 	}
 
+	private static void resumeLake(String id) {
+		PendingLake pending = waiting;
+		if (pending == null || !LAKE.equals(id)) return;
+		waiting = null;
+		float offset = pending.start + (System.nanoTime() - pending.at) / 1_000_000_000f;
+		if (offset < 84f) play(id, offset, pending.fade, pending.volume);
+	}
+
 	static void stop(float fade) {
+		waiting = null;
 		if (now != null) now.fadeOut(fade);
 		now = null;
 	}

@@ -2,11 +2,8 @@ package kr.jurumarble.ui;
 
 import java.nio.ByteBuffer;
 import java.util.concurrent.CompletableFuture;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import kr.jurumarble.ui.mixin.GuiBlitInvoker;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -101,7 +98,7 @@ final class FinaleShots {
         double near=.94,p=slot%2==0?t:1-t;
         return (float)(1-(1-near)*p);
     }
-    void draw(GuiGraphicsExtractor g,int frame){
+    GpuTextureView frame(int frame){
         int cut=cut(frame);
         if(cut!=shown){
             if(shown>0 && shown<=LAST)drop(shown);
@@ -110,21 +107,19 @@ final class FinaleShots {
         }
         prepare(cut);
         prepare(cut+1);
-        if(!has(cut))return;
+        if(!has(cut))return null;
         if(texture==null){
             var job=decoding[cut];
-            if(!job.isDone() || job.isCompletedExceptionally() || !(job.join() instanceof Image img))return;
+            if(!job.isDone() || job.isCompletedExceptionally() || !(job.join() instanceof Image img))return null;
             texture=new DynamicTexture("finale shot",img.side,img.side,false);
             Minecraft.getInstance().getTextureManager().register(ID,texture);
             texture.getPixels().getPixelBytes().put(0,img.pixels,0,img.side*img.side*4);
             texture.upload();
         }
-        int w=g.guiWidth(),h=g.guiHeight(),all=Math.min(w,h),inset=all/18;
-        int x=(w-all)/2+inset,y=(h-all)/2+inset,size=all-2*inset;
-        double t=(frame-START[cut-1])/(double)(START[cut]-START[cut-1]);
-        float seen=crop(cut,t),a=(1-seen)/2,b=1-a;
-        ((GuiBlitInvoker)g).jurumarble$blit(CamScreen.FEED,texture.getTextureView(),
-            RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),x,y,x+size,y+size,a,b,a,b,-1);
-        GroupPhoto.corners(g,x,y,size);
+        return texture.getTextureView();
+    }
+    float seen(int frame){
+        double t=(frame-START[shown-1])/(double)(START[shown]-START[shown-1]);
+        return crop(shown,t*t*(3-2*t));
     }
 }

@@ -1,20 +1,15 @@
 package kr.jurumarble.ui;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import kr.jurumarble.ui.mixin.GuiBlitInvoker;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
 
 /** Local, pre-HUD copy of the shared camera. No player screenshots travel over the network. */
 final class GroupPhoto {
     static final int PREVIEW=0x10000000, SHUTTER=0x30000000, MASK=0x0fffffff;
     static final int OPEN_END=126, RETURN=2003, FADE=2172;
-    private static final Identifier CAPTION=Identifier.parse("jurumarble_ui:textures/film/reunion.png");
     private TextureTarget target;
     private int take,frames;
     boolean acknowledged,ready;
@@ -59,30 +54,8 @@ final class GroupPhoto {
         g.fill(w/2-half,y+7,w/2+half,y+22,0xb4151119);
         g.centeredText(font,prompt,w/2,y+10,ready?0xffffdf92:0xffeee9df);
     }
-    void draw(GuiGraphicsExtractor g,int frame,int decoded){
-        // Keep the real opening on screen even if the film decoder is still catching up.
-        if(decoded>=OPEN_END && frame<RETURN)return;
-        int w=g.guiWidth(),h=g.guiHeight(),side=Math.min(w,h),inset=side/18;
-        int x=(w-side)/2+inset,y=(h-side)/2+inset,size=side-2*inset;
-        float s=Math.min(target.width,target.height);
-        float u=(1-s/target.width)*.5f,v=(1-s/target.height)*.5f;
-        ((GuiBlitInvoker)g).jurumarble$blit(CamScreen.FEED,target.getColorTextureView(),
-            RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),x,y,x+size,y+size,u,1-u,1-v,v,-1);
-        int elapsed=frame>=RETURN?frame-RETURN:frame;
-        if(elapsed<9){
-            double t=(9-elapsed)/9.;
-            g.fill(x,y,x+size,y+size,((int)((frame>=RETURN?112:153)*t*t)<<24)|0xfff9eb);
-        }
-        corners(g,x,y,size);
-        if(frame>2045){
-            int width=side*1024/1440,height=Math.max(1,width/8);
-            int alpha=Math.min(255,(frame-2045)*255/18);
-            g.blit(RenderPipelines.GUI_TEXTURED,CAPTION,(w-width)/2,(h-side)/2+side*1218/1440,
-                0f,0f,width,height,1024,128,1024,128,(alpha<<24)|0xffffff);
-        }
-        if(frame>=FADE){
-            double a=Math.clamp((frame-FADE)/47.,0,1);
-            g.fill(0,0,w,h,(int)(255*a*a*(3-2*a))<<24);
-        }
+    // Never expose the placeholder at either end, including during a slow opening decode.
+    GpuTextureView frame(int frame,int decoded){
+        return decoded<OPEN_END || frame>=RETURN ? target.getColorTextureView() : null;
     }
 }

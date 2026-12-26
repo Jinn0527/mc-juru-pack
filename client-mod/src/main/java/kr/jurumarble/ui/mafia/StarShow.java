@@ -22,7 +22,7 @@ import java.util.UUID;
 public final class StarShow {
 	private StarShow() {}
 
-	private record Line(float t, float d, String s, int c) {}
+	private record Line(float t, float d, String s, int c, boolean name) {}
 	private record Cue(float t, String id, float vol, float pitch) {}
 
 	private static boolean on;
@@ -53,7 +53,10 @@ public final class StarShow {
 		lines.clear();
 		for (JsonElement e : o.getAsJsonArray("lines")) {
 			JsonObject l = e.getAsJsonObject();
-			lines.add(new Line(l.get("t").getAsFloat(), l.get("d").getAsFloat(), l.get("s").getAsString(), l.get("c").getAsInt()));
+			boolean name = l.has("name") && l.get("name").getAsBoolean();
+			if (len >= 75.5f && !name) continue;
+			lines.add(new Line(l.get("t").getAsFloat(), l.get("d").getAsFloat(), l.get("s").getAsString(),
+					l.get("c").getAsInt(), name));
 		}
 		score(plan, who.size());
 		Minecraft mc = Minecraft.getInstance();
@@ -61,25 +64,41 @@ public final class StarShow {
 		at = System.currentTimeMillis();
 		cue = 0;
 		on = true;
-		Cine.stars(len, who, plan);
+		UUID self = mc.player == null ? null : mc.player.getUUID();
+		Cine.stars(len, who, plan, len >= 75.5f ? giftSeat(who, self, plan) : 0, lines.size());
 	}
 
-	/** 도입부는 셰이더의 13초 기준, 이후에는 서버가 보낸 유성우 시작 시각 기준. */
+	// 시연용 별의 개수에는 가상 좌석도 포함된다. 자기 별에 이름이 뜨는 사람만 손으로 받는다.
+	static int giftSeat(List<UUID> who, UUID self, float[] plan) {
+		int seat = self == null ? -1 : who.indexOf(self);
+		if (seat < 0 || seat >= plan[3]) return 0;
+		float when = plan[0] + seat * plan[1];
+		for (Line line : lines)
+			if (line.name && Math.abs(line.t - when) < 0.001f) return seat + 1;
+		return 0;
+	}
+
+	/** 연말판은 도입부에 수면을 가를 때의 물소리만 더한다. 짧은 판의 타이밍은 유지한다. */
 	private static void score(float[] plan, int viewers) {
 		cues.clear();
-		float intro = plan[0] / 13f, rain = plan[2];
+		float rain = plan[2];
 		int n = Math.clamp(Math.round(plan[3]), 0, 10);
 		boolean extended = len >= 59.5f && rain >= 39.5f;
-		cues.add(new Cue(5.45f * intro, "shore", 0.21f, 1f));
-		// star.fsh의 tap()에 맞춰 0번이 누워 있는 2번을 깨울 때만 재생한다.
-		if (viewers >= 3) {
-			cues.add(new Cue(7.27f * intro, "tap", 0.60f, 1f));
-			cues.add(new Cue(7.77f * intro, "tap", 0.53f, 0.94f));
+		boolean mixedIntro = len >= 71.5f;
+		if (len >= 83.5f && rain >= 50.5f && !lines.isEmpty()) {
+			cues.add(new Cue(11.65f, "wake", 0.125f, 1f));
+		} else if (!mixedIntro) {
+			float intro = plan[0] / 13f;
+			cues.add(new Cue(5.45f * intro, "shore", 0.21f, 1f));
+			if (viewers >= 3) {
+				cues.add(new Cue(7.27f * intro, "tap", 0.60f, 1f));
+				cues.add(new Cue(7.77f * intro, "tap", 0.53f, 0.94f));
+			}
+			cues.add(new Cue(10.12f * intro, "reflection", 0.25f, 1f));
 		}
-		cues.add(new Cue(10.12f * intro, "reflection", 0.25f, 1f));
 		for (int i = 0; i < n; i++) {
 			float pitch = 0.91f + 0.045f * (i * 3 % 5);
-			cues.add(new Cue(plan[0] + i * plan[1], "trail", 0.20f, pitch));
+			cues.add(new Cue(plan[0] + i * plan[1], "trail", mixedIntro ? 0.14f : 0.20f, pitch));
 		}
 		cues.add(new Cue(rain - 0.28f, "shower", 0.25f, 1f));
 		cues.add(new Cue(rain + (extended ? 9.45f : 3.38f), "reveal", 0.38f, 1f));
@@ -121,18 +140,29 @@ public final class StarShow {
 			Cue c = cues.get(cue++);
 			if (t - c.t < 0.5f) play(c);
 		}
-		if (!Cine.draw(g) && t > 0.3f) g.fill(0, 0, w, h, 0xFF060A1C);     // 그래픽카드가 못 그리면 밤하늘색에 글만
+		if (!Cine.draw(g) && (len >= 83.5f || t > 0.3f)) g.fill(0, 0, w, h, 0xFF060A1C);     // 그래픽카드가 못 그리면 밤하늘색에 글만
 		g.fill(0, 0, w, h, fade(0, (t - len + 1.3f) / 1.2f));
 		Minecraft mc = Minecraft.getInstance();
 		for (Line l : lines) {
-			float a = Math.min((t - l.t) / 0.4f, (l.t + l.d - t) / 0.4f);
+			float ramp = l.name ? 0.15f : 0.4f;
+			float a = Math.min(t - l.t, l.t + l.d - t) / ramp;
 			if (a <= 0.04f) continue;
 			int tw = mc.font.width(l.s);
-			float s = Math.min(Math.max(1f, h / 330f), w * 0.9f / Math.max(1, tw));   // 영화 자막 크기 (예전 h/165 는 너무 컸음)
+			float size = l.name ? 390f : len >= 71.5f ? 300f : 330f;
+			float s = Math.min(Math.max(1f, h / size), w * 0.9f / Math.max(1, tw));
 			g.pose().pushMatrix();
 			g.pose().translate(w / 2f, h * 0.89f);
 			g.pose().scale(s, s);
-			g.fill(-tw / 2 - 6, -4, tw / 2 + 6, 12, fade(0x04060F, a * 0.45f));
+			if (len < 59.5f) {
+				g.fill(-tw / 2 - 6, -4, tw / 2 + 6, 12, fade(0x04060F, a * 0.45f));
+			} else {
+				// 호수와 인물을 가리지 않도록 글자에 옅은 외곽선만 남긴다.
+				int ink = fade(0x05091D, a * 0.68f);
+				g.text(mc.font, l.s, -tw / 2 - 1, 0, ink, false);
+				g.text(mc.font, l.s, -tw / 2 + 1, 0, ink, false);
+				g.text(mc.font, l.s, -tw / 2, -1, ink, false);
+				g.text(mc.font, l.s, -tw / 2, 1, ink, false);
+			}
 			g.text(mc.font, l.s, -tw / 2, 0, fade(l.c, a), true);
 			g.pose().popMatrix();
 		}

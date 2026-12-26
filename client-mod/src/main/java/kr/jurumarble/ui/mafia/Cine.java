@@ -59,7 +59,7 @@ public final class Cine {
 		var layout = BindGroupLayout.builder().withUniform("TexA", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexB", UniformType.COMBINED_IMAGE_SAMPLER)
 						.withUniform("TexC", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexD", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexE", UniformType.COMBINED_IMAGE_SAMPLER);
 		if ("star".equals(name)) layout.withUniform("TexF", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexG", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexH", UniformType.COMBINED_IMAGE_SAMPLER)
-				.withUniform("TexI", UniformType.COMBINED_IMAGE_SAMPLER);
+				.withUniform("TexI", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TexJ", UniformType.COMBINED_IMAGE_SAMPLER);
 		return PipelinesAccessor.jurumarble$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
 				.withLocation(id("pipeline/" + name)).withVertexShader("core/screenquad").withFragmentShader(id("core/" + name))
 				.withBindGroupLayout(layout.withUniform("Cine", UniformType.UNIFORM_BUFFER).build())
@@ -83,6 +83,10 @@ public final class Cine {
 	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[9];
 	/** grab·grabD: 찍은 그대로 / ship: 색+조각, 방향+금, 거리 / still·stillN: 장면 직전 화면과 그 면 방향 */
 	private static RenderTarget out, grab, still, stillN, skins, skins2;
+	// HUD에 이미 넘긴 텍스처는 그 프레임이 끝날 때까지 살아 있어야 한다.
+	private static RenderTarget previousStarFrame;
+	private static int wishCount;  // S.z는 시연용 가상 좌석을 뺀, 이름이 뜨는 소원자의 수
+	private static int giftSeat;   // 별을 받은 본인의 스킨 번호 + 1. 관람자는 0
 	private static float[] plan = new float[4];   // star: 장면의 시각들
 	private static final RenderTarget[] ship = new RenderTarget[3];
 	private static final Matrix4f inv = new Matrix4f(), fwd = new Matrix4f();
@@ -111,8 +115,10 @@ public final class Cine {
 	}
 
 	/** 별 보기: 열 명까지 */
-	static void stars(float seconds, List<UUID> many, float[] times) {
+	static void stars(float seconds, List<UUID> many, float[] times, int recipient, int wishes) {
 		start("star", seconds, null, many);
+		giftSeat = recipient;
+		wishCount = wishes;
 		plan = times;
 	}
 
@@ -131,6 +137,7 @@ public final class Cine {
 		home();
 		kind = "";
 		ready = false;
+		free(previousStarFrame); previousStarFrame = null;
 		free(out); free(grab); free(still); free(stillN); free(skins); free(skins2);
 		out = grab = still = stillN = skins = skins2 = null;
 		for (int i = 0; i < 3; i++) { free(ship[i]); ship[i] = null; }
@@ -211,6 +218,8 @@ public final class Cine {
             org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("승강장 구름 렌더링 오류",e);
         }
 		if (kind.isEmpty() || broken) return;
+		// 60초 연출은 마을 사진에서 시작한다. 첫 프레임의 색/깊이 복사와 재질 변환을 생략한다.
+		if (kind.equals("star") && len >= 59.5f && plan[2] >= 39.5f) return;
 		try {
 			if ((kind.equals("boom") || kind.equals("air") || kind.equals("star") || kind.equals("coaster")) && still == null) { still(); return; }
 			if (kind.equals("star") || kind.equals("coaster")) return;
@@ -254,7 +263,8 @@ public final class Cine {
 		var ferns = mc.getTextureManager().getTexture(id("textures/star/ferns.png")).getTextureView();
 		var treeline = mc.getTextureManager().getTexture(id("textures/star/treeline.png")).getTextureView();
 		var hourglass = mc.getTextureManager().getTexture(id("textures/star/hourglass.png")).getTextureView();
-		pass(STAR, target, 1, count, view(first), view(second), woodland, view(background), canopy, bough, ferns, treeline, hourglass);
+		var memories = mc.getTextureManager().getTexture(id("textures/star/memories.png")).getTextureView();
+		pass(STAR, target, giftSeat, count, view(first), view(second), woodland, view(background), canopy, bough, ferns, treeline, hourglass, memories);
 	}
 
 	private static void warmStars() {
@@ -275,8 +285,37 @@ public final class Cine {
 		}
 	}
 
+	// Compile the real train pipelines while the entrance is still closed. This pass
+	// owns no boarding ticket and never exposes its output to the HUD.
+	private static boolean coasterRequested;
+	public static void requestCoasterWarmup(boolean requested) {
+		coasterRequested = requested && !broken && kind.isEmpty();
+	}
+
+	private static void warmCoaster() {
+		coasterRequested = false;
+		if (broken || !kind.isEmpty() || kr.jurumarble.ui.Whorl.descending()) return;
+		RenderTarget atlas = null, target = null;
+		try {
+			var textures = Minecraft.getInstance().getTextureManager();
+			var actor = textures.getTexture(Identifier.withDefaultNamespace("textures/entity/player/wide/steve.png")).getTextureView();
+			atlas = size(null, "coaster_skins", 320, 64, false);
+			pass(SKINS, atlas, 5, 0, actor, actor, actor, actor, actor);
+			target = size(null, "coaster_preview", 64, 36, false);
+			var sky = textures.getTexture(id("textures/sanctuary/starpath.png")).getTextureView();
+			var clouds = textures.getTexture(kr.jurumarble.ui.CloudPass.ID).getTextureView();
+			pass(COASTER, target, 0, 8, view(atlas), view(atlas), sky, clouds, null);
+		} catch (RuntimeException e) {
+			org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("열차 사전 준비 실패", e);
+		} finally {
+			free(target);
+			free(atlas);
+		}
+	}
+
 	public static void afterWorld() {
         sanctuaryPost();
+		if (coasterRequested) warmCoaster();
 		if (starsRequested) warmStars();
 		if (kind.isEmpty() || broken) return;
 		try { paint(); } catch (RuntimeException e) { fail(e); }
@@ -370,7 +409,22 @@ public final class Cine {
 		}
 		RenderTarget main = mc.gameRenderer.mainRenderTarget();
 		float s = Math.min(1, (kind.equals("warp") ? 1080f : 900f) / main.height) * scale;
-		out = size(out, "out", Math.max(64, Math.round(main.width * s)), Math.max(36, Math.round(main.height * s)), false);
+		// 1단계 엔딩 하늘만 그리는 구간(star.fsh)에서는 가는 한글 획이 사라지지 않게 한다.
+		// 작은 창은 기본 해상도까지, 큰 창은 너비 880 또는 높이 560까지만 하한을 둔다.
+		if (kind.equals("star") && len >= 83.5f && plan[2] >= 50.5f && t >= 74.26f) {
+			float titleScale = Math.min(880f / main.width, 560f / main.height);
+			s = Math.max(s, Math.min(1f, titleScale));
+		}
+		int width = Math.max(64, Math.round(main.width * s));
+		int height = Math.max(36, Math.round(main.height * s));
+		// draw()가 기록한 뒤 paint()에서 해상도를 조절하면 예전 화면을 이번 프레임에도 사용한다.
+		free(previousStarFrame);
+		previousStarFrame = null;
+		if (kind.equals("star") && out != null && (out.width != width || out.height != height)) {
+			previousStarFrame = out;
+			out = null;
+		}
+		out = size(out, "out", width, height, false);
 		switch (kind) {
 			case "eject" -> {
 				PlayerSkin k = who == null ? null : MafiaHud.skin(who);
@@ -387,7 +441,7 @@ public final class Cine {
 			case "star" -> {
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
-				starPass(out, Math.min(10, crowd.size()), skins, skins2 == null ? skins : skins2, still);
+				starPass(out, Math.min(10, crowd.size()), skins, skins2 == null ? skins : skins2, still == null ? skins : still);
 				starsPrepared = true;
 			}
 			case "coaster" -> {
@@ -434,11 +488,13 @@ public final class Cine {
 		try (var m = ubo.currentBuffer().map(false, true)) {
 			boolean fog=p==FOG||p==FOG_MIX;
             Vec3 origin=fog?fogEye:cam;
+			boolean preview = p == COASTER && kind.isEmpty();
+			float[] cues = preview ? new float[]{2.1f, 1.18f, 17.05f, 8, 0, 1} : plan;
             Std140Builder.intoBuffer(m.data()).putMat4f(fog?fogInv:inv).putMat4f(fwd)
-					.putVec4(p == STAR && kind.isEmpty() ? 0f : now(), len, (float) to.width / to.height, at % 1000 / 10f)
-					.putVec4(sx, sy, p==COASTER?(plan.length>5?plan[5]:0):crop, mc.options.screenEffectScale().get().floatValue())
+					.putVec4(preview || p == STAR && kind.isEmpty() ? 0f : now(), preview ? 20.85f : len, (float) to.width / to.height, at % 1000 / 10f)
+					.putVec4(sx, sy, p == STAR ? wishCount : p == COASTER ? (cues.length > 5 ? cues[5] : 0) : crop, mc.options.screenEffectScale().get().floatValue())
 					.putVec4((float) origin.x, (float) origin.y, (float) origin.z, wide)
-					.putVec4(p == STAR || p == COASTER ? plan[0] : (float) CORE.x, p == STAR || p == COASTER ? plan[1] : (float) CORE.y, p == STAR || p == COASTER ? plan[2] : (float) CORE.z, p == STAR || p == COASTER ? plan[3] : 0);
+					.putVec4(p == STAR || p == COASTER ? cues[0] : (float) CORE.x, p == STAR || p == COASTER ? cues[1] : (float) CORE.y, p == STAR || p == COASTER ? cues[2] : (float) CORE.z, p == STAR || p == COASTER ? cues[3] : 0);
 		}
 		GpuTextureView none = mc.getTextureManager().getTexture(Identifier.withDefaultNamespace("textures/block/black_concrete.png")).getTextureView();
 		try (var r = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "jurumarble cine", to.getColorTextureView(), Optional.empty())) {

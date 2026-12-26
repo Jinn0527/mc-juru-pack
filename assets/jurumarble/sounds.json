@@ -1,12 +1,18 @@
 {
   "garden.clock.rewind": {
     "sounds": [
-      "jurumarble:garden/clock/rewind"
+      {
+        "name": "jurumarble:garden/clock/rewind",
+        "attenuation_distance": 96
+      }
     ]
   },
   "garden.clock.stop": {
     "sounds": [
-      "jurumarble:garden/clock/stop"
+      {
+        "name": "jurumarble:garden/clock/stop",
+        "attenuation_distance": 96
+      }
     ]
   },
   "garden.tree.fold": {

@@ -2,7 +2,7 @@
 #extension GL_ARB_separate_shader_objects : require
 #include <jurumarble_ui:cine.glsl>
 
-// Starpath: Boom = first gate, interval, braking time, viewer plus visible riders.
+// The night our wishes came home. Boom.z = brake cue, Boom.w = riders.
 uniform sampler2D TexC;
 uniform sampler2D TexA;     // 스킨 0~4
 uniform sampler2D TexB;     // 스킨 5~9
@@ -15,15 +15,16 @@ int who = 0;
 vec4 skinAt(ivec2 p) { p.x += (who % 5) * 64; return who < 5 ? texelFetch(TexA, p, 0) : texelFetch(TexB, p, 0); }
 #include <jurumarble_ui:body.glsl>
 
-const float SIZE = 1.8 / 32.0, START = 0.0, GATES = 13.0;
-const vec3 GOLD = vec3(1.0, 0.80, 0.42), SAND = vec3(0.86, 0.70, 0.45);
+const float SIZE = 1.8 / 32.0, START = 0.0;
+const vec3 GOLD = vec3(1.0, 0.80, 0.42);
 
 float t;
 int N;
 
 // ───────────── 길 ─────────────
-float X(float z) { return 7.0 * sin(z * 0.035) + 2.6 * sin(z * 0.09 + 1.3); }
-float Y(float z) { return 5.0 * sin(z * 0.05 + 0.5) + 2.2 * sin(z * 0.12) + 3.0 * sin(z * 0.021 + 2.0); }
+// Track height is measured from the reflecting water. Tangents flatten at the dial.
+float X(float z) { return 5.5*sin(z*.043)+1.3*sin(z*.092+1.3); }
+float Y(float z) { return .74 + .23*sin(z*.072) + 23.5*ease(77.,183.,-z); }
 vec3 P(float z) { return vec3(X(z), Y(z), z); }
 
 float ARRIVE() { return Boom.z; }
@@ -34,16 +35,9 @@ float D(float x) {
     float v = 9.0 + 0.36 * a, k = 2.6, w = min(u - a,1.65);
     return 9.0 * a + 0.18 * a * a + v * (1.0 - exp(-k * w)) / k;
 }
-float gateT(int i) { return Boom.x + float(i) * Boom.y; }
-
-vec3 hue(int i) {   // 겨울 → 봄 → 여름 → 가을 → 겨울
-    float m = float(i);
-    return i >= 12 ? GOLD * 1.4 : m < 2.0 ? vec3(0.55, 0.75, 1.0) : m < 5.0 ? vec3(1.0, 0.62, 0.80) : m < 8.0 ? vec3(0.55, 1.0, 0.62) : m < 11.0 ? vec3(1.0, 0.62, 0.30) : vec3(0.85, 0.92, 1.0);
-}
-
-float camZ,leadZ,tailZ;
+float leadZ,tailZ;
 const float GAP=2.25;
-// ───────────── 앞자리 사람들 (카메라 기준) ─────────────
+// ───────────── 탑승자와 객차 ─────────────
 vec3 pos[9]; mat3 mat[9];
 vec3 seat[9];
 mat3 trackAxes(float z) {
@@ -52,17 +46,16 @@ mat3 trackAxes(float z) {
     return mat3(right,cross(back,right),back);
 }
 mat3 carAxes[9];
-void pose(vec3 eye,mat3 train) {
+void pose() {
     N = min(int(Boom.w + .5),9);
-    float drop=sat((Y(camZ)-Y(camZ-6.))*.25);
     for(int i=0;i<N;i++){
         float z=leadZ+float(i/2)*GAP;
         mat3 axes=trackAxes(z);
-        carAxes[i]=transpose(axes)*train;
-        seat[i]=transpose(train)*(P(z)+axes[1]*.84-eye);
+        carAxes[i]=transpose(axes);
+        seat[i]=P(z)+axes[1]*.84;
         float side=i%2==1?.54:(i==N-1?0.:-.54);
         pos[i]=vec3(side,.22,.17);
-        mat[i]=transpose(turn(vec3(-.08*drop,PI,.025*sin(t*1.7+float(i)))));
+        mat[i]=transpose(turn(vec3(-.045,PI,.025*sin(t*1.7+float(i)))));
     }
 }
 float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
@@ -70,10 +63,16 @@ float person(int id, vec3 ro, vec3 rd, out vec3 alb, out vec3 nor) {
     if (b * b < c || -b + 1.4 < 0.0) return -1.0;
     who = id; bool slim = skinAt(ivec2(0)).r > 0.5; float arm = slim ? 3.0 : 4.0, best = 1e9, f = float(id), h = hash11(f * 7.1 + 3.0);
     vec3 r0 = mat[id] * o / SIZE, d0 = mat[id] * rd / SIZE;
-    float up = sat((P(camZ - 6.0).y - P(camZ).y) * -0.3 + (h > 0.5 ? 0.2 : 0.0)) * (1.-ease(16.9,18.5,t)), wave = 0.25 * sin(t * 8.0 + f * 2.0);
+    // A glance and a small, staggered nod as the two passengers recognise the light.
+    float moment=t-.32*mod(f,2.)-.19*h;
+    float glance=ease(7.52,8.29,moment)*(1.-ease(9.32,10.21,moment));
+    float nod=sin(PI*ease(8.36,9.18,moment));
+    float turnIn=pos[id].x*1.29*glance;
+    float up=.12+.19*ease(10.,12.,t)*(1.-ease(13.,14.9,t));
+    float wave=.12*sin(t*2.1+f);
     for (int i = 0; i < 6; i++) {
         vec3 ctr, e, piv, ang; vec2 uv, uv2;
-        if (i == 0) { ctr = vec3(0, 12, 0); e = vec3(4); uv = vec2(0); uv2 = vec2(32, 0); piv = vec3(0, 8, 0); ang = vec3(-0.1 + 0.08 * sin(t * 0.9 + f), 0.25 * sin(t * 0.5 + f * 2.4), 0.0); }
+        if (i == 0) { ctr = vec3(0, 12, 0); e = vec3(4); uv = vec2(0); uv2 = vec2(32, 0); piv = vec3(0, 8, 0); ang = vec3(-.09 + .045*sin(t*.9+f) + .28*nod - .16*ease(10.,13.,t), turnIn + .09*sin(t*.6+f), .035*glance); }
         else if (i == 1) { ctr = vec3(0, 2, 0); e = vec3(4, 6, 2); uv = vec2(16, 16); uv2 = vec2(16, 32); piv = vec3(0); ang = vec3(0); }
         else if (i == 2) { ctr = vec3(-4.0 - arm * 0.5, 2, 0); e = vec3(arm * 0.5, 6, 2); uv = vec2(40, 16); uv2 = vec2(40, 32); piv = vec3(-5, 6, 0); ang = mix(vec3(-.6, 0, -0.1), vec3(-2.8 + wave, 0, 0.15), sat(up)); }
         else if (i == 3) { ctr = vec3(4.0 + arm * 0.5, 2, 0); e = vec3(arm * 0.5, 6, 2); uv = vec2(32, 48); uv2 = vec2(48, 48); piv = vec3(5, 6, 0); ang = mix(vec3(-.6, 0, 0.1), vec3(-2.8 - wave, 0, -0.15), sat(up)); }
@@ -140,87 +139,9 @@ void coach(vec3 origin,vec3 ray,inout float depth,inout vec3 col) {
     lamp=min(lamp,length(vec3(min(q.x,abs(q.x-.82)),q.y-.035,q.z-.972)));
     col=paint+vec3(1.,.54,.14)*(.44*exp(-11.*lamp));
 }
-// Continuous, antialiased ribbon edges. Each sleeper has a fixed world index.
-float segment(vec2 p,vec2 a,vec2 b){
-    vec2 v=b-a;
-    return length(p-a-v*sat(dot(p-a,v)/max(dot(v,v),1e-7)));
-}
-vec2 projectRail(vec3 v,mat3 axes){
-    vec3 q=axes*v;
-    return q.xy/max(q.z,0.08);
-}
-// Intersect each hoop in its own track frame and compare with the nearest solid hit.
-vec3 hoops(vec3 ro,vec3 rd,float depth,float px,vec3 col){
-    for(int i=0;i<13;i++){
-        float gz=-D(gateT(i));
-        if(abs(ro.z-gz)>57.)continue;
-        mat3 frame=trackAxes(gz);
-        float denom=dot(rd,frame[2]);
-        if(abs(denom)<.0001)continue;
-        vec3 local=transpose(frame)*(ro-P(gz));
-        float dz=-local.z/denom;
-        if(dz<=.05 || dz>=min(depth,55.))continue;
-        vec2 q=local.xy+dz*(transpose(frame)*rd).xy-vec2(0,1.25);
-        float radius=i==12?3.5:3.0;
-        float d=abs(length(q)-radius);
-        float w=max(.008,px*dz);
-        float rim=1.0-smoothstep(.045,.055+w,d);
-        float bead=length(vec2(d,sin(atan(q.y,q.x)*8.0)*.45));
-        vec3 light=hue(i);
-        col+=(light*(.63*rim+.25*exp(-6.0*d))+GOLD*exp(-15.0*bead))*(1.0-ease(27.0,55.0,dz));
-    }
+#include <jurumarble_ui:homebound.glsl>
 
-    return col;
-}
-vec3 track(vec2 uv,vec3 ro,vec3 rd,mat3 axes,float px,vec3 col){
-    // Grow the next segment ahead of the lead cart, including from the last seat.
-    float front=mix(6.85+.77*sin(2.5*t),8.,ease(17.1,18.55,t))+camZ-leadZ;
-
-    // Fixed world-space constellations. Starlight leads the continuous gold ribbons.
-    vec3 amber=vec3(1.,.47,.032),sun=vec3(1.,.80,.22);
-    float core=0.,aura=0.,stars=0.,thread=0.;
-    for(int j=0;j<28;j++){
-        if(float(j)>front+4.)break;
-        float z=ceil(camZ)-float(j),a=camZ-z;
-        vec3 A=P(z)-ro,B=P(z-1.)-ro;
-        vec3 sideA=trackAxes(z)[0]*1.11,sideB=trackAxes(z-1.)[0]*1.11;
-        float inv=1./max(1.6,(axes*A).z);
-        float appear=1.-smoothstep(front-1.8,front+2.9,a);
-        float alive=smoothstep(-.85,1.45,a)*appear;
-        float wave=smoothstep(front-2.2,front+.5,a)*appear;
-        if(appear<.001)continue;
-        for(int n=0;n<2;n++){
-            float signX=n==0?-1.:1.;
-            vec2 p0=projectRail(A+sideA*signX,axes),p1=projectRail(B+sideB*signX,axes);
-            vec2 v=p1-p0;
-            float h=sat(dot(uv-p0,v)/max(dot(v,v),1e-8));
-            float d=length(uv-p0-h*v);
-            float light=(1.-smoothstep(front-2.6,front+.65,a+h))*smoothstep(-.7,1.6,a+h);
-            float w=(.026+.067*light)*inv;
-            core=max(core,light*(1.-smoothstep(w,w+px,d)));
-            aura=max(aura,light*(.67*exp(-d/(.17*inv+px))+.44*exp(-d/(.45*inv+px))));
-            vec2 q=abs(uv-p0)/inv;
-            float crossStar=min(q.x+q.y*.14,q.y+q.x*.14);
-            float glow=exp(-length(q)*5.5)+exp(-crossStar*13.-length(q)*1.8);
-            stars=max(stars,glow*(alive*.65+wave*2.));
-            for(int m=0;m<3;m++){
-                float id=z*9.+float(m)+float(n)*3.;
-                float phase=hash11(id+7.);
-                vec2 seed=p0+vec2((hash11(id)-.5)*1.3,phase+.15)*inv*(1.-alive);
-                float speck=length(uv-seed);
-                stars=max(stars,(wave+alive*(1.-alive))*(1.-smoothstep(.022*inv,.05*inv+px,speck)));
-            }
-        }
-        // Both ends of a sleeper share the same station along the route.
-        vec2 a0=projectRail(A-1.27*sideA,axes),a1=projectRail(A+1.27*sideA,axes);
-        float line=segment(uv,a0,a1);
-        thread=max(thread,alive*(1.-smoothstep(.046*inv,.046*inv+px,line)));
-    }
-    col+=amber*(aura*.93+thread*1.15)+sun*stars;
-    return mix(col,vec3(1.,.9,.45),core*.9)+vec3(1.,.92,.65)*stars*.52;
-
-}
-// Fixed in track space. Shorten each chord at the nearest rider or coach.
+// The very same cloud field used by the world-to-film transition.
 vec3 cloudBank(vec3 ro, vec3 rd, float hit, vec3 col) {
     if(t>6.8)return col;
     float density=0., light=0.;
@@ -252,71 +173,123 @@ vec3 cloudBank(vec3 ro, vec3 rd, float hit, vec3 col) {
     float weight=(1.-exp(-density*mix(2.8,.34,smoothstep(0.,1.25,t))))*(1.-smoothstep(5.,6.8,t));
     return mix(col,mist,weight);
 }
+void railway(vec3 ro,vec3 rd,float px,int omit,out float depth,inout vec3 col){
+    vec3 a,b;
+    depth=1e9;
+    for(int i=0;i<N;i++){
+        vec3 origin=carAxes[i]*(ro-seat[i]),localRay=carAxes[i]*rd;
+        float k=-1.;
+        if(i!=omit)k=person(i,origin,localRay,a,b);
+        if(k>0. && k<depth){
+            depth=k;
+            float rim=pow(1.-sat(dot(b,-localRay)),3.);
+            float glow=ease(13.,17.8,t);
+            vec3 key=normalize(vec3(.36,.84,-.59));
+            col=a*(vec3(.66,.68,.76)+vec3(.39,.34,.28)*max(0.,dot(b,key)))
+                +GOLD*(.055+.14*glow*max(0.,-b.z))+vec3(.22,.17,.13)*rim;
+        }
+        if(i%2==0)coach(origin,localRay,depth,col);
+    }
+    col+=railLight(ro,rd,px,depth);
+}
+
+// Shot changes leave the train at exactly the same point along its path.
+void carriageCamera(int viewer,int view,out vec3 ro,out vec3 target,out float zoom,out int omit){
+    float ownZ=leadZ+GAP*float(viewer/2), mid=.5*(leadZ+tailZ);
+    mat3 back=trackAxes(tailZ);
+    omit=-1;
+    if(t<4.46){
+        // Come out of the station clouds sitting in the viewer's actual seat.
+        float lift=ease(.57,2.24,t), pull=ease(1.15,4.97,t);
+        float side=viewer%2==0?-.54:.54;
+        // In inverted third person, cut while still in the cloud. Interpolating from
+        // the nose to the tail through the riders would roll the horizon over them.
+        if(view==3 && t<1.72){
+            ro=P(ownZ)+trackAxes(ownZ)*vec3(.11*t,3.45+.22*t,-3.15);
+            target=P(ownZ)+vec3(0.,1.57,0.);
+            zoom=1.56;
+            return;
+        }
+        mat3 own=trackAxes(ownZ);
+        vec3 aboard=view==1?vec3(side,1.70,.21):vec3(0.,3.45,3.15);
+        if(view==1 && lift<.52)omit=viewer;
+        aboard.y+=lift*(view==1?1.51:.64);
+        vec3 chase=P(tailZ)+back*vec3(3.87,3.12,5.08);
+        ro=mix(P(ownZ)+own*aboard,chase,pull);
+        vec3 gaze=view==1?P(ownZ)+own*vec3(side,1.94+1.2*lift,-6.):P(ownZ)+own*vec3(0.,1.61+1.75*lift,-3.15);
+        target=mix(gaze,P(mid-2.6)+vec3(0,2.57,0),pull);
+        zoom=1.56+.34*pull;
+    } else if(t<7.6){
+        // A low dolly runs parallel to the lake. Leave room for the whole reflection.
+        float q=(t-4.46)/3.14;
+        vec3 eye=vec3(7.12+.52*Boom.w,1.28+.74*q,3.63-9.1*q);
+        ro=P(mid)+trackAxes(mid)*eye;
+        target=P(mid-.7)+vec3(0.,.11+.15*q,0.);
+        zoom=2.16+.36*q;
+    } else if(t<10.36) {
+        // Across the front row; the small turn of the head is legible here.
+        float q=(t-7.6)/2.76;
+        mat3 front=trackAxes(leadZ);
+        ro=P(leadZ)+front*vec3(1.23-1.99*q,1.56+.48*q,-3.14+.54*q);
+        target=P(leadZ)+front*vec3(0.,1.41,.18);
+        zoom=2.96+.39*q;
+    } else if(t<13.89) {
+        float q=(t-10.36)/3.53;
+        vec3 offset=vec3(12.52+1.28*q,-2.42+7.38*q,-5.32+14.35*q);
+        ro=P(mid)+offset;
+        target=P(mid-1.61)+vec3(0.,2.71,0.);
+        zoom=2.48-.51*q;
+    } else {
+        // Approach the face of the clock from behind the last coach.
+        float q=ease(13.6,19.83,t);
+        ro=P(tailZ)+vec3(6.83-5.82*q,3.39+1.15*q,8.31-3.12*q);
+        target=mix(P(leadZ-5.)+vec3(0.,3.3,0.),clockCentre(),.31+.69*q);
+        zoom=1.95-.67*q;
+    }
+}
 vec3 scene(vec2 sc) {
-    int viewer=int(S.x+.5);
+    int viewer=max(0,int(S.x+.5)), view=int(S.z+.5);
     leadZ=-D(t)-2.35;
     tailZ=leadZ+GAP*floor((Boom.w-1.)*.5);
-    camZ=tailZ+2.4;
-    float ownZ=leadZ+GAP*float(viewer/2);
-    float dock=ease(16.7,18.88,t);
-    float baseZ=mix(tailZ,ownZ,dock);
-    mat3 train=trackAxes(baseZ);
-    float sweep=cos(PI*ease(.15,16.75,t));
-    float width=3.1+.15*Boom.w;
-    vec3 chase=vec3(width*sweep,3.29+.15*Boom.w,3.55+1.1*(1.-sweep*sweep));
-    vec3 landing=vec3(-3.7,4.09,3.65);
-    vec3 eye=mix(chase,landing,dock);
-    eye.y+=.28*sin(PI*dock);
-    vec3 ro=P(baseZ)+train*eye;
-    // Show the nose and side panels, then swing behind the last row before the main chase.
-    float opening=1.-ease(.85,5.45,t);
-    float mid=(tailZ+leadZ)*.5;
-    vec3 profile=vec3(3.35+.32*Boom.w,3.+.165*Boom.w,-4.7-.16*Boom.w);
-    profile.x+=12.*opening*(1.-opening);
-    ro=mix(ro,P(mid)+trackAxes(mid)*profile,opening);
-    // The first seconds continue in the passenger's frame, then meet the original orbit.
-    int view=int(S.z+.5);
-    float pull=view==0?1.:ease(view==1?.74:.55,4.28,t);
-    float lift=view==0?1.:ease(view==1?.66:.5,2.23,t);
-    mat3 own=trackAxes(ownZ);
-    vec3 seatBase=P(ownZ);
-    float side=viewer%2==0?-.54:.54;
-    vec3 localEye=view==1?vec3(side,1.70,.21):vec3(0.,3.45,view==3?-3.15:3.15);
-    vec3 aboard=seatBase+own*localEye;
-    // Lift clear of heads before moving sideways across the rest of the train.
-    aboard+=own[1]*(view==1?1.85:.7)*lift;
-    ro=mix(aboard,ro,pull);
-    pose(ro,train);
-    vec3 target=P(mix(tailZ,leadZ,.46)-1.9)+vec3(0,1.82,0);
-    target=mix(target,P(mid)+vec3(0,1.07,0),opening);
-    target=mix(target,P(ownZ)+train*vec3(0.,1.47,-.75),dock);
-    vec3 gaze=view==1?seatBase+own*vec3(side,.65,-6.):seatBase+own[1]*1.43;
-    target=mix(gaze,target,pull);
+    vec3 ro,target;
+    float zoom;
+    int omit;
+    carriageCamera(viewer,view,ro,target,zoom,omit);
+    pose();
     vec3 f=normalize(target-ro);
-    vec3 r=normalize(cross(f,train[1])),u=cross(r,f);
-    float zoom=mix(1.48,1.34,pull)*min(1.,T.z/1.70);
-    vec2 uv=sc*vec2(T.z,1.)/zoom;
-    float px=max(fwidth(uv.y),.001);
+    vec3 r=normalize(cross(f,vec3(0,1,0))),u=cross(r,f);
+    vec2 uv=sc*vec2(T.z,1.)/(zoom*min(1.,T.z/1.74));
+    float px=max(fwidth(uv.y),.0004);
     vec3 rd=normalize(r*uv.x+u*uv.y+f);
-    vec2 sky=vec2(fract(atan(rd.x,rd.z)/(2.*PI)+.5+.0005*t),.5-asin(clamp(rd.y,-1.,1.))/PI);
-    vec3 col=textureLod(TexC,sky,0.).rgb;
-    col=track(uv,ro,rd,transpose(mat3(r,u,f)),px,col);
-    // View in the train frame, pitched down over the rider's shoulders.
-    vec3 ray=transpose(train)*rd;
-    float z=1e9;
-    vec3 a,b;
-    for(int i=0;i<N;i++){
-        vec3 origin=carAxes[i]*(-seat[i]),localRay=carAxes[i]*ray;
-        float k=-1.;
-        if(view!=1||i!=viewer||lift>.46)k=person(i,origin,localRay,a,b);
-        if(k>0. && k<z){
-            z=k;
-            col=a*(.69+.32*max(b.y,0.)+.15*b.z)+GOLD*.065;
-        }
-        if(i%2==0)coach(origin,localRay,z,col);
-    }
-    col=hoops(ro,rd,z,px,col);
-    return view>0?cloudBank(ro,rd,z,col):col;
+    vec3 col;
+    float z;
+    if(rd.y<-.001 && ro.y<15.) {
+        vec3 at=ro-rd*ro.y/rd.y;
+        // Distortion is attached to the water surface, not the frame.
+        vec2 rip=at.xz*vec2(2.7,6.2);
+        float small=noise2(rip+.88*t)-.5;
+        float swell=noise2(.47*rip-.53*t)-.5;
+        float roll=.013*(small+.56*swell);
+        vec3 d=normalize(vec3(rd.x+.54*roll,abs(rd.y+roll),rd.z));
+        vec3 mirror=vec3(ro.x,-ro.y,ro.z);
+        col=landscape(mirror,d,px);
+        railway(mirror,d,px,omit,z,col);
+        col+=runners(mirror,d,r,u,z,px);
+        col=col*vec3(.58,.62,.75)*(.88+.35*small)+vec3(.018,.027,.069);
+        col+=pow(max(0.,small*1.6),6.)*ICE*.32;
+        if(ro.y>4.9)col=mix(col,landscape(ro,rd,px),ease(4.9,15.,ro.y));
+    } else col=landscape(ro,rd,px);
+    railway(ro,rd,px,omit,z,col);
+    col+=runners(ro,rd,r,u,z,px);
+    if(view>0)col=cloudBank(ro,rd,z,col);
+    if(view==3)col=mix(col,vec3(.88,.84,.86),1.-ease(0.,.43,abs(t-1.72)));
+    // Short veil of reflected light on the cut from the bow to the climb.
+    float mist=exp(-pow(abs(t-10.36)*5.6,2.));
+    col+=mix(ICE,HONEY,.46)*mist*.34*exp(-1.44*abs(sc.y+.23));
+    float returnLight=ease(18.17,19.91,t);
+    col=mix(col,vec3(.98,.87,.72),returnLight*.91);
+    col*=1.-.16*dot(sc,sc);
+    return col;
 }
 void main(){
     t=T.x;

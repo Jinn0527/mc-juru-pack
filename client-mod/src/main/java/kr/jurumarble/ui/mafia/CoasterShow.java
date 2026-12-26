@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 새해 이벤트의 마법의 모래 열차 (그림은 Cine + shaders/core/coaster.fsh, 여기서는 월별 자막과 화면 전환).
+ * 새해 이벤트의 마법의 모래 열차 (그림은 Cine + shaders/core/coaster.fsh, 여기서는 추가 자막과 화면 전환).
  * 서버: {"op":"coaster", "who":[탄 사람들], "plan":[첫 고리, 고리 간격, 도착 시작], "len":초, "lines":[{"t":언제,"d":얼마나,"s":글,"c":색}]} / {"op":"coaster","stop":true}
  * 탑승 명단 순서대로 한 칸에 두 명
  */
@@ -103,9 +103,7 @@ public final class CoasterShow {
         boolean resume=prepared()&&pending.equals(riders);
         if(resume)plan=staged;
         lines.clear();
-        for(int i=0;i<13;i++)
-            lines.add(new Line(gate(plan,i)-.22f,i==12?1.65f:1.15f,
-                i==12?"12월 31일":(i+1)+"월",0xffe5a1));
+        // 열두 달은 천문 시계의 별로 센다. 별도 전송된 자막은 set()에서만 처리한다.
         // 주행 중에는 서버에서 시작한 배경음악만 재생한다.
         at=System.currentTimeMillis();
         awaitingLanding=true; revealAt=0;
@@ -141,13 +139,6 @@ public final class CoasterShow {
 		on = true;
 		Cine.coaster(len, who, plan);
 	}
-
-	/** 각 탑승자의 칸이 고리를 통과할 때 월별 자막을 표시한다. */
-	private static float gate(float[] plan,int i) {
-        float t=plan[0]+i*plan[1], v=9f+.36f*t;
-        float offset=plan.length>4 ? 2.25f*((int)plan[4]/2) : 0;
-        return t+2*offset/(v+(float)Math.sqrt(v*v+.72f*offset));
-    }
 
 	private static int fade(int c, float a) { return (int) (255 * Math.max(0, Math.min(1, a))) << 24 | c & 0xFFFFFF; }
 
@@ -196,7 +187,7 @@ public final class CoasterShow {
             if(k<1)g.fill(0,0,w,h,fade(0,1-smooth(k)));
             else entrance(false);
         }else if(!ready && t>.3f)g.fill(0,0,w,h,0xFF120E0A);
-		g.fill(0, 0, w, h, fade(0, awaitingLanding ? smooth((t-18.75f)/1.05f) : (t - len + .82f) / .49f));
+		g.fill(0, 0, w, h, fade(0, awaitingLanding ? smooth((t-19.41f)/1.27f) : (t - len + .82f) / .49f));
 		Minecraft mc = Minecraft.getInstance();
 		for (Line l : lines) {
 			float a = Math.min((t - l.t) / 0.4f, (l.t + l.d - t) / 0.4f);
