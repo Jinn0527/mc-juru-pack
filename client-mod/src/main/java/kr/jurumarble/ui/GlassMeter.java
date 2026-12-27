@@ -15,12 +15,14 @@ public final class GlassMeter {
 
     public static boolean running() { return index >= 0; }
     public static void start() {
-        if (running() || Minecraft.getInstance().level == null) return;
-        level = Minecraft.getInstance().level;
+        var mc = Minecraft.getInstance();
+        if (running() || mc.level == null) return;
+        level = mc.level;
         previous = GlassHud.mode;
         samples.forEach(List::clear);
         index = 0;
         next();
+        mc.gui.hud.setOverlayMessage(Component.literal("프레임 비교 시작 · 약 45초 동안 같은 곳을 바라보세요"), false);
     }
     private static void next() {
         GlassHud.mode(ORDER[index]);
