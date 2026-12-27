@@ -1,0 +1,165 @@
+package kr.jurumarble.ui;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.imageio.ImageIO;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.*;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.*;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+/** Only new, explicitly triggered photos enter the shared editor album. */
+public final class Album {
+    record Wire(byte[] bytes) implements CustomPacketPayload {
+        static final Type<Wire> ID=new Type<>(Identifier.parse("juru:album"));
+        public Type<Wire> type(){return ID;}
+        void write(FriendlyByteBuf b){b.writeBytes(bytes);}
+        static Wire read(FriendlyByteBuf b){
+            if(b.readableBytes()>30010)throw new IllegalArgumentException();
+            byte[] bytes=new byte[b.readableBytes()];b.readBytes(bytes);return new Wire(bytes);
+        }
+    }
+    static final ExecutorService WORK=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("Photo album").factory());
+    static KeyMapping shutter,manage;
+    private static boolean authorized,pending,busy,quick;
+    private static int session,age,uploadId,uploadAge;
+    private static final Deque<byte[]> upload=new ArrayDeque<>();
+    private static final Map<Integer,byte[]> recent=new LinkedHashMap<>();
+    private static void upload(byte[] bytes,boolean fast){
+        if(bytes.length>2<<20){busy=false;note("사진이 너무 커서 내 PC에만 보관했어요");return;}
+        int id=ThreadLocalRandom.current().nextInt(1,Integer.MAX_VALUE);
+        uploadId=id;uploadAge=0;quick=fast;
+        recent.put(id,bytes);
+        if(recent.size()>8)recent.remove(recent.keySet().iterator().next());
+        for(int a=0;a<bytes.length;a+=29000){
+            int n=Math.min(29000,bytes.length-a);
+            upload.add(ByteBuffer.allocate(13+n).put((byte)11).putInt(id).putInt(bytes.length)
+                .putInt(a).put(bytes,a,n).array());
+        }
+        note("촬영자 보관함에 공유 중");
+    }
+    static byte[] recent(int id){return recent.get(id);}
+    private static void finish(int id,boolean ok){
+        if(uploadId!=id||id==0)return;
+        busy=false;uploadId=0;upload.clear();
+        if(!ok){recent.remove(id);note("공유 실패 · 내 PC에만 저장됐어요. 보관함 용량을 확인하세요");return;}
+        if(!quick&&Minecraft.getInstance().gui.screen()==null)open(id);
+        else note("촬영자 보관함에 공유했어요");
+    }
+    static void init(){
+        var codec=CustomPacketPayload.codec(Wire::write,Wire::read);
+        PayloadTypeRegistry.clientboundPlay().register(Wire.ID,codec);
+        PayloadTypeRegistry.serverboundPlay().register(Wire.ID,codec);
+        ClientPlayNetworking.registerGlobalReceiver(Wire.ID,(w,ctx)->receive(w.bytes()));
+        shutter=key("capture");
+        manage=key("album");
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->{
+            authorized=pending=busy=false;session++;age=uploadId=0;upload.clear();recent.clear();
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            if(mc.player!=null&&age++%(authorized?1200:100)==0&&connected())send(0,0);
+            if(uploadId!=0&&++uploadAge>400)finish(uploadId,false);
+            for(int i=0;i<3&&!upload.isEmpty();i++)send(upload.removeFirst());
+            while(shutter.consumeClick())if(available(mc,shutter))capture(mc.options.keyShift.isDown());
+            while(manage.consumeClick())if(available(mc,manage))open(0);
+        });
+    }
+    private static KeyMapping key(String name){
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble."+name,InputConstants.UNKNOWN.getValue(),AdminKey.cat));
+    }
+    private static boolean available(Minecraft mc,KeyMapping mapping){
+        if(mc.player==null||mc.gui.screen()!=null||mc.gui.overlay()!=null)return false;
+        for(var other:mc.options.keyMappings)if(other!=mapping&&mapping.same(other)){
+            note("키가 겹쳐요 · 조작 설정에서 사진첩 키를 바꿔 주세요");return false;
+        }
+        if(!connected()||!authorized){note("사진첩 권한과 서버 연결을 확인하세요");return false;}
+        return true;
+    }
+    static boolean connected(){return Minecraft.getInstance().getConnection()!=null&&ClientPlayNetworking.canSend(Wire.ID);}
+    static void note(String text){Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal(text),false);}
+    static void send(int op,int token){send(ByteBuffer.allocate(5).put((byte)op).putInt(token).array());}
+    static void send(byte[] bytes){if(connected())ClientPlayNetworking.send(new Wire(bytes));}
+    static Path folder(){
+        var mc=Minecraft.getInstance();
+        String key=mc.player.getUUID()+"@"+(mc.getCurrentServer()==null?"local":mc.getCurrentServer().ip);
+        return mc.gameDirectory.toPath().resolve("juru-album").resolve(UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+    }
+    static void open(int first){
+        var mc=Minecraft.getInstance();
+        if(mc.player!=null&&mc.gui.screen()==null&&connected()&&authorized)
+            mc.gui.setScreen(new AlbumScreen(first));
+    }
+    private static void receive(byte[] bytes){
+        if(bytes.length<5)return;
+        var b=ByteBuffer.wrap(bytes);int op=b.get()&255,id=b.getInt();
+        if(op==0){authorized=true;return;}
+        if(op==9){authorized=true;open(0);return;}
+        if(op==8){authorized=false;finish(id,false);if(id==0)return;}
+        if(op==12||op==18){finish(id,op==12);return;}
+        if(op==17)recent.remove(id);
+        if((op==13||op==15||op==17)&&Minecraft.getInstance().gui.screen() instanceof AlbumScreen album){
+            album.shelfPacket(op,id,b);return;
+        }
+        if(Minecraft.getInstance().gui.screen() instanceof AlbumScreen screen && screen.token==id)screen.packet(op,b);
+    }
+    // Only the local chat input can request a shot. No server packet triggers capture.
+    public static void command(){
+        if(connected()&&authorized)capture(false);
+        else note("사진첩 권한과 서버 연결을 확인하세요");
+    }
+    static void capture(boolean fast){
+        if(busy||pending){note("앞 사진을 보관 중이에요");return;}
+        quick=fast;pending=true;
+    }
+    static void afterWorld(){
+        if(!pending)return;
+        pending=false;
+        var mc=Minecraft.getInstance();
+        if(!authorized||mc.player==null||mc.gui.screen()!=null||mc.gui.overlay()!=null)return;
+        if(!MemoryScene.canCapture()){note("영상 또는 단체사진 촬영 중에는 사용할 수 없어요");return;}
+        var target=mc.gameRenderer.mainRenderTarget();
+        int token=session;boolean fast=quick;
+        var dir=folder();
+        mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+            net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK,1.35f));
+        busy=true;
+        Screenshot.takeScreenshot(target,img->WORK.execute(()->{
+            byte[] captured=null;
+            try(img){
+                int w=img.getWidth(),h=img.getHeight();
+                double scale=Math.min(1,1920.0/Math.max(w,h));
+                int width=(int)(w*scale),height=(int)(h*scale);
+                var rgb=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);
+                for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+                    rgb.setRGB(x,y,img.getPixel(x*w/width,y*h/height));
+                Files.createDirectories(dir);
+                var dest=dir.resolve(System.currentTimeMillis()+".jpg");
+                byte[] data=jpeg(rgb);
+                Files.write(dest,data,StandardOpenOption.CREATE_NEW);
+                captured=data;
+            }catch(Exception ignored){}
+            byte[] saved=captured;
+            mc.execute(()->{
+                if(session!=token)return;
+                if(saved==null){busy=false;note("사진을 보관하지 못했어요 · 저장 공간 확인");return;}
+                if(!authorized||!connected()){busy=false;note("내 PC에만 저장했어요");return;}
+                upload(saved,fast);
+            });
+        }));
+    }
+    static byte[] jpeg(BufferedImage img)throws IOException{
+        var out=new ByteArrayOutputStream();
+        if(!ImageIO.write(img,"jpg",out))throw new IOException();
+        return out.toByteArray();
+    }
+}

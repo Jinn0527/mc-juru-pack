@@ -16,6 +16,13 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(ChatScreen.class)
 abstract class GlassInputMixin {
+    @org.spongepowered.asm.mixin.injection.Inject(method="handleChatInput",at=@At("HEAD"),cancellable=true)
+    private void juru$takePhoto(String text,boolean history,org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci){
+        if("/성소 찰칵".equals(text.strip())){
+            kr.jurumarble.ui.Album.command();
+            ci.cancel();
+        }
+    }
     @Shadow protected EditBox input;
     @Shadow private ChatComponent.DisplayMode displayMode;
 

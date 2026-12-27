@@ -51,6 +51,7 @@ public class JuruUi implements ClientModInitializer {
 		BoardHud.init();
 		CurlingHud.init();
 		AdminKey.init();
+		Album.init();
 		GlassHud.init();
 		TaskHud.init();
 		SulHud.init();

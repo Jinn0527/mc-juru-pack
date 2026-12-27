@@ -171,7 +171,9 @@ public final class MemoryScene {
     private static final FinaleShots shots=new FinaleShots();
     private static int decodedFrame;
     public static boolean groupView(){return mode==9 && group.active();}
+    static boolean canCapture(){return mode!=1 && mode!=FINALE && mode!=3 && !groupView();}
     public static void afterWorld(){
+        Album.afterWorld();
         if(groupView())group.preview();
     }
     public static boolean shutter(int button,int action){
@@ -229,6 +231,7 @@ public final class MemoryScene {
     private static void start(int next){
         if(next==FINALE){
             if(mode==9 && finaleReady && group.exposed() && group.acknowledged){
+                if(Minecraft.getInstance().gui.screen() instanceof AlbumScreen)Minecraft.getInstance().gui.setScreen(null);
                 mode=FINALE;since=System.nanoTime();
                 adjustVolume();
             }
