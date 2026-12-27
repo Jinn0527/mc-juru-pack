@@ -1,4 +1,7 @@
 {
+  "seed.found": {
+    "sounds": ["jurumarble:seed/found"]
+  },
   "garden.clock.rewind": {
     "sounds": [
       {
