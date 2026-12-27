@@ -86,6 +86,7 @@ public final class StarShow {
 		boolean extended = len >= 59.5f && rain >= 39.5f;
 		boolean mixedIntro = len >= 71.5f;
 		if (len >= 83.5f && rain >= 50.5f && !lines.isEmpty()) {
+			cues.add(new Cue(3.48f, "wish", .53f, 1f));
 			cues.add(new Cue(11.65f, "wake", 0.125f, 1f));
 		} else if (!mixedIntro) {
 			float intro = plan[0] / 13f;
@@ -118,7 +119,7 @@ public final class StarShow {
 	}
 
 	private static void play(Cue c) {
-		var id = Identifier.fromNamespaceAndPath("jurumarble_ui", "star." + c.id);
+		var id = Identifier.fromNamespaceAndPath("jurumarble_ui", c.id.equals("wish") ? "shore.wish" : "star." + c.id);
 		var sound = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(id), c.pitch, c.vol);
 		Minecraft.getInstance().getSoundManager().play(sound);
 		playing.add(sound);

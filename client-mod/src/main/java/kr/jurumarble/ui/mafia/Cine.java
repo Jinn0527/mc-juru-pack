@@ -63,11 +63,13 @@ public final class Cine {
 		return PipelinesAccessor.jurumarble$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
 				.withLocation(id("pipeline/" + name)).withVertexShader("core/screenquad").withFragmentShader(id("core/" + name))
 				.withBindGroupLayout(layout.withUniform("Cine", UniformType.UNIFORM_BUFFER).build())
-				.withColorTargetState(ColorTargetState.DEFAULT).build());
+				.withColorTargetState(name.equals("star") || name.equals("coaster")
+                    ? new ColorTargetState(Optional.empty(), GpuFormat.RGBA16_FLOAT, ColorTargetState.DEFAULT.writeMask())
+                    : ColorTargetState.DEFAULT).build());
 	}
 	private static Identifier id(String s) { return Identifier.fromNamespaceAndPath("jurumarble_ui", s); }
 
-	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star"), COASTER = pipe("coaster"), FOG = pipe("station_fog"), FOG_MIX = pipe("station_mix"), SANCTUARY_FADE = pipe("sanctuary_fade");
+	private static final RenderPipeline BAKE = pipe("cine_bake"), EJECT = pipe("eject"), BOOM = pipe("boom"), WARP = pipe("warp"), SKINS = pipe("cine_skins"), AIR = pipe("air"), STAR = pipe("star"), COASTER = pipe("coaster"), FOG = pipe("station_fog"), FOG_MIX = pipe("station_mix"), SANCTUARY_FADE = pipe("sanctuary_fade"), PRINT = pipe("shore_print");
 
 	private static String kind = "";
 	private static long at, last;
@@ -80,7 +82,7 @@ public final class Cine {
 	private static Marker eye;
 	private static Entity before;
 	/** 한 프레임에 여러 번 그리므로 그리는 일마다 따로 (섞이면 앞의 값이 덮임) */
-	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[9];
+	private static final MappableRingBuffer[] UBO = new MappableRingBuffer[10];
 	/** grab·grabD: 찍은 그대로 / ship: 색+조각, 방향+금, 거리 / still·stillN: 장면 직전 화면과 그 면 방향 */
 	private static RenderTarget out, grab, still, stillN, skins, skins2;
 	// HUD에 이미 넘긴 텍스처는 그 프레임이 끝날 때까지 살아 있어야 한다.
@@ -138,6 +140,7 @@ public final class Cine {
 		kind = "";
 		ready = false;
 		free(previousStarFrame); previousStarFrame = null;
+		free(negative); negative=null;
 		free(out); free(grab); free(still); free(stillN); free(skins); free(skins2);
 		out = grab = still = stillN = skins = skins2 = null;
 		for (int i = 0; i < 3; i++) { free(ship[i]); ship[i] = null; }
@@ -230,11 +233,30 @@ public final class Cine {
 	}
 
 	/** 세상을 다 그린 뒤 */
-    private static RenderTarget sanctuaryFrame;
+    private static RenderTarget sanctuaryFrame,negative;
+
+    // Retain the unclipped radiance through the shutter and diffusion pass.
+    // Only the final resolve is display-referred, before drawing the HUD.
+    private static RenderTarget film(RenderTarget old,int w,int h){
+        if(old!=null && old.width==w && old.height==h)return old;
+        free(old);
+        return new TextureTarget("jurumarble_cine_light",w,h,GpuFormat.RGBA16_FLOAT,null);
+    }
+    private static void printFilm(RenderTarget src,RenderTarget dest,boolean lake){
+        pass(PRINT,dest,lake?1:0,0,view(src),null,null,null,null);
+    }
+    private static void warmPrint(RenderTarget src,boolean lake){
+        var dest=size(null,"resolve_sample",64,36,false);
+        try{printFilm(src,dest,lake);}finally{free(dest);}
+    }
     private static boolean postFailed;
+    private static long exposureTime;
+    private static final Matrix4f previousView=new Matrix4f(), reprojection=new Matrix4f();
+    private static Vec3 eyeAtExposure=Vec3.ZERO;
     private static void sanctuaryPost(){
         double tick=SanctuarySky.filming()?SanctuarySky.fadeTick():-1;
-        if(postFailed || !(tick>=496 && tick<545)){
+        if(postFailed || (!SanctuarySky.canGrade() && !(tick>=496 && tick<545))){
+            exposureTime=0;
             if(sanctuaryFrame!=null){free(sanctuaryFrame);sanctuaryFrame=null;}
             return;
         }
@@ -243,7 +265,17 @@ public final class Cine {
             RenderTarget main=renderer.mainRenderTarget();
             sanctuaryFrame=size(sanctuaryFrame,"sanctuary",main.width,main.height,false);
             sanctuaryFrame.copyColorFrom(main);
-            pass(SANCTUARY_FADE,main,(float)tick,0,view(sanctuaryFrame),null,null,null,null);
+            var camera=renderer.gameRenderState().levelRenderState.cameraRenderState;
+            var curr=new Matrix4f(camera.projectionMatrix).mul(camera.viewRotationMatrix);
+            long stamp=System.nanoTime();
+            double gap=(stamp-exposureTime)*1.e-9;
+            boolean cut=exposureTime==0 || gap>.18 || eyeAtExposure.distanceToSqr(camera.pos)>36;
+            // Rotation only. Hand, UI and title frames are never accumulated.
+            reprojection.set(previousView).mul(new Matrix4f(curr).invert());
+            previousView.set(curr);
+            exposureTime=stamp;eyeAtExposure=camera.pos;
+            float shutter=cut?0:(float)Math.min(.66,.016/Math.max(.002,gap));
+            pass(SANCTUARY_FADE,main,(float)tick,shutter,view(sanctuaryFrame),null,null,null,null);
         }catch(RuntimeException error){
             postFailed=true;
             org.slf4j.LoggerFactory.getLogger("jurumarble_ui").error("성소 화면 효과 오류",error);
@@ -274,8 +306,9 @@ public final class Cine {
 		try {
 			// 실제 스킨과 배경도 RGBA8 렌더 타깃이다. 다른 포맷을 쓰면 드라이버가 다시 컴파일한다.
 			source = size(null, "star_sample", 320, 64, false);
-			target = size(null, "star_preview", 64, 36, false);
+			target = film(null,64,36);
 			starPass(target, 1, source, source, source);
+			warmPrint(target,true);
 			starsPrepared = true;
 		} catch (RuntimeException e) {
 			org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("별 보기 사전 준비 실패", e);
@@ -301,10 +334,11 @@ public final class Cine {
 			var actor = textures.getTexture(Identifier.withDefaultNamespace("textures/entity/player/wide/steve.png")).getTextureView();
 			atlas = size(null, "coaster_skins", 320, 64, false);
 			pass(SKINS, atlas, 5, 0, actor, actor, actor, actor, actor);
-			target = size(null, "coaster_preview", 64, 36, false);
+			target = film(null,64,36);
 			var sky = textures.getTexture(id("textures/sanctuary/starpath.png")).getTextureView();
 			var clouds = textures.getTexture(kr.jurumarble.ui.CloudPass.ID).getTextureView();
 			pass(COASTER, target, 0, 8, view(atlas), view(atlas), sky, clouds, null);
+            warmPrint(target,false);
 		} catch (RuntimeException e) {
 			org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("열차 사전 준비 실패", e);
 		} finally {
@@ -420,7 +454,7 @@ public final class Cine {
 		// draw()가 기록한 뒤 paint()에서 해상도를 조절하면 예전 화면을 이번 프레임에도 사용한다.
 		free(previousStarFrame);
 		previousStarFrame = null;
-		if (kind.equals("star") && out != null && (out.width != width || out.height != height)) {
+		if ((kind.equals("star") || kind.equals("coaster")) && out != null && (out.width != width || out.height != height)) {
 			previousStarFrame = out;
 			out = null;
 		}
@@ -441,7 +475,9 @@ public final class Cine {
 			case "star" -> {
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
-				starPass(out, Math.min(10, crowd.size()), skins, skins2 == null ? skins : skins2, still == null ? skins : still);
+				negative=film(negative,width,height);
+				starPass(negative, Math.min(10, crowd.size()), skins, skins2 == null ? skins : skins2, still == null ? skins : still);
+				printFilm(negative,out,true);
 				starsPrepared = true;
 			}
 			case "coaster" -> {
@@ -449,7 +485,9 @@ public final class Cine {
 				skins = skins(skins, 0, 4);
 				if (crowd.size() > 5) skins2 = skins(skins2, 5, 5);
 				var sky = mc.getTextureManager().getTexture(id("textures/sanctuary/starpath.png")).getTextureView();
-                pass(COASTER, out, plan.length>4?plan[4]:0, Math.min(9, crowd.size()), view(skins), view(skins2), sky, plan.length>5?mc.getTextureManager().getTexture(kr.jurumarble.ui.CloudPass.ID).getTextureView():view(still), null);
+                negative=film(negative,width,height);
+                pass(COASTER, negative, plan.length>4?plan[4]:0, Math.min(9, crowd.size()), view(skins), view(skins2), sky, plan.length>5?mc.getTextureManager().getTexture(kr.jurumarble.ui.CloudPass.ID).getTextureView():view(still), null);
+                printFilm(negative,out,false);
                 painted=true;
 			}
 			default -> pass(WARP, out, ready ? 1 : 0, 0, view(ship[0]), view(ship[1]), view(ship[2]), null, null);
@@ -482,7 +520,7 @@ public final class Cine {
 
 	private static void pass(RenderPipeline p, RenderTarget to, float sx, float sy, GpuTextureView... tex) {
 		Minecraft mc = Minecraft.getInstance();
-		int slot = p==FOG?7:p==FOG_MIX?8:p == SANCTUARY_FADE ? 6 : p == BAKE ? (int) sx : p == SKINS ? skinSlot : 3;
+		int slot = p==PRINT?9:p==FOG?7:p==FOG_MIX?8:p == SANCTUARY_FADE ? 6 : p == BAKE ? (int) sx : p == SKINS ? skinSlot : 3;
 		if (UBO[slot] == null) UBO[slot] = new MappableRingBuffer(() -> "jurumarble cine", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 128 + 64);
 		MappableRingBuffer ubo = UBO[slot];
 		try (var m = ubo.currentBuffer().map(false, true)) {
@@ -490,8 +528,8 @@ public final class Cine {
             Vec3 origin=fog?fogEye:cam;
 			boolean preview = p == COASTER && kind.isEmpty();
 			float[] cues = preview ? new float[]{2.1f, 1.18f, 17.05f, 8, 0, 1} : plan;
-            Std140Builder.intoBuffer(m.data()).putMat4f(fog?fogInv:inv).putMat4f(fwd)
-					.putVec4(preview || p == STAR && kind.isEmpty() ? 0f : now(), preview ? 20.85f : len, (float) to.width / to.height, at % 1000 / 10f)
+            Std140Builder.intoBuffer(m.data()).putMat4f(p==SANCTUARY_FADE?reprojection:fog?fogInv:inv).putMat4f(fwd)
+					.putVec4(preview || (p == STAR || p == PRINT) && kind.isEmpty() ? 0f : now(), preview ? 20.85f : len, (float) to.width / to.height, at % 1000 / 10f)
 					.putVec4(sx, sy, p == STAR ? wishCount : p == COASTER ? (cues.length > 5 ? cues[5] : 0) : crop, mc.options.screenEffectScale().get().floatValue())
 					.putVec4((float) origin.x, (float) origin.y, (float) origin.z, wide)
 					.putVec4(p == STAR || p == COASTER ? cues[0] : (float) CORE.x, p == STAR || p == COASTER ? cues[1] : (float) CORE.y, p == STAR || p == COASTER ? cues[2] : (float) CORE.z, p == STAR || p == COASTER ? cues[3] : 0);

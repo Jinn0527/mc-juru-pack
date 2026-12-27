@@ -21,5 +21,5 @@ abstract class CineMixin {
 	private void jurumarble$cineAfter(CallbackInfo ci) { Cine.afterWorld(); }
 
 	@Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
-	private void jurumarble$cineNoHand(CallbackInfo ci) { if (Cine.filming()) ci.cancel(); }
+	private void jurumarble$cineNoHand(CallbackInfo ci) { if (Cine.filming() || kr.jurumarble.ui.SanctuarySky.scriptedCamera()) ci.cancel(); }
 }

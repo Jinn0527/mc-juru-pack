@@ -11,5 +11,14 @@
   "star.shower": { "sounds": ["jurumarble_ui:star/shower"] },
   "star.tap": { "sounds": ["jurumarble_ui:star/tap"] },
   "star.wake": { "sounds": ["jurumarble_ui:star/wake"] },
-  "star.trail": { "sounds": ["jurumarble_ui:star/trail"] }
+  "star.trail": { "sounds": ["jurumarble_ui:star/trail"] },
+  "shore.wish": {"sounds": [{"name": "jurumarble_ui:shore/wish", "preload": true}]},
+  "shore.pour": {"sounds": [{"name": "jurumarble_ui:shore/pour", "preload": true}]},
+  "shore.turn": {"sounds": [{"name": "jurumarble_ui:shore/turn", "preload": true}]},
+  "shore.foundation": {"sounds": [{"name": "jurumarble_ui:shore/foundation", "preload": true}]},
+  "shore.vault": {"sounds": [{"name": "jurumarble_ui:shore/vault", "preload": true}]},
+  "shore.leaves": {"sounds": [{"name": "jurumarble_ui:shore/leaves", "preload": true}]},
+  "shore.keep": {"sounds": [{"name": "jurumarble_ui:shore/keep", "preload": true}]},
+  "shore.air": {"sounds": [{"name": "jurumarble_ui:shore/air", "preload": true}]},
+  "shore.pass": {"sounds": [{"name": "jurumarble_ui:shore/pass", "preload": true}]}
 }

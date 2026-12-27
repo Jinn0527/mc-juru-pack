@@ -70,12 +70,18 @@ public final class SanctuarySky {
     public static Pose approach(float partial){
         var eye=net.minecraft.client.Minecraft.getInstance().player.getEyePosition(partial);
         double k=ramp((System.nanoTime()-approachStart)/1300000000.);
+        var shot=SanctuaryGiver.shot();
+        if(shot!=null && k>=1)return shot;
         double x=eye.x+(10.5*sin(toRadians(-24))-eye.x)*k;
         double z=eye.z-.65+(18-10.5*cos(toRadians(-24))-eye.z+.65)*k;
         double y=eye.y+(207-eye.y)*k;
         return new Pose(x,y,z,(float)toDegrees(atan2(x,18-z)),
             (float)toDegrees(atan2(y-184-15*k,hypot(x,18-z))));
     }
+    public static boolean scriptedCamera(){
+        return orbiting() || approaching() || GroveShot.active() || backTick()>=0 || MemoryScene.returning();
+    }
+    public static boolean canGrade(){return orbiting() || approaching() || GroveShot.active();}
     public static boolean filming(){return filming && active() && mode==2;}
     public record Pose(double x,double y,double z,float yaw,float pitch){}
     private static double ramp(double t){
@@ -90,7 +96,7 @@ public final class SanctuarySky {
     // Align to the rotation axis before the turn. Switch cameras under black after the roof settles.
     private static byte[] layers;
     // Triangular smoothing across adjacent layers keeps the tracking shot continuous.
-    private static double layerRise(double t){
+    static double rise(double t){
         if(layers==null)return ramp((t-68)/212);
         double sum=0,weight=0;
         for(int k=(int)floor(t)-11;k<=(int)floor(t)+12;k++){
@@ -116,13 +122,17 @@ public final class SanctuarySky {
         double push=ramp((tick-80)/34), fall=clamp((tick-108)/52,0.,1.);
         // Reframe the near walkway before widening to the full orbit.
         double reveal=ramp((tick-154)/38), wide=ramp((tick-196)/50);
-        double rise=layerRise(elapsed-180),turn=ramp((tick-186)/(buildTicks()+12.));
-        double angle=toRadians(-2*push-12*reveal-13*wide+(buildTicks()==160?148:243)*turn);
-        double radius=40-34.25*push+50.25*reveal+38*wide;
+        double rise=rise(elapsed-180),turn=ramp((tick-174)/(buildTicks()+16.));
+        double crown=buildTicks()==160?ramp((elapsed-308)/65):0;
+        double sweep=buildTicks()==160?ramp((elapsed-239)/102):0;
+        double angle=toRadians(-2*push-12*reveal-13*wide+(buildTicks()==160?86:243)*turn+9*crown);
+        double radius=40-34.25*push+50.25*reveal+30*wide+10*crown;
         double grain=17.94-(17.94-8.15)*fall*fall;
-        double height=5*(1-ramp((elapsed-100)/26))+16.5+(grain-16.5)*push+(13-grain)*reveal+(10+41*rise)*wide;
+        double height=5*(1-ramp((elapsed-100)/26))+16.5+(grain-16.5)*push+(13-grain)*reveal+(11+25*rise+16*sweep)*wide;
         double bottom=atan2(height,radius-45), top=atan2(height-max(20,37*rise),radius+45);
         double pitch=toRadians(11)*reveal*(1-wide)+(bottom+top)*.5*wide;
+        // The last lift holds the lantern on the axis of the completed dome.
+        pitch+=(atan2(height-19,radius)-pitch)*crown;
         return new Pose(radius*sin(angle),168+height,18-radius*cos(angle),
             (float)toDegrees(angle),(float)toDegrees(pitch));
     }
@@ -160,7 +170,12 @@ public final class SanctuarySky {
         public Type<Audio> type(){return ID;}
         void write(FriendlyByteBuf b){b.writeByte(id);b.writeFloat(volume);b.writeFloat(pitch);}
         static Audio read(FriendlyByteBuf b){return new Audio(b.readUnsignedByte(),b.readFloat(),b.readFloat());}
+        private static final String[] SCORE={"wish","pour","turn","foundation","vault","leaves","keep","air","pass"};
         void play(){
+            Identifier sound;
+            if(id>=5 && id<5+SCORE.length)sound=Identifier.parse("jurumarble_ui:shore."+SCORE[id-5]);
+            else if(id==14 || id==15)sound=Identifier.parse("jurumarble:garden.clock."+(id==14?"rewind":"stop"));
+            else {
             var event=switch(id){
                 case 0 -> SoundEvents.WOODEN_TRAPDOOR_OPEN;
                 case 1 -> SoundEvents.SAND_PLACE;
@@ -169,10 +184,13 @@ public final class SanctuarySky {
                 case 4 -> SoundEvents.AMETHYST_BLOCK_CHIME;
                 default -> null;
             };
-            if(event==null || !(volume>0 && volume<=1 && pitch>=.5f && pitch<=2))return;
+            if(event==null)return;
+            sound=event.location();
+            }
+            if(!(volume>0 && volume<=1 && pitch>=.5f && pitch<=2))return;
             // Relative playback follows the listener through camera cuts, without world falloff.
             net.minecraft.client.Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
-                event.location(),SoundSource.MASTER,volume,pitch,SoundInstance.createUnseededRandom(),
+                sound,SoundSource.MASTER,volume,pitch,SoundInstance.createUnseededRandom(),
                 false,0,SoundInstance.Attenuation.NONE,0,0,0,true));
         }
     }
@@ -200,7 +218,7 @@ public final class SanctuarySky {
         return min(back.tick+16.,backTime.at(System.nanoTime()));
     }
     public static boolean gardenHud(net.minecraft.client.gui.GuiGraphicsExtractor g){
-        if(MemoryScene.hud(g))return true;
+        if(MemoryScene.hud(g) || GroveShot.active())return true;
         double t=backTick();
         if(t<0)return false;
         GardenDial.date(g,t);
@@ -210,6 +228,8 @@ public final class SanctuarySky {
     }
     public static Pose gardenView(){
         var photo=MemoryScene.camera();if(photo!=null)return photo;
+        var grove=GroveShot.camera();
+        if(grove!=null)return grove;
         if(MemoryScene.returning()){
             double f=MemoryScene.returnTime();
             double begin=1-ramp(f/48), end=ramp((f-326)/52);
@@ -227,6 +247,8 @@ public final class SanctuarySky {
     }
     static void init(){
         SanctuaryMotion.init();
+        WishLights.init();
+        GroveShot.init();
         MemoryScene.init();
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.parse("jurumarble:garden_transition"),(g,dt)->{
@@ -269,7 +291,7 @@ public final class SanctuarySky {
             if(m.mode()==3 || m.mode()==0)kr.jurumarble.ui.mafia.CoasterShow.entrance(m.mode()==3);
             if(m.mode()==3)return;
             sync(m.mode(),m.tick());expires=System.nanoTime()+3500000000L;mode=m.mode();if(mode==0)camera(true);});
-        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{SanctuaryMotion.reset();revealAt=0;back=null;gardenLevel=null;SanctuaryTransfer.reset();SanctuaryGiver.clear();camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
+        ClientPlayConnectionEvents.DISCONNECT.register((a,b)->{GroveShot.clear();SanctuaryMotion.reset();revealAt=0;back=null;gardenLevel=null;SanctuaryTransfer.reset();SanctuaryGiver.clear();camera(true);approaching=false;filming=false;mode=0;expires=0;kr.jurumarble.ui.mafia.CoasterShow.ride(false,java.util.List.of());});
         LevelRenderEvents.COLLECT_SUBMITS.register(SanctuarySky::draw);
     }
     static void draw(LevelRenderContext ctx){

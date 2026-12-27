@@ -1254,7 +1254,14 @@ void main() {
         old += stars(normalize(vec3(c.x * T.z, c.y + 1.1, -1.4)), 0.0015) * down * smoothstep(0.25, 0.9, texCoord.y) * sat(t * 1.4 - 0.4);
     }
     col = into > 0.0 ? scene(c) : vec3(0);
-    col = grade(col * 1.5 * (1.0 - 0.26 * dot(c, c) * 0.5));
+    col *= 1.5 * (1.0 - 0.26 * dot(c, c) * 0.5);
+    // Zero alpha in the private FP16 target denotes scene light. Photos,
+    // lettering and transitions are already graded, with alpha one.
+    if(winterWish() && into>=1. && t<69.32 && (t<23.66 || t>24.51)){
+        fragColor=vec4(max(col,vec3(0.)),0.);
+        return;
+    }
+    col=grade(col);
     col = mix(pow(old, vec3(1.0 / 1.8)), col, into);
     if(winterWish()){
         float glint=windowAt(23.66,24.,24.01,24.51);

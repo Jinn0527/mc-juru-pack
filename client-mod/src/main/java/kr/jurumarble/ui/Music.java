@@ -72,6 +72,7 @@ public final class Music {
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> {
 			waiting = null;
+			construction = null;
 			offered.clear();
 			partial.clear();
 			got.clear();
@@ -121,6 +122,34 @@ public final class Music {
 		return null;
 	}
 
+	// The construction cue starts nine seconds into the local file. Decode it
+	// once during the train so the render/audio threads do no seeking at the cut.
+	private record Prepared(Path path, AudioFormat format, byte[] data) {}
+	private static CompletableFuture<Prepared> construction;
+	private static Prepared prepare(Path path) {
+		try (var in = Files.newInputStream(path); var ogg = new JOrbisAudioStream(in)) {
+			var format = ogg.getFormat();
+			int stride = format.getFrameSize();
+			int skip = Math.round(format.getSampleRate() * 9) * stride;
+			if (stride <= 0 || skip <= 0 || skip > 4_000_000) return null;
+			var pcm = new java.io.ByteArrayOutputStream();
+			while (pcm.size() < 16_000_000) {
+				var block = ogg.read(65536);
+				if (block == null || !block.hasRemaining())
+					return pcm.size() == 0 ? null : new Prepared(path, format, pcm.toByteArray());
+				int discard = Math.min(block.remaining(), skip);
+				skip -= discard;
+				block.position(block.position() + discard);
+				var bytes = new byte[block.remaining()];
+				block.get(bytes);
+				pcm.write(bytes);
+			}
+		} catch (IOException | RuntimeException problem) {
+			LOG.warn("성소 건축 음원 준비 실패, 일반 재생으로 전환", problem);
+		}
+		return null;
+	}
+
 	/** 다른 곡이 나오는 중이면 fade 동안 겹쳐서 바뀜 */
 	static void play(String id, float start, float fade, float volume) {
 		waiting = null;
@@ -134,6 +163,16 @@ public final class Music {
 		if (now != null) now.fadeOut(Math.max(0.3f, fade));
 		resumes = 0;
 		now = new Song(f, start, fade, Math.max(0, Math.min(1, volume)));
+		if ("sanc_stars_b".equals(id) && start == 9f && construction != null) {
+			var data = construction.getNow(null);
+			if (data != null && data.path.equals(f)) now.prepared = data;
+		}
+		construction = null;
+		if ("sanc_stars_a".equals(id)) {
+			var next = find("sanc_stars_b");
+			if (next != null) construction = CompletableFuture.supplyAsync(() -> prepare(next),
+					net.minecraft.util.Util.nonCriticalIoPool()).exceptionally(error -> null);
+		}
 		Minecraft.getInstance().getSoundManager().play(now);
 	}
 
@@ -146,6 +185,7 @@ public final class Music {
 	}
 
 	static void stop(float fade) {
+		construction = null;
 		waiting = null;
 		if (now != null) now.fadeOut(fade);
 		now = null;
@@ -165,6 +205,7 @@ public final class Music {
 
 	private static final class Song extends AbstractTickableSoundInstance {
 		final Path path;
+		Prepared prepared;
 		final float start, fadeIn, target;
 		final long born = System.currentTimeMillis();
 		volatile boolean ended;
@@ -201,6 +242,24 @@ public final class Music {
 		}
 
 		@Override public CompletableFuture<AudioStream> getAudioStream(SoundBufferLibrary lib, Identifier id, boolean repeat) {
+			var ready = prepared;
+			prepared = null;
+			if (ready != null) {
+				LOG.info("성소 건축 음원 사전 준비 완료");
+				return CompletableFuture.completedFuture(new AudioStream() {
+					private int offset;
+					@Override public AudioFormat getFormat() { return ready.format; }
+					@Override public ByteBuffer read(int size) {
+						int count = Math.min(size, ready.data.length - offset);
+						if (count <= 0) { ended = true; return null; }
+						var out = ByteBuffer.allocateDirect(count);
+						out.put(ready.data, offset, count);
+						offset += count;
+						return out.flip();
+					}
+					@Override public void close() {}
+				});
+			}
 			return CompletableFuture.supplyAsync(() -> {
 				try {
 					JOrbisAudioStream ogg = new JOrbisAudioStream(Files.newInputStream(path));

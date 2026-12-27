@@ -53,6 +53,29 @@ final class SanctuaryGiver {
         else start+=(target-start)/4;
         giver=a; second=b;
     }
+    static SanctuarySky.Pose shot(){
+        if(giver==null || count!=4)return null;
+        double t=(System.nanoTime()-start)*2.e-8;
+        return pourView(index,t);
+    }
+    // Each 148 tick take has the same duration. Hold a common axis through
+    // both close-ups so the grain always travels from the same pair of hands.
+    static SanctuarySky.Pose pourView(int pair,double tick){
+        double k=ease(tick/148),tip=ease((tick-27)/28)-ease((tick-96)/27);
+        return switch(pair){
+            case 0 -> GroveShot.aim(-4.27+4.9*k,207-1.62*k,8.41-.84*k,0,199+1.24*k,18);
+            case 1 -> GroveShot.aim(2.75-4.6*k,203.27-.36*tip,13.53+1.74*tip,
+                -.13-.61*tip,203.35-1.06*tip,20.45);
+            case 2 -> GroveShot.aim(-.34+1.62*k,195.57+1.17*k,16.02+.16*k,
+                -.43,203.31,20.18);
+            default -> {
+                double retreat=ease((tick-73)/75);
+                double a=Math.toRadians(22-46*k),r=9.5+1.0*retreat;
+                yield GroveShot.aim(r*Math.sin(a),204.58+2.42*retreat,18-r*Math.cos(a),
+                    0,201.68-2.68*retreat,18+2.03*(1-retreat));
+            }
+        };
+    }
     static void clear(){giver=second=null;normal=slim=null;}
     private static float ease(double v){
         float f=(float)Math.clamp(v,0.,1.);

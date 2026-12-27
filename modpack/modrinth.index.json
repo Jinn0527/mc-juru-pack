@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.117",
+    "versionId": "1.8.118",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (음성 채팅 + Fresh Animations + 셰이더)",
     "files": [
@@ -278,15 +278,15 @@
         {
             "path": "juru-media/memory.zip",
             "hashes": {
-                "sha1": "f1bb4e292fd0ab2cd97ab14764b96bcd07cc27e2",
-                "sha512": "d870a7f28f34079733039fa561cab85dc4a99f430bdc3080ea6c4c229156448400bf4bad96b2d05225142b70dcf34d508138404f84fe6174f633f1720c8e38c8"
+                "sha1": "274c35ca99c1139e74c3f601ec1ac8ba1b4cd574",
+                "sha512": "6c19c6c5105beef63fdece43da78960bcdf0b708fd7bf0836743f01cb687f5526748ed3fa5180f6c854c497d9ad42d6529804ec660ffcb4abbcb22202e63e7c0"
             },
             "env": {
                 "client": "required",
                 "server": "unsupported"
             },
             "downloads": [
-                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/memory-d870a7f28f34.zip"
+                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/memory-6c19c6c5105b.zip"
             ],
             "fileSize": 132195513
         },
