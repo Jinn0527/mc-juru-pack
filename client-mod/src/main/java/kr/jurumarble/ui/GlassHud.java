@@ -88,6 +88,17 @@ public final class GlassHud {
         g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, FROST, x,y,w,h,color);
     }
 
+    public static void selectedSlot(GuiGraphicsExtractor g, int x, int y) {
+        // 기존 마스크의 9px 모서리만 3px로 줄이고 구분선 안쪽 19×20은 유지한다.
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x, y);
+        pose.scale(1f / 3, 1f / 3);
+        g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, FROST,
+                0, 0, 19 * 3, 20 * 3, 0xe62c2e35);
+        pose.popMatrix();
+    }
+
     public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int style, int alpha) {
         int color = switch(style) {
             case 1 -> 0x997c674f;

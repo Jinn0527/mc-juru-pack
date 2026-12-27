@@ -18,7 +18,7 @@ abstract class GlassHotbarMixin {
             GlassHud.card(g,x-3,y-3,w+6,h+3);
             for (int i=1;i<9;i++) g.fill(x+20*i,y+3,x+20*i+1,y+18,0x25ffffff);
         } else if (GlassHud.active() && id.getPath().equals("hud/hotbar_selection")) {
-            GlassHud.panel(g,x+1,y+1,22,21,2,255);
+            GlassHud.selectedSlot(g,x+2,y+1);
         } else original.call(g,pipeline,id,x,y,w,h);
     }
 }
