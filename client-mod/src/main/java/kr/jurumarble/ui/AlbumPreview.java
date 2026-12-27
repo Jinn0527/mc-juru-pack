@@ -39,7 +39,7 @@ final class AlbumPreview implements AutoCloseable {
             screen=new DynamicTexture("Private album preview",FinaleStream.SIDE,FinaleStream.SIDE,false);
             Minecraft.getInstance().getTextureManager().register(ID,screen);
         }
-        if(movie.read(frame,screen.getPixels().getPixelBytes())>=0)screen.upload();
+        int decoded=movie.read(frame,screen.getPixels().getPixelBytes());
         for(var it=preparing.entrySet().iterator();it.hasNext();){
             var e=it.next();
             if(!e.getValue().isDone())continue;
@@ -50,7 +50,8 @@ final class AlbumPreview implements AutoCloseable {
         var alternate=shots.frame(frame);
         double t=frame/60.;
         int slot=FinaleShots.cut(frame);
-        if(alternate!=null)ReunionFilm.alternate(g,alternate,t,frame);
+        if(decoded>=0&&!shots.blending(frame))screen.upload();
+        if(alternate!=null)shots.draw(g,screen.getTextureView(),null,t,frame);
         else if(AlbumDraft.editable(slot)&&d.slots[slot]!=null){
             double k=(frame-FinaleShots.START[slot-1])/(double)(FinaleShots.START[slot]-FinaleShots.START[slot-1]-1);
             int side=Math.min(g.guiWidth(),g.guiHeight());

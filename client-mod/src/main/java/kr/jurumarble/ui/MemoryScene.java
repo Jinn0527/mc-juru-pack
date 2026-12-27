@@ -220,12 +220,13 @@ public final class MemoryScene {
     private static void drawFinale(GuiGraphicsExtractor g,double t){
         int frame=(int)(t*FinaleStream.FPS);
         int decoded=finale.read(frame,texture.getPixels().getPixelBytes());
-        if(decoded>=0){decodedFrame=decoded;texture.upload();}
+        if(decoded>=0)decodedFrame=decoded;
         adjustVolume();
         var alternate=shots.frame(frame);
+        if(decoded>=0&&!shots.blending(frame))texture.upload();
         var portrait=group.frame(frame,decodedFrame);
         if(portrait!=null)ReunionFilm.portrait(g,portrait,t);
-        else if(alternate!=null)ReunionFilm.alternate(g,alternate,t,frame);
+        else if(alternate!=null)shots.draw(g,texture.getTextureView(),FinaleShots.cut(frame)==2?group.frame(0,0):null,t,frame);
         else ReunionFilm.finale(g,texture.getTextureView(),t);
     }
     private static void start(int next){

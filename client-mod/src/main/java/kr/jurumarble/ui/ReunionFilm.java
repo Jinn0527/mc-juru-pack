@@ -32,6 +32,11 @@ final class ReunionFilm {
     static void alternate(GuiGraphicsExtractor g,GpuTextureView texture,double t,int frame){
         draw(g,texture,t,CUSTOM+frame-FinaleShots.START[FinaleShots.cut(frame)-1]);
     }
+    static void editor(GuiGraphicsExtractor g,GpuTextureView view,int frame,boolean still){
+        int data=((still?253:254)<<24)|((CUSTOM+frame)<<16);
+        ((GuiBlitInvoker)g).jurumarble$blit(PIPE,view,
+            RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),18,37,278,297,0,1,0,1,data);
+    }
     static void portrait(GuiGraphicsExtractor g,GpuTextureView texture,double t){
         draw(g,texture,t,CAMERA);
         double frame=t*FinaleStream.FPS;

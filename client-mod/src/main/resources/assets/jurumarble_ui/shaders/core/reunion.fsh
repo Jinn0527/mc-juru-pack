@@ -169,6 +169,48 @@ float portrait(float t){
         -.039*gate(t,21.85,29.7,1.85)
         -.025*smoothstep(33.42,36.7,t);
 }
+vec4 track(int i,ivec2 dim){
+    return texelFetch(Sampler0,ivec2(i%dim.x,dim.x+i/dim.x),0);
+}
+float opacity=1.;
+vec2 position=vec2(0.);
+vec3 camera=vec3(.5,.5,1.);
+float angle=0.,phase=1.;
+int effect=0;
+void animate(int source,bool still){
+    ivec2 dim=textureSize(Sampler0,0);
+    int i=(source-3)*3;
+    camera=(track(i,dim).rgb*256.+track(i+1,dim).rgb)/257.;
+    vec4 fx=round(track(i+2,dim)*255.);
+    angle=radians((fx.r*256.+fx.g-32768.)/90.);
+    effect=still?0:int(fx.b);
+    phase=smoothstep(0.,255.,fx.a);
+    if(effect==0||phase>=1.)return;
+    opacity=phase;
+    if(effect==2||effect==3)opacity=smoothstep(.36,.64,phase);
+    if(effect==4||effect==5){
+        position.x=(effect==4?1.:-1.)*(1.-phase);
+        opacity=1.;
+    }
+    if(effect==8||effect==9){
+        camera.z*=.56+.44*phase;
+        if(effect==9)angle+=1.15*(1.-phase);
+    }
+}
+float reveal(vec2 uv){
+    if(phase>=1.||effect==0)return 1.;
+    if(effect==4||effect==5)return smoothstep(-.003,.003,.5-abs(uv.x-.5-position.x));
+    float d=effect==6?length(uv-.5)*1.41421356:effect==7?abs(uv.x-.5)*2.:(uv.x+uv.y)*.5;
+    if(effect==6||effect==7||effect==10)return smoothstep(-.04,.04,phase*1.08-.04-d);
+    return opacity;
+}
+vec3 tone(vec3 color){
+    if(effect==2||effect==3){
+        float pulse=1.-smoothstep(0.,.5,abs(phase-.5));
+        return mix(color,effect==2?vec3(1.,.96,.88):vec3(.015,.009,.02),pulse);
+    }
+    return color;
+}
 vec3 photo(vec2 uv,int source) {
     if(source==1)uv=.5+(uv-.5)*(1280./1440.); // remove the baked black filmstrip, preserve the picture
     if(source==2){
@@ -177,18 +219,21 @@ vec3 photo(vec2 uv,int source) {
     }
     if(source>=3){
         ivec2 dim=textureSize(Sampler0,0);
-        int i=(source-3)*2;
-        vec3 hi=texelFetch(Sampler0,ivec2(i%dim.x,dim.x+i/dim.x),0).rgb;
-        i++;
-        vec3 lo=texelFetch(Sampler0,ivec2(i%dim.x,dim.x+i/dim.x),0).rgb;
-        vec3 camera=(hi*256.+lo)/257.;
-        uv=clamp((camera.xy+(uv-.5)*camera.z)*float(dim.x),.5,float(dim.x)-.5)/vec2(dim);
+        float c=cos(angle),s=sin(angle);
+        vec2 q=mat2(c,-s,s,c)*(uv-.5-position);
+        uv=clamp((camera.xy+q*camera.z/(abs(c)+abs(s)))*float(dim.x),.5,float(dim.x)-.5)/vec2(dim);
     }
     return textureLod(Sampler0,uv,0.).rgb; // Photon can leave camera alpha at zero.
 }
 void main(){
     ivec3 data=ivec3(round(vertexColor.rgb*255.));
     int source=data.x;
+    int mode=int(round(vertexColor.a*255.));
+    if(source>=3)animate(source,mode==253);
+    if(mode==253||mode==254){
+        fragColor=vec4(tone(photo(texCoord0,source)),reveal(texCoord0));
+        return;
+    }
     bool memory=source==0;
     float t=float(data.y*256+data.z)*.001;
     vec2 p=texCoord0;
@@ -266,5 +311,5 @@ void main(){
         color=mix(color,vec3(1.,.937,.84),shutter);
         color*=1.-smoothstep(2172./60.,2219./60.,t);
     }
-    fragColor=vec4(mix(color,panorama,openLake),1.);
+    fragColor=vec4(tone(mix(color,panorama,openLake)),reveal(uv));
 }

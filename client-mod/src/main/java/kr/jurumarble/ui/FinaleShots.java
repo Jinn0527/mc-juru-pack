@@ -42,6 +42,24 @@ final class FinaleShots {
     private final CompletableFuture<?>[] decoding=new CompletableFuture<?>[LAST+1];
     private DynamicTexture texture;
     private int shown;
+    private DynamicTexture previous;
+    private Identifier currentId,previousId;
+    private AlbumMotion motion;
+    private void forgetPrevious(){
+        if(previous!=null)Minecraft.getInstance().getTextureManager().release(previousId);
+        previous=null;
+    }
+    boolean blending(int frame){
+        return texture!=null&&motion!=null&&motion.effects().type()!=0&&frame-START[shown-1]<motion.effects().duration(START[shown]-START[shown-1]);
+    }
+    void draw(net.minecraft.client.gui.GuiGraphicsExtractor g,GpuTextureView film,GpuTextureView portrait,double t,int frame){
+        if(blending(frame)){
+            if(previous!=null)ReunionFilm.alternate(g,previous.getTextureView(),t,START[shown-1]-1);
+            else if(shown==2&&portrait!=null)ReunionFilm.portrait(g,portrait,t);
+            else ReunionFilm.finale(g,film,Math.min(t,(START[shown-1]-1)/60.));
+        }
+        ReunionFilm.alternate(g,texture.getTextureView(),t,frame);
+    }
 
     static int cut(int frame){
         int n=START.length;
@@ -68,11 +86,11 @@ final class FinaleShots {
     /** 받은 사진은 두고 화면에 쓰던 것만 정리한다. */
     void rewind(){
         for(int i=FIRST;i<=LAST;i++)drop(i);
-        release();
+        forgetPrevious();release();
         shown=0;
     }
     private void release(){
-        if(texture!=null)Minecraft.getInstance().getTextureManager().release(id);
+        if(texture!=null)Minecraft.getInstance().getTextureManager().release(currentId);
         texture=null;
     }
     private void drop(int slot){
@@ -95,29 +113,36 @@ final class FinaleShots {
             return pixels==null?null:new Image(pixels,w[0]);
         }finally{MemoryUtil.memFree(in);}
     }
-    // Two RGBA texels per frame hold the same camera path as the editor.
-    // Six rows fit the longest editable cut (188 frames) even at 64 pixels.
-    private static void path(ByteBuffer data,int side,int cut,byte[] jpeg){
-        var m=AlbumMotion.read(jpeg);
-        if(m==null)m=AlbumMotion.initial(cut);
+    // Three texels per frame. 9 rows fit 188 frames at the minimum width of 64.
+    static final int ROWS=9;
+    static void path(ByteBuffer data,int side,int cut,AlbumMotion m){
         int n=START[cut]-START[cut-1];
         for(int i=0;i<n;i++){
-            var v=m.at(i/(double)(n-1));
-            int offset=side*side*4+8*i;
+            double t=i/(double)(n-1);
+            var v=m.at(t);
+            int offset=side*side*4+12*i;
             int k=0;
             for(double value:new double[]{v.x(),v.y(),v.size()}){
                 int q=(int)Math.round(value*65535);
                 data.put(offset+k,(byte)(q>>>8));
                 data.put(offset+k+4,(byte)q);k++;
             }
+            int angle=(int)Math.round(m.effects().angle(t,m.pan())*90)+32768;
             data.put(offset+3,(byte)255);data.put(offset+7,(byte)255);
+            data.put(offset+8,(byte)(angle>>>8));data.put(offset+9,(byte)angle);
+            data.put(offset+10,(byte)m.effects().type());
+            data.put(offset+11,(byte)Math.round(255*Math.min(1,i/(double)m.effects().duration(n))));
         }
     }
     GpuTextureView frame(int frame){
         int cut=cut(frame);
         if(cut!=shown){
             if(shown>0 && shown<=LAST)drop(shown);
-            release();
+            forgetPrevious();
+            motion=has(cut)?AlbumMotion.read(jpegs[cut]):null;
+            if(texture!=null&&cut==shown+1&&motion!=null&&motion.effects().type()!=0){
+                previous=texture;previousId=currentId;texture=null;
+            }else release();
             shown=cut;
         }
         prepare(cut);
@@ -126,10 +151,13 @@ final class FinaleShots {
         if(texture==null){
             var job=decoding[cut];
             if(!job.isDone() || job.isCompletedExceptionally() || !(job.join() instanceof Image img))return null;
-            texture=new DynamicTexture("finale shot",img.side,img.side+6,false);
-            Minecraft.getInstance().getTextureManager().register(id,texture);
+            texture=new DynamicTexture("finale shot",img.side,img.side+ROWS,false);
+            currentId=Identifier.parse(id.toString()+"/"+cut);
+            Minecraft.getInstance().getTextureManager().register(currentId,texture);
             texture.getPixels().getPixelBytes().put(0,img.pixels,0,img.side*img.side*4);
-            path(texture.getPixels().getPixelBytes(),img.side,cut,jpegs[cut]);
+            motion=AlbumMotion.read(jpegs[cut]);
+            if(motion==null)motion=AlbumMotion.initial(cut);
+            path(texture.getPixels().getPixelBytes(),img.side,cut,motion);
             texture.upload();
         }
         return texture.getTextureView();
