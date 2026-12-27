@@ -70,3 +70,11 @@ def bakeGlass = tasks.register('bakeHourglass') {
     }
 }
 processResources { from(bakeGlass) }
+
+// Single source for both the vanilla fallback and the client mesh.
+processResources {
+    from('../assets/jurumarble/textures/item/tiny_sprout.png') {
+        into 'assets/jurumarble_ui/textures'
+        rename { 'seed.png' }
+    }
+}
