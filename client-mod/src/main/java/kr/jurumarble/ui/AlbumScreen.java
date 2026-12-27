@@ -26,6 +26,90 @@ final class AlbumScreen extends Screen {
     private Crop picked,drag;
     private AlbumPreview play;
     private AlbumKeys keys;
+    private Director director;
+    private boolean directable(){
+        return draft.canEdit()&&!scenes&&picked==null&&AlbumDraft.editable(selected)&&draft.slots[selected]!=null;
+    }
+    private final class Director {
+        final int slot=selected;
+        final Crop original=draft.slots[slot];
+        final double seconds=(FinaleShots.START[slot]-FinaleShots.START[slot-1])/60.;
+        AlbumMotion m=original.path(slot);
+        boolean end,playing;
+        double time;
+        long start;
+        int action;
+        void seek(double t){playing=false;time=Math.clamp(t,0,1);end=time>=.5;}
+        void adjust(double dx,double dy,double factor){
+            seek(end?1:0);
+            var v=(end?m.end():m.start()).adjust(dx,dy,factor);
+            m=new AlbumMotion(end?m.start():v,end?v:m.end(),m.pan(),m.zoom());
+        }
+        void drag(int x,int y,double dx,double dy){
+            if(action==1)adjust(dx/scale/260,dy/scale/260,1);
+            if(action==2)seek((x-18)/260.);
+            if(action==3||action==4){
+                double bias=Math.clamp((x-393)/90.,-1,1);
+                m=new AlbumMotion(m.start(),m.end(),action==3?bias:m.pan(),action==4?bias:m.zoom());
+            }
+        }
+        void click(int x,int y){
+            action=0;
+            if(inside(x,y,18,37,260,260))action=1;
+            else if(inside(x,y,12,302,272,18))action=2;
+            else if(inside(x,y,299,42,91,17))seek(0);
+            else if(inside(x,y,396,42,91,17))seek(1);
+            else if(inside(x,y,299,84,56,17))adjust(0,0,1/1.12);
+            else if(inside(x,y,359,84,66,17))adjust(0,0,1.12);
+            else if(inside(x,y,429,84,58,17))adjust(0,0,.01);
+            else if(inside(x,y,299,118,188,58))action=3;
+            else if(inside(x,y,299,199,188,58))action=4;
+            else if(inside(x,y,299,266,92,17)){
+                if(playing)playing=false;
+                else{if(time>=1)time=0;start=System.nanoTime()-(long)(time*seconds*1e9);playing=true;}
+            }else if(inside(x,y,396,266,91,17)){m=AlbumMotion.initial(slot);seek(0);}
+            else if(inside(x,y,299,312,70,17))director=null;
+            else if(inside(x,y,374,312,113,17)&&draft.canEdit()&&original==draft.slots[slot]){
+                draft.change(slot,original.animated(m),0);director=null;
+            }
+            if(action>1)drag(x,y,0,0);
+        }
+        void graph(GuiGraphicsExtractor g,int y,String label,double bias,int color){
+            text(g,label,300,y-12,INK);
+            text(g,bias>.07?"초반 빠르게":bias<-.07?"후반 빠르게":"부드럽게",423,y-12,MUTED);
+            box(g,299,y,188,56,0xffebdabc);
+            for(int i=0;i<5;i++)box(g,303+45*i,y+3,1,40,0xffd3bf9c);
+            for(int i=0;i<=180;i++){
+                int h=(int)Math.round(38*AlbumMotion.curve(i/180.,bias));
+                box(g,303+i,y+41-h,1,2,color);
+            }
+            int x=303+(int)Math.round(time*180);
+            box(g,x,y+2,1,42,0x99744233);
+            box(g,x-2,y+40-(int)Math.round(38*AlbumMotion.curve(time,bias)),5,5,color);
+            box(g,303,y+49,180,1,MUTED);box(g,390+(int)Math.round(90*bias),y+46,7,7,color);
+        }
+        void draw(GuiGraphicsExtractor g){
+            if(playing){time=Math.min(1,(System.nanoTime()-start)/1e9/seconds);if(time>=1)seek(1);}
+            var view=m.at(time);
+            box(g,0,0,W,H,DARK);box(g,3,3,W-6,H-6,PALE);
+            text(g,"사진 연출    /    "+timing(slot),18,16,ACCENT);
+            box(g,15,34,266,266,DARK);original.draw(g,18,37,260,view);
+            box(g,18,309,260,3,0xffceb894);
+            int mark=(int)Math.round(260*time);
+            box(g,18,309,mark,3,ACCENT);box(g,15+mark,305,6,11,ACCENT);
+            text(g,String.format(Locale.ROOT,"%.2f / %.2f초",time*seconds,seconds),18,325,INK);
+            text(g,"사진 드래그로 이동 · 휠로 확대",119,325,MUTED);
+            button(g,299,42,91,"시작 구도",true,time==0);
+            button(g,396,42,91,"끝 구도",true,time==1);
+            center(g,String.format(Locale.ROOT,"%s    %.2f배",time==0?"시작":time==1?"끝":"미리보기",1/view.size()),393,68,INK);
+            button(g,299,84,56,"축소",true,false);button(g,359,84,66,"확대",true,false);button(g,429,84,58,"맞춤",true,false);
+            graph(g,118,"이동 속도",m.pan(),ACCENT);graph(g,199,"줌 속도",m.zoom(),0xff34625c);
+            button(g,299,266,92,playing?"일시 정지":time>=1?"다시 재생":"재생",true,true);
+            button(g,396,266,91,"기본 연출",true,false);
+            center(g,"곡선 아래 점을 좌우로 드래그",393,293,MUTED);
+            button(g,299,312,70,"취소",true,false);button(g,374,312,113,"적용 및 공유",draft.canEdit(),true);
+        }
+    }
     private int savedFor;
     private int discard=-1;
     private int focusPhoto;
@@ -71,6 +155,7 @@ final class AlbumScreen extends Screen {
         stopPreview();Album.send(10,token);draft.close();
     }
     @Override public void onClose(){
+        if(director!=null){director=null;return;}
         if(keys!=null){keys=null;return;}
         if(play!=null){stopPreview();return;}
         if(draft.saving)return;
@@ -78,7 +163,7 @@ final class AlbumScreen extends Screen {
         super.onClose();
     }
     void packet(int op,ByteBuffer data){
-        try{draft.receive(op,data);if(op==6)savedFor=35;if(op==19||op==20){savedFor=0;confirmRemove=false;drag=null;dragged=false;}}catch(RuntimeException e){draft.fail();}
+        try{draft.receive(op,data);if(op==6)savedFor=35;if(op==19||op==20){if(director!=null&&draft.slots[director.slot]!=director.original){director=null;Album.note("다른 촬영자가 이 장면을 수정했어요");}savedFor=0;confirmRemove=false;drag=null;dragged=false;}}catch(RuntimeException e){draft.fail();}
     }
     static int hit(int x,int y){
         if(x<X||y<Y||x>=X+C*5||y>=Y+C*5||(x-X)%C>=47||(y-Y)%C>=47)return 0;
@@ -123,9 +208,7 @@ final class AlbumScreen extends Screen {
             text(g,i==0?"사진 촬영":"사진첩 열기 / 닫기",124,y+5,INK);
             button(g,248,y,136,keys.listening==i?"입력 대기 중":keys.name(i),true,keys.listening==i);
         }
-        String quick=keys.name(0).equals("미지정")?"촬영 명령어   /성소 찰칵":Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage().getString()
-            +" + "+keys.name(0)+"   ·   화면을 열지 않고 공유";
-        text(g,font.plainSubstrByWidth(quick,260),124,173,MUTED);
+        text(g,"촬영하면 화면을 열지 않고 바로 공유해요",124,173,MUTED);
         button(g,124,191,95,"두 버튼 맞바꾸기",true,false);
         button(g,224,191,92,"마우스 4 / 5",true,false);
         button(g,321,191,63,"모두 해제",true,false);
@@ -164,6 +247,7 @@ final class AlbumScreen extends Screen {
             }
         }
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
+        if(director!=null){director.draw(g);g.pose().popMatrix();return;}
         if(play!=null){
             int frame=play.frame();
             if(frame>=2220)stopPreview();
@@ -207,8 +291,8 @@ final class AlbumScreen extends Screen {
         }
         if(draft.shelf.isEmpty())center(g,(Album.shutter.isUnbound()?"/성소 찰칵":Album.shutter.getTranslatedKeyMessage().getString())+" · 첫 사진 촬영",109,279,DARK);
         button(g,17,311,60,"다시 찍기",!draft.dirty()&&!draft.saving,false);
-        button(g,80,311,56,"구도 초기화",picked!=null,false);
-        button(g,139,311,66,"촬영 종료",!draft.dirty()&&!draft.saving,false);
+        button(g,80,311,56,picked!=null?"구도 초기화":"연출 편집",picked!=null||directable(),directable());
+        button(g,139,311,66,"앨범 닫기",!draft.dirty()&&!draft.saving,false);
         text(g,"엔딩 순서",X,15,INK);
         text(g,draft.count()+" / 23",302,15,ACCENT);
         button(g,350,10,65,scenes?"편집 보기":"기본 장면",true,false);
@@ -256,6 +340,7 @@ final class AlbumScreen extends Screen {
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice){
         int x=px(e.x()),y=py(e.y()),i=hit(x,y),n=shelf(x,y);
+        if(director!=null){if(e.button()==InputConstants.MOUSE_BUTTON_LEFT)director.click(x,y);return true;}
         if(keys==null&&!askClose&&!confirmRemove&&discard<0&&e.button()!=InputConstants.MOUSE_BUTTON_LEFT&&e.button()!=InputConstants.MOUSE_BUTTON_RIGHT&&
             Album.manage.matches(InputConstants.Type.MOUSE.getOrCreate(e.button()))){onClose();return true;}
         if(keys!=null){keyClick(x,y,e.button());return true;}
@@ -292,11 +377,12 @@ final class AlbumScreen extends Screen {
         }
         else if(inside(x,y,92,245,20,17)&&page>0)page--;
         else if(inside(x,y,183,245,20,17)&&(page+1)*5<draft.shelf.size())page++;
-        else if(inside(x,y,17,311,60,17)&&!draft.dirty()){super.onClose();Album.capture(false);}
+        else if(inside(x,y,17,311,60,17)&&!draft.dirty()){super.onClose();Album.capture();}
+        else if(inside(x,y,80,311,56,17)&&directable())director=new Director();
         else if(inside(x,y,80,311,56,17)&&picked!=null)picked=new Crop(picked.photo());
         else if(inside(x,y,139,311,66,17)&&!draft.dirty())onClose();
         else if(inside(x,y,350,10,65,17)){scenes=!scenes;picked=null;}
-        else if(inside(x,y,418,10,67,17)&&draft.ready)play=new AlbumPreview();
+        else if(inside(x,y,418,10,67,17)&&draft.ready)play=new AlbumPreview(draft);
         else if(inside(x,y,X,315,54,17)){draft.undo();picked=null;}
         else if(inside(x,y,296,315,48,17))clear(selected);
         else if(inside(x,y,348,315,55,17))onClose();
@@ -305,12 +391,14 @@ final class AlbumScreen extends Screen {
         return true;
     }
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+        if(director!=null){director.drag(px(e.x()),py(e.y()),dx,dy);return true;}
         if(pan&&picked!=null)picked=picked.adjust(dx/scale/174,dy/scale/174,1);
         if(drag!=null&&Math.abs(px(e.x())-sx)+Math.abs(py(e.y())-sy)>3)dragged=true;
         return true;
     }
     @Override public boolean mouseReleased(MouseButtonEvent e){
         int x=px(e.x()),y=py(e.y()),i=hit(x,y);
+        if(director!=null){director.action=0;return true;}
         if(dragged&&drag!=null){
             if(dragIndex>=0)place(i,drag);
             else if(AlbumDraft.editable(i)&&dragSlot!=i){draft.change(i,drag,dragSlot);selected=i;scenes=false;}
@@ -320,12 +408,14 @@ final class AlbumScreen extends Screen {
         return true;
     }
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){
+        if(director!=null){if(inside(px(x),py(y),18,37,260,260))director.adjust(0,0,Math.pow(1.12,dy));return true;}
         if(keys!=null||discard>=0||askClose||confirmRemove||play!=null||draft.saving)return true;
         if(picked!=null&&inside(px(x),py(y),24,43,174,174))picked=picked.adjust(0,0,Math.pow(1.15,dy));
         else if(inside(px(x),py(y),14,240,194,65))page=Math.clamp(page-(int)Math.signum(dy),0,Math.max(0,(draft.shelf.size()-1)/5));
         return true;
     }
     @Override public boolean keyPressed(KeyEvent e){
+        if(director!=null){if(e.key()==InputConstants.KEY_ESCAPE)director=null;return true;}
         if(keys!=null){
             if(e.key()==InputConstants.KEY_ESCAPE){
                 if(keys.listening>=0)keys.listening=-1;

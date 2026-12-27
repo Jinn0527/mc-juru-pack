@@ -116,6 +116,7 @@ final class AlbumDraft {
     boolean conflict(){return collided;}
     void close(){
         if(outgoing!=null)outgoing.cancel(false);
+        AlbumPhoto.clearDetail();
         for(var p:photos)p.release();
     }
 }

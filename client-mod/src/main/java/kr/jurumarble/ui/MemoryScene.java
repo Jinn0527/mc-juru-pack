@@ -225,7 +225,7 @@ public final class MemoryScene {
         var alternate=shots.frame(frame);
         var portrait=group.frame(frame,decodedFrame);
         if(portrait!=null)ReunionFilm.portrait(g,portrait,t);
-        else if(alternate!=null)ReunionFilm.alternate(g,alternate,t,shots.seen(frame));
+        else if(alternate!=null)ReunionFilm.alternate(g,alternate,t,frame);
         else ReunionFilm.finale(g,texture.getTextureView(),t);
     }
     private static void start(int next){

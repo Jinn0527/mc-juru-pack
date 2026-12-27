@@ -175,7 +175,15 @@ vec3 photo(vec2 uv,int source) {
         vec2 size=vec2(textureSize(Sampler0,0));
         uv=.5+(uv-.5)*(min(size.x,size.y)/size)*vec2(1.,-1.);
     }
-    if(source>=3)uv=.5+(uv-.5)*(1.-.06*float(source-3)/252.);
+    if(source>=3){
+        ivec2 dim=textureSize(Sampler0,0);
+        int i=(source-3)*2;
+        vec3 hi=texelFetch(Sampler0,ivec2(i%dim.x,dim.x+i/dim.x),0).rgb;
+        i++;
+        vec3 lo=texelFetch(Sampler0,ivec2(i%dim.x,dim.x+i/dim.x),0).rgb;
+        vec3 camera=(hi*256.+lo)/257.;
+        uv=clamp((camera.xy+(uv-.5)*camera.z)*float(dim.x),.5,float(dim.x)-.5)/vec2(dim);
+    }
     return textureLod(Sampler0,uv,0.).rgb; // Photon can leave camera alpha at zero.
 }
 void main(){

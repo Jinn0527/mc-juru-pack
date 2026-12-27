@@ -34,7 +34,9 @@ final class FinaleShots {
         void free(){STBImage.stbi_image_free(pixels);}
     }
 
-    private static final Identifier ID=Identifier.parse("jurumarble:finale_shot");
+    private final Identifier id;
+    FinaleShots(){this("jurumarble:finale_shot");}
+    FinaleShots(String name){id=Identifier.parse(name);}
     private final byte[][] jpegs=new byte[LAST+1][];
     private final int[] filled=new int[LAST+1];
     private final CompletableFuture<?>[] decoding=new CompletableFuture<?>[LAST+1];
@@ -70,7 +72,7 @@ final class FinaleShots {
         shown=0;
     }
     private void release(){
-        if(texture!=null)Minecraft.getInstance().getTextureManager().release(ID);
+        if(texture!=null)Minecraft.getInstance().getTextureManager().release(id);
         texture=null;
     }
     private void drop(int slot){
@@ -88,15 +90,28 @@ final class FinaleShots {
         try{
             in.put(jpeg).flip();
             int[] w={0},h={0},n={0};
-            if(!STBImage.stbi_info_from_memory(in,w,h,n) || w[0]!=h[0] || w[0]>MAX_SIDE)return null;
+            if(!STBImage.stbi_info_from_memory(in,w,h,n) || w[0]!=h[0] || w[0]<64 || w[0]>MAX_SIDE)return null;
             var pixels=STBImage.stbi_load_from_memory(in,w,h,n,4);
             return pixels==null?null:new Image(pixels,w[0]);
         }finally{MemoryUtil.memFree(in);}
     }
-    /** 사진이 보이는 비율(0~1). 원래 컷처럼 아주 천천히 다가가거나 물러난다. */
-    static float crop(int slot,double t){
-        double near=.94,p=slot%2==0?t:1-t;
-        return (float)(1-(1-near)*p);
+    // Two RGBA texels per frame hold the same camera path as the editor.
+    // Six rows fit the longest editable cut (188 frames) even at 64 pixels.
+    private static void path(ByteBuffer data,int side,int cut,byte[] jpeg){
+        var m=AlbumMotion.read(jpeg);
+        if(m==null)m=AlbumMotion.initial(cut);
+        int n=START[cut]-START[cut-1];
+        for(int i=0;i<n;i++){
+            var v=m.at(i/(double)(n-1));
+            int offset=side*side*4+8*i;
+            int k=0;
+            for(double value:new double[]{v.x(),v.y(),v.size()}){
+                int q=(int)Math.round(value*65535);
+                data.put(offset+k,(byte)(q>>>8));
+                data.put(offset+k+4,(byte)q);k++;
+            }
+            data.put(offset+3,(byte)255);data.put(offset+7,(byte)255);
+        }
     }
     GpuTextureView frame(int frame){
         int cut=cut(frame);
@@ -111,15 +126,12 @@ final class FinaleShots {
         if(texture==null){
             var job=decoding[cut];
             if(!job.isDone() || job.isCompletedExceptionally() || !(job.join() instanceof Image img))return null;
-            texture=new DynamicTexture("finale shot",img.side,img.side,false);
-            Minecraft.getInstance().getTextureManager().register(ID,texture);
+            texture=new DynamicTexture("finale shot",img.side,img.side+6,false);
+            Minecraft.getInstance().getTextureManager().register(id,texture);
             texture.getPixels().getPixelBytes().put(0,img.pixels,0,img.side*img.side*4);
+            path(texture.getPixels().getPixelBytes(),img.side,cut,jpegs[cut]);
             texture.upload();
         }
         return texture.getTextureView();
-    }
-    float seen(int frame){
-        double t=(frame-START[shown-1])/(double)(START[shown]-START[shown-1]);
-        return crop(shown,t*t*(3-2*t));
     }
 }

@@ -29,9 +29,8 @@ final class ReunionFilm {
     static void finale(GuiGraphicsExtractor g,GpuTextureView texture,double t){
         draw(g,texture,t,FILM);
     }
-    static void alternate(GuiGraphicsExtractor g,GpuTextureView texture,double t,float seen){
-        int zoom=Math.clamp(Math.round((1-seen)*(255-CUSTOM)/.06f),0,255-CUSTOM);
-        draw(g,texture,t,CUSTOM+zoom);
+    static void alternate(GuiGraphicsExtractor g,GpuTextureView texture,double t,int frame){
+        draw(g,texture,t,CUSTOM+frame-FinaleShots.START[FinaleShots.cut(frame)-1]);
     }
     static void portrait(GuiGraphicsExtractor g,GpuTextureView texture,double t){
         draw(g,texture,t,CAMERA);

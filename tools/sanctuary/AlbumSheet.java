@@ -28,7 +28,18 @@ class AlbumSheet {
                     }
                 }
                 if(n==(start[slot]+(slot==24?2220:start[slot+1]))/2){
-                    dest.drawImage(canvas,slot%5*side,slot/5*side,side,side,null);
+                    var frame=canvas.getSubimage(80,80,1280,1280);
+                    dest.drawImage(frame,slot%5*side,slot/5*side,side,side,null);
+                    var folder=Path.of("client-mod/src/main/resources/album");
+                    Files.createDirectories(folder);
+                    var writer=ImageIO.getImageWritersByFormatName("jpeg").next();
+                    try(var output=ImageIO.createImageOutputStream(folder.resolve((slot+1)+".jpg").toFile())){
+                        writer.setOutput(output);
+                        var params=writer.getDefaultWriteParam();
+                        params.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+                        params.setCompressionQuality(.97f);
+                        writer.write(null,new javax.imageio.IIOImage(frame,null,null),params);
+                    }finally{writer.dispose();}
                     if(++slot==25)break;
                 }
             }

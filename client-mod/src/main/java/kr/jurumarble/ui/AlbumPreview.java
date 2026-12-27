@@ -10,11 +10,20 @@ import net.minecraft.resources.Identifier;
 /** Private playback, without touching the shared event's decoder, artwork or audio clock. */
 final class AlbumPreview implements AutoCloseable {
     private static final Identifier ID=Identifier.parse("jurumarble_ui:album/film");
+    private final FinaleShots shots=new FinaleShots("jurumarble_ui:album/preview-shot");
+    private final java.util.Map<Integer,java.util.concurrent.CompletableFuture<byte[]>> preparing=new java.util.HashMap<>();
     private FinaleStream movie;
     private DynamicTexture screen;
     private volatile boolean failed,ready;
     private long started;
-    AlbumPreview(){
+    AlbumPreview(AlbumDraft draft){
+        for(int i=2;i<=24;i++){
+            var crop=draft.slots[i];
+            if(crop==null)continue;
+            preparing.put(i,java.util.concurrent.CompletableFuture.supplyAsync(()->{
+                try{return crop.encode();}catch(Exception ex){return null;}
+            },Album.WORK));
+        }
         Path file=Minecraft.getInstance().gameDirectory.toPath().resolve("juru-media/film.jf");
         if(Files.isRegularFile(file))movie=new FinaleStream(file,()->ready=true,e->failed=true);
         else failed=true;
@@ -31,21 +40,28 @@ final class AlbumPreview implements AutoCloseable {
             Minecraft.getInstance().getTextureManager().register(ID,screen);
         }
         if(movie.read(frame,screen.getPixels().getPixelBytes())>=0)screen.upload();
-        int slot=FinaleShots.cut(frame);
+        for(var it=preparing.entrySet().iterator();it.hasNext();){
+            var e=it.next();
+            if(!e.getValue().isDone())continue;
+            byte[] data=e.getValue().getNow(null);
+            if(data!=null)shots.receive(new FinaleShots.Part(e.getKey(),data.length,0,data));
+            it.remove();
+        }
+        var alternate=shots.frame(frame);
         double t=frame/60.;
-        if(AlbumDraft.editable(slot)&&d.slots[slot]!=null){
-            double k=(frame-FinaleShots.START[slot-1])/(double)(FinaleShots.START[slot]-FinaleShots.START[slot-1]);
-            float side=Math.min(g.guiWidth(),g.guiHeight());
-            int size=Math.round(side/FinaleShots.crop(slot,k*k*(3-2*k)));
-            int x=(g.guiWidth()-size)/2,y=(g.guiHeight()-size)/2;
-            int a=(int)((g.guiWidth()-side)/2),b=(int)((g.guiHeight()-side)/2);
-            g.enableScissor(a,b,a+(int)side,b+(int)side);
-            d.slots[slot].draw(g,x,y,size);
-            g.disableScissor();
+        int slot=FinaleShots.cut(frame);
+        if(alternate!=null)ReunionFilm.alternate(g,alternate,t,frame);
+        else if(AlbumDraft.editable(slot)&&d.slots[slot]!=null){
+            double k=(frame-FinaleShots.START[slot-1])/(double)(FinaleShots.START[slot]-FinaleShots.START[slot-1]-1);
+            int side=Math.min(g.guiWidth(),g.guiHeight());
+            var c=d.slots[slot];
+            c.draw(g,(g.guiWidth()-side)/2,(g.guiHeight()-side)/2,side,c.path(slot).at(k));
         }else ReunionFilm.finale(g,screen.getTextureView(),t);
         return true;
     }
     @Override public void close(){
+        preparing.values().forEach(job->job.cancel(false));
+        shots.clear();
         if(movie!=null)movie.close();
         if(screen!=null)Minecraft.getInstance().getTextureManager().release(ID);
     }

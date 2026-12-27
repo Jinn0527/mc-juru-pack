@@ -1,5 +1,8 @@
 package kr.jurumarble.ui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import kr.jurumarble.ui.mixin.GuiBlitInvoker;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.util.concurrent.*;
@@ -35,14 +38,45 @@ final class AlbumPhoto {
         if(image==null)throw new IOException();
         return image;
     }
-    static BufferedImage scale(BufferedImage src,int x,int y,int w,int h,int outW,int outH){
-        var dst=new BufferedImage(outW,outH,BufferedImage.TYPE_INT_RGB);
-        var g=dst.createGraphics();
-        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.drawImage(src,0,0,outW,outH,x,y,x+w,y+h,null);g.dispose();
-        return dst;
+    // Only the active preview needs a second, full-resolution texture.
+    private static AlbumPhoto detail;
+    private static final Identifier FULL=Identifier.parse("jurumarble_ui:album/detail");
+    private static CompletableFuture<BufferedImage> decoding;
+    private static int fullWidth,fullHeight;
+    static void clearDetail(){
+        if(fullWidth>0)Minecraft.getInstance().getTextureManager().release(FULL);
+        if(decoding!=null)decoding.cancel(false);
+        decoding=null;detail=null;fullWidth=fullHeight=0;
+    }
+    private boolean full(){
+        if(detail!=this){
+            clearDetail();
+            detail=this;
+            decoding=CompletableFuture.supplyAsync(()->{
+                try{
+                    if(sharedId>=0)return read();
+                    try(var stream=AlbumPhoto.class.getResourceAsStream("/album/"+(-sharedId)+".jpg")){
+                        return ImageIO.read(stream);
+                    }
+                }catch(Exception ex){return null;}
+            },Album.WORK);
+        }
+        if(decoding!=null&&decoding.isDone()){
+            var image=decoding.getNow(null);decoding=null;
+            if(image!=null){
+                upload(FULL,image);fullWidth=image.getWidth();fullHeight=image.getHeight();
+            }
+        }
+        return fullWidth>0;
+    }
+    private static void blit(GuiGraphicsExtractor g,Identifier id,int x,int y,int size,float u,float v,float w,float h){
+        var view=Minecraft.getInstance().getTextureManager().getTexture(id).getTextureView();
+        ((GuiBlitInvoker)g).jurumarble$blit(RenderPipelines.GUI_TEXTURED,view,
+            RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
+            x,y,x+size,y+size,u,u+w,v,v+h,0xffffffff);
     }
     void release(){
+        if(detail==this)clearDetail();
         if(width!=0)Minecraft.getInstance().getTextureManager().release(id);
         width=height=0;
         if(loading!=null)loading.cancel(false);
@@ -59,48 +93,69 @@ final class AlbumPhoto {
             try{
                 var im=read();int w=im.getWidth(),h=im.getHeight();
                 double f=Math.min(1,512.0/Math.max(w,h));
-                return scale(im,0,0,w,h,Math.max(1,(int)(w*f)),Math.max(1,(int)(h*f)));
+                return AlbumImages.resize(im,Math.max(1,(int)(w*f)),Math.max(1,(int)(h*f)));
             }catch(Exception ex){return null;}
         },Album.WORK);
         if(!loading.isDone())return false;
         var image=loading.getNow(null);loading=null;
         if(image==null){failed=true;return false;}
         width=image.getWidth();height=image.getHeight();
+        upload(id,image);
+        return true;
+    }
+    private static void upload(Identifier id,BufferedImage image){
+        int width=image.getWidth(),height=image.getHeight();
         var tex=new DynamicTexture("Album",width,height,false);
         var pixels=tex.getPixels();
-        for(int y=0;y<height;y++)for(int x=0;x<width;x++)pixels.setPixel(x,y,image.getRGB(x,y));
+        int[] row=new int[width];
+        for(int y=0;y<height;y++){
+            image.getRGB(0,y,width,1,row,0,width);
+            for(int x=0;x<width;x++)pixels.setPixel(x,y,row[x]);
+        }
         tex.upload();Minecraft.getInstance().getTextureManager().register(id,tex);
-        return true;
     }
     static void original(GuiGraphicsExtractor g,int slot,int x,int y,int size){
         int i=slot-1;
-        g.blit(RenderPipelines.GUI_TEXTURED,SHEET,x,y,(i%5)*192f,(i/5)*192f,size,size,192,192,960,960);
+        if(size>64){
+            var frame=detail!=null&&detail.sharedId==-slot?detail:new AlbumPhoto(-slot,null);
+            if(frame.full()){blit(g,FULL,x,y,size,0,0,1,1);return;}
+        }
+        blit(g,SHEET,x,y,size,(i%5*192+.5f)/960,(i/5*192+.5f)/960,191f/960,191f/960);
     }
-    record Crop(AlbumPhoto photo,double x,double y,double zoom){
-        Crop(AlbumPhoto p){this(p,.5,.5,1);}
+    record Crop(AlbumPhoto photo,double x,double y,double zoom,AlbumMotion motion){
+        Crop(AlbumPhoto p){this(p,.5,.5,1,p.sharedId==0?AlbumMotion.read(p.jpeg):null);}
         int side(int w,int h){return Math.max(1,(int)(Math.min(w,h)/zoom));}
         int pos(int w,int size,double center){return Math.clamp((int)Math.round(w*center-size*.5),0,w-size);}
         Crop adjust(double dx,double dy,double factor){
             int w=photo.width,h=photo.height;
             if(w==0)return this;
             double z=Math.clamp(zoom*factor,1,4),s=Math.min(w,h)/z;
-            return new Crop(photo,Math.clamp(x-dx*s/w,s/2/w,1-s/2/w),Math.clamp(y-dy*s/h,s/2/h,1-s/2/h),z);
+            return new Crop(photo,Math.clamp(x-dx*s/w,s/2/w,1-s/2/w),Math.clamp(y-dy*s/h,s/2/h,1-s/2/h),z,motion);
         }
+        Crop animated(AlbumMotion m){return new Crop(photo,x,y,zoom,m);}
+        AlbumMotion path(int slot){return motion==null?AlbumMotion.initial(slot):motion;}
         void draw(GuiGraphicsExtractor g,int left,int top,int size){
+            draw(g,left,top,size,motion==null?new AlbumMotion.View(.5,.5,1):motion.start());
+        }
+        void draw(GuiGraphicsExtractor g,int left,int top,int size,AlbumMotion.View v){
             if(!photo.ready()){
                 g.fill(left,top,left+size,top+size,photo.failed?0xff8a3931:0xff665848);
                 return;
             }
-            int w=photo.width,h=photo.height,s=side(w,h);
-            g.blit(RenderPipelines.GUI_TEXTURED,photo.id,left,top,pos(w,s,x),pos(h,s,y),size,size,s,s,w,h);
+            boolean large=size>64&&photo.full();
+            int w=large?fullWidth:photo.width,h=large?fullHeight:photo.height,s=side(w,h);
+            float a=(float)(s*v.size());
+            blit(g,large?FULL:photo.id,left,top,size,(float)(pos(w,s,x)+v.x()*s-a/2)/w,
+                (float)(pos(h,s,y)+v.y()*s-a/2)/h,a/w,a/h);
         }
         byte[] encode()throws IOException{
             var im=photo.read();int w=im.getWidth(),h=im.getHeight(),s=side(w,h);
-            for(int n=Math.min(1024,Math.max(64,s));n>=64;n/=2){
-                var data=Album.jpeg(scale(im,pos(w,s,x),pos(h,s,y),s,s,n,n));
-                if(data.length<=FinaleShots.MAX_BYTES)return data;
+            int limit=FinaleShots.MAX_BYTES-AlbumMotion.BYTES;
+            if(w==h&&s==w&&w<=FinaleShots.MAX_SIDE&&photo.jpeg.length<=FinaleShots.MAX_BYTES){
+                var tagged=AlbumMotion.attach(photo.jpeg,motion);
+                if(tagged.length<=FinaleShots.MAX_BYTES&&(AlbumMotion.read(tagged)!=null)==(motion!=null))return tagged;
             }
-            throw new IOException();
+            return AlbumMotion.attach(AlbumImages.encode(im.getSubimage(pos(w,s,x),pos(h,s,y),s,s),FinaleShots.MAX_SIDE,limit),motion);
         }
     }
 }
