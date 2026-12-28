@@ -10,6 +10,7 @@ import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.StainedGlassBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.phys.AABB;
@@ -99,13 +100,26 @@ public final class TownVisibility {
         if (!(d.getVehicle() instanceof Display.BlockDisplay)) return 0;
         if (d instanceof Display.BlockDisplay block && block.blockRenderState()!=null) {
             var b=block.blockRenderState().blockState();
-            return b.isSolidRender() && b.getRenderShape()==RenderShape.MODEL ? 2 : 0;
+            return (b.isSolidRender() || (eye.y>96 && b.getBlock() instanceof StainedGlassBlock))
+                    && b.getRenderShape()==RenderShape.MODEL ? 2 : 0;
         }
         if (d instanceof Display.TextDisplay label && label.textRenderState()!=null) {
             var state=label.textRenderState();
             if ((state.flags() & Display.TextDisplay.FLAG_SEE_THROUGH)!=0) return 0;
             // The small dial labels use a single line of at most eight characters.
-            if (d.getX()!=2020.5 || d.getZ()!=-407.5 || state.lineWidth()<100) return 0;
+            if (d.getX()!=2020.5 || d.getZ()!=-407.5) return 0;
+            if (state.lineWidth()<100) {
+                // The original dial uses 31-pixel labels. Even one line per
+                // character fits in 2 model units (6 * 10 pixels at 0.025).
+                if (eye.y<=96 || state.lineWidth()!=31 || d.getY()!=65.5) return 0;
+                String digits=state.text().getString();
+                if (digits.isEmpty() || digits.length()>6) return 0;
+                for (int i=0;i<digits.length();i++) {
+                    char ch=digits.charAt(i);
+                    if (ch!=' ' && (ch<'0' || ch>'9') && (ch<'A' || ch>'Z')) return 0;
+                }
+                return 2;
+            }
             var text=state.text().getString();
             if (text.length()<=8 && text.indexOf('\n')<0) return 3;
         }
@@ -122,9 +136,15 @@ public final class TownVisibility {
 
     private static boolean outside(double x,double y,double z,double r,boolean display) {
         if (!view.isVisible(new AABB(x-r,y-r,z-r,x+r,y+r,z+r))) return true;
-        // Partial cover never counts. For block entities only test the separating floor.
         double dx=x-eye.x,dy=y-eye.y,dz=z-eye.z;
-        if (eye.y>96 && y+r<94 && plane(1,95.5,eye.y,dy,eye.x,dx,eye.z,dz,r)) return true;
+        if (eye.y>96) {
+            // Board tiles can be glass. At corners the nearer wall can pass
+            // below the sightline while the perpendicular wall still hides the
+            // entire object. Check those actual planes instead of scanning columns.
+            return y+r<94 && (plane(1,95.5,eye.y,dy,eye.x,dx,eye.z,dz,r)
+                    || boardWall(0,1998.5,2050.5,eye.x,dx,eye.z,dz,dy,r)
+                    || boardWall(2,-450.5,-398.5,eye.z,dz,eye.x,dx,dy,r));
+        }
         if (!display) return false;
         boolean alongX=abs(dx)>abs(dz);
         double origin=alongX?eye.x:eye.z, delta=alongX?dx:dz;
@@ -137,6 +157,16 @@ public final class TownVisibility {
                 return true;
         }
         return false;
+    }
+
+    // The map coordinates select candidates only. Always read the current
+    // blocks so openings and edits take effect on the next frame.
+    private static boolean boardWall(int axis,double low,double high,double origin,double delta,
+                                     double side,double across,double dy,double r) {
+        if (origin>=low && origin<=high) return false;
+        double wall=origin<low ? low : high;
+        if (abs(wall-origin)<1.5) return false;
+        return plane(axis,wall,origin,delta,side,across,eye.y,dy,r);
     }
 
     // Intersect all sight lines from the eye to the bounding cube with a single
