@@ -127,6 +127,7 @@ public class UiScreen extends Screen {
 	/** 글자 → 글꼴 입힌 Component ("f" 가 있으면 그것, 없으면 창의 "font") */
 	private Component cmp(String s1, JsonObject e) {
 		String f = e != null && e.has("f") ? e.get("f").getAsString() : defFont;
+		if (glassShop()) return GlassText.label(s1,f);
 		Component c = Component.literal(s1);
 		if (f == null || f.isEmpty()) return c;
 		net.minecraft.network.chat.FontDescription fd = new net.minecraft.network.chat.FontDescription.Resource(Identifier.parse(f));
@@ -239,7 +240,7 @@ public class UiScreen extends Screen {
 					g.pose().pushMatrix();
 					g.pose().translate(x + w / 2f, y + (h - fh * sc) / 2f + 0.5f);
 					g.pose().scale(sc, sc);
-					int lw = font.width(label);
+					int lw = glassShop() ? GlassText.width(font,label) : font.width(label);
 					if (!glassShop() && e.has("lo")) outline(g, label, -lw / 2, 0, col(e, "lo", 0xFF000000));
 					g.text(font, label, -lw / 2, 0, labelColor, !glassShop() && !e.has("lo"));
 					g.pose().popMatrix();
@@ -297,14 +298,14 @@ public class UiScreen extends Screen {
 	private void text(GuiGraphicsExtractor g, JsonObject e, int x, int y) {
 		Component s1 = cmp(e.get("s").getAsString(), e);
 		float sc = num(e, "sc", 1);
-		if (glassShop() && e.has("maxWidth")) sc = Math.min(sc, num(e, "maxWidth", 100) / Math.max(1, font.width(s1)));
+		int tw = glassShop() ? GlassText.width(font,s1) : font.width(s1);
+		if (glassShop() && e.has("maxWidth")) sc = Math.min(sc, num(e, "maxWidth", 100) / Math.max(1, tw));
 		int c = col(e, "c", 0xFFFFFFFF);
 		boolean shadow = !e.has("shadow") || e.get("shadow").getAsBoolean();
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
 		g.pose().scale(sc, sc);
 		String align = str(e, "a", "l");
-		int tw = font.width(s1);
 		int tx = align.equals("c") ? -tw / 2 : align.equals("r") ? -tw : 0;
 		if (!glassShop() && e.has("o")) outline(g, s1, tx, 0, col(e, "o", 0xFF000000));
 		g.text(font, s1, tx, 0, glassShop() ? ShopGlass.ink(c) : c, shadow && !e.has("o"));

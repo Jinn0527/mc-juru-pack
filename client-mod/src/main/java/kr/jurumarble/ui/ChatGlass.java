@@ -5,7 +5,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL43C;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -28,7 +27,7 @@ public final class ChatGlass {
         CHAT(0), BOARD(6), RANK(7), MINI(7), PAUSE(6), SHOP(6);
         final int kind;
         TextureTarget crop;
-        int left, bottom;
+        final GlassCapture capture=new GlassCapture();
         long lastUse;
         boolean request;
         Pane(int kind) { this.kind=kind; }
@@ -36,6 +35,7 @@ public final class ChatGlass {
         void release() {
             if (crop!=null) crop.destroyBuffers();
             crop=null;
+            capture.invalidate();
             request=false;
         }
 
@@ -43,14 +43,8 @@ public final class ChatGlass {
             if (!request || crop==null) return;
             request=false;
             var main=Minecraft.getInstance().gameRenderer.mainRenderTarget();
-            if (left+crop.width>main.width || bottom+crop.height>main.height) return;
-            // In 26.3 the OpenGL encoder passes width/height as the blit's end
-            // coordinates. Nonzero source offsets then stretch a different region.
-            // Copy exact texels instead, without changing the bound framebuffer.
-            if (main.getColorTexture() instanceof GlTexture src && crop.getColorTexture() instanceof GlTexture dst) {
-                GL43C.glCopyImageSubData(src.glId(),GL43C.GL_TEXTURE_2D,0,left,bottom,0,
-                        dst.glId(),GL43C.GL_TEXTURE_2D,0,0,0,0,crop.width,crop.height,1);
-            }
+            if (main.getColorTexture() instanceof GlTexture src && crop.getColorTexture() instanceof GlTexture dst)
+                capture.copy(src,dst,crop.width,crop.height);
         }
 
         void draw(GuiGraphicsExtractor g,int x,int y,int w,int h,int alpha) {
@@ -70,14 +64,15 @@ public final class ChatGlass {
             }
             int sx=Math.clamp(Math.round((m.m20()+x*m.m00())*scale),0,main.width-pw);
             int sy=Math.clamp(main.height-Math.round((m.m21()+y*m.m11())*scale)-ph,0,main.height-ph);
-            if (crop==null || crop.width!=pw || crop.height!=ph) {
+            boolean half=GlassCapture.halfSize();
+            int cw=half ? (pw+1)/2 : pw, ch=half ? (ph+1)/2 : ph;
+            if (crop==null || crop.width!=cw || crop.height!=ch) {
                 release();
-                crop=new TextureTarget("Juru "+name(),pw,ph,GpuFormat.RGBA8_UNORM,null);
+                crop=new TextureTarget("Juru "+name(),cw,ch,GpuFormat.RGBA8_UNORM,null);
             }
             lastUse=System.nanoTime();
             request=true;
-            left=sx;
-            bottom=sy;
+            capture.request(sx,sy,pw,ph);
             shape(g,x,y,w,h,kind,alpha,crop.getColorTextureView());
         }
     }
@@ -86,21 +81,30 @@ public final class ChatGlass {
 
     static void release() {
         for (var pane:PANES) pane.release();
+        GlassCapture.release();
         world=null;
     }
 
     public static void afterWorld() {
+        if (world==null) return;
+        GlassCapture.afterWorld(Minecraft.getInstance());
         for (var pane:PANES) pane.copy();
     }
 
     static void beginFrame() {
-        var level=Minecraft.getInstance().level;
+        var mc=Minecraft.getInstance();
+        var level=mc.level;
         if (world!=level || GlassHud.mode!=1) {
             if (world!=null) release();
             world=GlassHud.mode==1 ? level : null;
         }
+        if (world==null) return;
+        GlassCapture.beginFrame();
         long now=System.nanoTime();
-        for (var pane:PANES) if (pane.crop!=null && now-pane.lastUse>5_000_000_000L) pane.release();
+        for (var pane:PANES) if (pane.crop!=null && now-pane.lastUse>5_000_000_000L) {
+            GlassCapture.releaseFramebuffers();
+            pane.release();
+        }
     }
 
     public static void background(GuiGraphicsExtractor g,int x,int y,int w,int h,int alpha) {

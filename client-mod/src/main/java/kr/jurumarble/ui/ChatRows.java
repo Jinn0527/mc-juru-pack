@@ -74,7 +74,7 @@ public final class ChatRows {
         return cache.computeIfAbsent(line,ChatRows::decorate);
     }
     public static FormattedCharSequence styled(GuiMessage.Line line) { return row(line).text; }
-    public static void clear() { cache.clear(); }
+    public static void clear() { cache.clear(); layout=null; }
 
     public static void portraits(GuiGraphicsExtractor g,List<GuiMessage.Line> lines,int first,int count,int spacing,float scale) {
         int bottom=(int)((g.guiHeight()-40)/scale);
@@ -96,22 +96,24 @@ public final class ChatRows {
         return (int)(alpha * remaining * remaining);
     }
 
-    public static void draw(GuiGraphicsExtractor g, Font font, List<GuiMessage.Line> history, int tick, int pageLines, float chatScale) {
-        if (history.isEmpty() || pageLines <= 0) return;
-        var mc=Minecraft.getInstance();
-        int alpha=(int)(255*(0.1+0.9*mc.options.chatOpacity().get()));
-        int panelAlpha=opacity(alpha,tick-history.getFirst().addedTime());
-        if (panelAlpha<4) return;
-        int sw=g.guiWidth(), sh=g.guiHeight();
-        int w=GlassHud.chatWidth(sw);
-        float scale=Math.min(chatScale*(GlassHud.large ? 1.25f : 1f),(sw-18f)/w);
-        int width=Math.round(w*scale);
-        if (width<1) return;
-        int bottom=sh-(width+10 < sw/2-96 ? 9 : mc.player!=null && mc.player.isCreative()?54:73);
-        int available=(int)((bottom-4)/scale);
+    private static Layout layout;
+    private record Layout(int limit,int available,int height,int count,boolean compact,boolean expired,boolean continues,GuiMessage.Line[] lines) {
+        boolean matches(List<GuiMessage.Line> history,int max,int room,int tick,int alpha) {
+            if (limit!=max || available!=room || compact!=GlassHud.shortChat || count==0) return false;
+            // Include the first excluded line: it can change an oversized message boundary.
+            for (int i=0;i<lines.length;i++) if (lines[i]!=history.get(i)) return false;
+            if (opacity(alpha,tick-lines[count-1].addedTime())<4 || continues!=wraps(history,limit)) return false;
+            return count==limit || expired==(opacity(alpha,tick-lines[count].addedTime())<4);
+        }
+    }
+
+    private static boolean wraps(List<GuiMessage.Line> history,int limit) {
+        return limit<history.size() && history.get(limit).parent()==history.get(limit-1).parent();
+    }
+
+    private static Layout arrange(List<GuiMessage.Line> history,int limit,int available,int tick,int alpha) {
         // Vanilla stores newest lines first. Keep wrapped lines with their parent,
         // using compact leading within a message and one portrait per sender.
-        int limit=Math.min(pageLines,history.size());
         int count=0, messages=0, h=12;
         while (count<limit) {
             var line=history.get(count);
@@ -131,6 +133,28 @@ public final class ChatRows {
             count=end;
             if (++messages >= (GlassHud.shortChat ? 1 : 3)) break;
         }
+        return new Layout(limit,available,h,count,GlassHud.shortChat,
+                count<limit && opacity(alpha,tick-history.get(count).addedTime())<4,
+                wraps(history,limit),history.subList(0,Math.min(limit,count+1)).toArray(GuiMessage.Line[]::new));
+    }
+
+    public static void draw(GuiGraphicsExtractor g, Font font, List<GuiMessage.Line> history, int tick, int pageLines, float chatScale) {
+        if (history.isEmpty() || pageLines <= 0) return;
+        var mc=Minecraft.getInstance();
+        int alpha=(int)(255*(0.1+0.9*mc.options.chatOpacity().get()));
+        int panelAlpha=opacity(alpha,tick-history.getFirst().addedTime());
+        if (panelAlpha<4) return;
+        int sw=g.guiWidth(), sh=g.guiHeight();
+        int w=GlassHud.chatWidth(sw);
+        float scale=Math.min(chatScale*(GlassHud.large ? 1.25f : 1f),(sw-18f)/w);
+        int width=Math.round(w*scale);
+        if (width<1) return;
+        int bottom=sh-(width+10 < sw/2-96 ? 9 : mc.player!=null && mc.player.isCreative()?54:73);
+        int available=(int)((bottom-4)/scale);
+        int limit=Math.min(pageLines,history.size());
+        if (layout==null || !layout.matches(history,limit,available,tick,alpha))
+            layout=arrange(history,limit,available,tick,alpha);
+        int count=layout.count,h=layout.height;
         if (count==0) return;
         int x=GlassHud.mirror ? sw-9-width : 9;
         int y=bottom-Math.round(h*scale);

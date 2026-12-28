@@ -78,3 +78,38 @@ processResources {
         rename { 'seed.png' }
     }
 }
+
+// Bake the two fixed hotbar shapes once from the same 4x nine-slice mask.
+// Keep dividers inside the plate so the live hotbar needs just two sprites.
+def hotbarOutput = layout.buildDirectory.dir('generated/hotbar')
+def bakeHotbar = tasks.register('bakeHotbar') {
+    def mask = file('src/main/resources/assets/jurumarble_ui/textures/gui/sprites/hud/frost.png')
+    inputs.file(mask)
+    outputs.dir(hotbarOutput)
+    doLast {
+        def src = javax.imageio.ImageIO.read(mask)
+        def folder = hotbarOutput.get().dir('assets/jurumarble_ui/textures/gui/sprites/hud').asFile
+        folder.mkdirs()
+        def bake = { String id, int w, int h, int radius, boolean plate ->
+            def im = new java.awt.image.BufferedImage(w*4,h*4,java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            def g = im.createGraphics()
+            int[] xs = [0,radius*4,(w-radius)*4,w*4], ys = [0,radius*4,(h-radius)*4,h*4]
+            int[] uv = [0,36,44,80]
+            for (int y=0;y<3;y++) for (int x=0;x<3;x++)
+                g.drawImage(src,xs[x],ys[y],xs[x+1],ys[y+1],uv[x],uv[y],uv[x+1],uv[y+1],null)
+            if (plate) {
+                g.setComposite(java.awt.AlphaComposite.SrcIn)
+                g.setColor(new java.awt.Color(44,46,53,201))
+                g.fillRect(0,0,w*4,h*4)
+                g.setComposite(java.awt.AlphaComposite.SrcOver)
+                g.setColor(new java.awt.Color(255,255,255,37))
+                for (int i=1;i<9;i++) g.fillRect((3+i*20)*4,24,4,60)
+            }
+            g.dispose()
+            javax.imageio.ImageIO.write(im,'png',new File(folder,id+'.png'))
+        }
+        bake('hotbar',188,25,9,true)
+        bake('selected',19,20,3,false)
+    }
+}
+processResources { from(bakeHotbar) }

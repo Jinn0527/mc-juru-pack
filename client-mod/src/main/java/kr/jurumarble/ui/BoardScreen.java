@@ -17,7 +17,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -34,7 +33,6 @@ final class BoardScreen extends Screen {
 	private static final int[] COLORS = {0xffe83a3a,0xff3a7af0,0xff3ac85a,0xfff5d03a,0xffa052e8,0xff30d0d8,0xfff5922a,0xffff7ac0};
 	private static final int ROWS = 8;
 	private static final Identifier DICE = Identifier.parse("jurumarble:dice");
-	private static final FontDescription GALMURI = new FontDescription.Resource(Identifier.parse("jurumarble:galmuri"));
 
 	private final String session;
 	private final Map<String, ItemStack> icons = new HashMap<>();
@@ -408,12 +406,12 @@ final class BoardScreen extends Screen {
 			else if ((i-start)%2==0) chip(405,y,208,22,0xffffedd0);
 			face(i,410,y+3,16);
 			String tag=!p.online()?"접속 끊김":active?"지금":p.skip()>0?"쉼터":next?"다음":"";
-			Component name=liquid && !me ? Component.literal(p.name()) : label(me?"나":p.name());
+			Component name=liquid && !me ? GlassText.label(p.name(),null) : label(me?"나":p.name());
 			int nameSpace=liquid && tag.isEmpty() ? 92 : 62;
-			if (font.width(name)>nameSpace) {
-				int available=nameSpace-font.width(label("…"));
+			if (GlassText.width(font,name)>nameSpace) {
+				int available=nameSpace-GlassText.width(font,label("…"));
 				String shortName=font.substrByWidth(name,available).getString()+"…";
-				name=liquid ? Component.literal(shortName) : label(shortName);
+				name=liquid ? GlassText.label(shortName,null) : label(shortName);
 			}
 			if (liquid && !me) g.text(font,name,430,y+7,0xff000000|ChatRows.pastel(p.name()),false);
 			else drawLabel(name,430,y+7,liquid?WHITE:me?TEAL:INK,1);
@@ -458,11 +456,11 @@ final class BoardScreen extends Screen {
 		g.pose().popMatrix();
 	}
 	private static Component label(String text) {
-		return Component.literal(text).withStyle(style -> style.withFont(GALMURI));
+		return GlassText.label(text,"jurumarble:galmuri");
 	}
 	private void fit(String s,int x,int y,int w,int color,float size) {
 		Component label=label(s);
-		int width=font.width(label);
+		int width=GlassText.width(font,label);
 		if (width*size>w) size=w/(float)width;
 		drawLabel(label,x-Math.round(width*size/2),y,color,size);
 	}

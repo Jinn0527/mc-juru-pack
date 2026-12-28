@@ -22,7 +22,10 @@ public final class GlassHud {
     static KeyMapping edit;
 
     static void init() {
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> mc.execute(ChatRows::clear));
+        net.fabricmc.fabric.api.resource.v1.ResourceLoader.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES)
+                .registerReloadListener(Identifier.parse("jurumarble_ui:hud_cache"),
+                        (net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> clearLayout());
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> mc.execute(GlassHud::clearLayout));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> ChatGlass.release());
         Properties p = new Properties();
         if (Files.exists(FILE)) try (var stream = Files.newInputStream(FILE)) {
@@ -39,6 +42,11 @@ public final class GlassHud {
                 if (mc.player != null && mc.gui.screen() == null && !GlassMeter.running()) mc.gui.setScreen(new GlassMenu());
             }
         });
+    }
+    private static void clearLayout() {
+        GlassText.clear();
+        ChatRows.clear();
+        SulHud.clearLayout();
     }
     static boolean save() {
         var p = new Properties();
@@ -88,15 +96,20 @@ public final class GlassHud {
         g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, FROST, x,y,w,h,color);
     }
 
+    private static final Identifier HOTBAR = Identifier.parse("jurumarble_ui:hud/hotbar");
+    private static final Identifier SELECTED = Identifier.parse("jurumarble_ui:hud/selected");
+
+    public static void hotbar(GuiGraphicsExtractor g,int x,int y,int w,int h) {
+        if (liquid() && w==182 && h==22) {
+            g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,HOTBAR,x-3,y-3,188,25);
+            return;
+        }
+        card(g,x-3,y-3,w+6,h+3);
+        for (int i=1;i<9;i++) g.fill(x+20*i,y+3,x+20*i+1,y+18,0x25ffffff);
+    }
+
     public static void selectedSlot(GuiGraphicsExtractor g, int x, int y) {
-        // 기존 마스크의 9px 모서리만 3px로 줄이고 구분선 안쪽 19×20은 유지한다.
-        var pose = g.pose();
-        pose.pushMatrix();
-        pose.translate(x, y);
-        pose.scale(1f / 3, 1f / 3);
-        g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, FROST,
-                0, 0, 19 * 3, 20 * 3, 0xe62c2e35);
-        pose.popMatrix();
+        g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,SELECTED,x,y,19,20,0xe62c2e35);
     }
 
     public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int style, int alpha) {

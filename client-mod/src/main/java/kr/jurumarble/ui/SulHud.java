@@ -9,7 +9,6 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.scores.Objective;
 
@@ -31,7 +30,6 @@ public final class SulHud {
 	private static final int PAD = 5;
 	private static final int WHITE=0xfffaf9ff, LIGHT=0xffd6d6ea, GOLD=0xffffd392;
 	private static final long CHIP_MS = 6000, NEWS_MS = 10000;
-	private static final FontDescription GALMURI = new FontDescription.Resource(Identifier.parse("jurumarble:galmuri"));
 	private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("\\w{3,}");
 	private static final Gson JSON = new Gson();
 
@@ -45,18 +43,49 @@ public final class SulHud {
 	private static final Map<String, Change> ranks = new HashMap<>();
 	private static final Map<String, Float> ys = new HashMap<>();
 	private static String news = "";
-	private static long newsAt, turnAt, lastFrame, packAt;
+	private static long newsAt, turnAt, lastFrame;
+	private static boolean checkFont=true;
 	private static boolean pack;
 
 	static void init() {
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> c.execute(SulHud::clear));
 	}
 
-	private static void clear() { state = null; changes.clear(); ranks.clear(); ys.clear(); news = ""; }
+	private static void clear() { clearLayout(); state = null; changes.clear(); ranks.clear(); ys.clear(); news = ""; }
+
+	static void clearLayout() {
+		visible = null;
+		checkFont = true;
+		labels.clear();
+	}
+
+	private record Visible(State source, String me, List<Integer> rows, int[] positions, int[] places, String more) {}
+	private static Visible visible;
+
+	private static Visible select(State s, String me, int limit) {
+		if (visible!=null && visible.source==s && visible.me.equals(me) && visible.rows.size()==limit) return visible;
+		int n=s.rows.size(), mine=-1;
+		for (int i=0;i<n;i++) if (s.rows.get(i).name.equals(me)) mine=i;
+		var pick = new java.util.TreeSet<Integer>();
+		for (int i : new int[]{0,mine,mine-1,mine+1}) if (i>=0 && i<n && pick.size()<limit) pick.add(i);
+		for (int i=0;i<n && pick.size()<limit;i++) pick.add(i);
+		List<Integer> show=List.copyOf(pick);
+		var names=new java.util.HashSet<String>();
+		int[] places=new int[limit];
+		for (int k=0;k<limit;k++) {
+			names.add(s.rows.get(show.get(k)).name);
+			places[k]=rank(s.rows,show.get(k));
+		}
+		ys.keySet().retainAll(names);
+		int gone=0;
+		for (int i=0;i<n;i++) if (!s.rows.get(i).on && !pick.contains(i)) gone++;
+		String more="외 " + (n-limit) + "명" + (gone>0 ? " · 나감 " + gone : "");
+		return visible=new Visible(s,me,show,new int[limit],places,more);
+	}
 
 	static void set(JsonObject o) {
 		State now = JSON.fromJson(o, State.class), old = state;
-		if (now.rows == null) return;
+		if (now.rows == null || now.equals(old)) return;
 		var player = Minecraft.getInstance().player;
 		String me = player == null ? "" : player.getGameProfile().name();
 		state = now;
@@ -116,8 +145,8 @@ public final class SulHud {
 		long t = System.currentTimeMillis();
 		float dt = Math.min(.1f, (t - lastFrame) / 1000f);
 		lastFrame = t;
-		if (t - packAt > 2000) {
-			packAt = t;
+		if (checkFont) {
+			checkFont=false;
 			pack = mc.getResourceManager().getResource(Identifier.parse("jurumarble:font/galmuri.json")).isPresent();
 		}
 		String me = mc.player.getGameProfile().name();
@@ -133,15 +162,10 @@ public final class SulHud {
 		boolean tiny = sw < W * 3f || sh < 15 + 32 + s.rows.size() * ROW + 15 + 90;   // 창이 작음
 		boolean separate = glass && sw >= 445;
 		int top = (liquid ? 25 : glass ? 20 : 15) + (turn && !separate ? tiny ? 18 : 32 : 0), foot = fresh ? 15 : 0;
-		int fit = Math.max(4, (int) ((sh - top - 15 - 90) / ROW)), mine = -1, n = s.rows.size();
-		for (int i = 0; i < n; i++) if (s.rows.get(i).name.equals(me)) mine = i;
-		// 미니게임 중이거나 창이 작으면 네 줄만: 1등, 나, 내 바로 위아래, 남으면 위에서부터
-		int limit = Math.min(n, tiny || s.mini && !fresh ? 4 : fit);
-		java.util.TreeSet<Integer> pick = new java.util.TreeSet<>();
-		int[] want4 = {0, mine, mine - 1, mine + 1};
-		for (int i : want4) if (i >= 0 && i < n && pick.size() < limit) pick.add(i);
-		for (int i = 0; i < n && pick.size() < limit; i++) pick.add(i);
-		List<Integer> show = List.copyOf(pick);
+		int fit = Math.max(4, (int) ((sh - top - 15 - 90) / ROW));
+		int limit = Math.min(s.rows.size(), tiny || s.mini && !fresh ? 4 : fit);
+		Visible layout = select(s, me, limit);
+		List<Integer> show = layout.rows;
 		int hidden = s.rows.size() - show.size();
 		int h = top + 3 + show.size() * ROW + (hidden > 0 ? 15 : 2) + foot + (liquid ? 5 : 0);
 
@@ -206,7 +230,7 @@ public final class SulHud {
 		}
 
 		int y0 = top + 2;
-		int[] rowY = new int[show.size()];
+		int[] rowY = layout.positions;
 		for (int k = 0; k < show.size(); k++) {
 			int i = show.get(k);
 			Row r = s.rows.get(i);
@@ -222,12 +246,10 @@ public final class SulHud {
 		}
 		for (int k = 0; k < rowY.length; k++) {   // 옆 줄 배경이 글자를 덮지 않게 배경을 다 깐 뒤에
 			Row r = s.rows.get(show.get(k));
-			row(g, mc, W, ROW, r, rank(s.rows, show.get(k)), rowY[k], r.name.equals(me), turn && r.name.equals(s.turn), t);
+			row(g, mc, W, ROW, r, layout.places[k], rowY[k], r.name.equals(me), turn && r.name.equals(s.turn), t);
 		}
-		ys.keySet().removeIf(name -> show.stream().noneMatch(i -> s.rows.get(i).name.equals(name)));
 		if (hidden > 0) {
-			long gone = s.rows.stream().filter(r -> !r.on && show.stream().noneMatch(i -> s.rows.get(i) == r)).count();
-			String more = "외 " + hidden + "명" + (gone > 0 ? " · 나감 " + gone : "");
+			String more = layout.more;
 			text(g, mc, more, (W - width(mc, more)) / 2, y0 + show.size() * ROW + 2, SUB);
 		}
 		if (fresh) {
@@ -291,19 +313,35 @@ public final class SulHud {
 	 * 글꼴은 서버 리소스팩에 있다. 팩을 안 받았으면 네모로 나오므로 기본 글꼴로 그린다.
 	 * 닉네임은 늘 기본 글꼴: 갈무리는 숫자 0 과 글자 O 가 똑같이 생겼다. 갈무리는 12px 상자라 줄 높이를 맞춰 준다.
 	 */
-	private static int run(GuiGraphicsExtractor g, Minecraft mc, String s, int x, int y, int color) {
-		var m = NAME.matcher(s);
-		int at = 0, x0 = x;
-		while (at < s.length()) {
-			boolean name = pack && m.find(at) && m.start() == at;
-			int end = !pack || name ? pack ? m.end() : s.length() : m.find(at) ? m.start() : s.length();
-			Component c = Component.literal(s.substring(at, end));
-			if (pack && !name) c = c.copy().withStyle(st -> st.withFont(GALMURI));
-			if (g != null) g.text(mc.font, c, x, !pack ? y : name ? y + 2 : y - 2, color, false);
-			x += mc.font.width(c);
-			at = end;
+	private record Run(Component text,int x,int dy) {}
+	private record Label(Run[] runs,int width) {}
+	private static final Map<String,Label> labels=new HashMap<>();
+
+	private static Label measure(Minecraft mc,String value) {
+		var parts=new ArrayList<Run>();
+		var m=NAME.matcher(value);
+		int x=0;
+		for (int at=0;at<value.length();) {
+			boolean match=pack && m.find(at);
+			boolean name=match && m.start()==at;
+			int end=name ? m.end() : match ? m.start() : value.length();
+			var c=GlassText.label(value.substring(at,end),pack && !name ? "jurumarble:galmuri" : null);
+			parts.add(new Run(c,x,!pack ? 0 : name ? 2 : -2));
+			x+=GlassText.width(mc.font,c);
+			at=end;
 		}
-		return x - x0;
+		return new Label(parts.toArray(Run[]::new),x);
+	}
+
+	private static int run(GuiGraphicsExtractor g, Minecraft mc, String s, int x, int y, int color) {
+		Label label=labels.get(s);
+		if (label==null) {
+			if (labels.size()>=512) labels.clear();
+			label=measure(mc,s);
+			labels.put(s,label);
+		}
+		if (g!=null) for (Run part:label.runs) g.text(mc.font,part.text,x+part.x,y+part.dy,color,false);
+		return label.width;
 	}
 
 	private static int width(Minecraft mc, String s) { return run(null, mc, s, 0, 0, 0); }

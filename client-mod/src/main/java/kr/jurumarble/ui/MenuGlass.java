@@ -106,6 +106,10 @@ public final class MenuGlass {
         return galmuri?c.copy().withStyle(style->style.withFont(FONT)):c;
     }
 
+    public static boolean blurBackground() {
+        return GlassHud.liquid() && current()!=null && GlassCapture.pauseBlur();
+    }
+
     public static MenuGlass current() {
         return Minecraft.getInstance().gui.screen() instanceof Owner o?o.juru$layout():null;
     }
@@ -140,7 +144,7 @@ public final class MenuGlass {
         int pad=small?6:12;
         if(id==LEAVE){
             // Center the icon and localized label together, keeping room for long translations.
-            int labelWidth=Minecraft.getInstance().font.width(labels[id]);
+            int labelWidth=GlassText.width(Minecraft.getInstance().font,labels[id]);
             pad=Math.max(pad,(bw-icon-8-labelWidth)/2);
         }
         paint(g,10+id,bx+pad,cy-icon/2,icon,icon,state);
@@ -157,7 +161,7 @@ public final class MenuGlass {
 
     private static void text(GuiGraphicsExtractor g,Component label,int x,int cy,int max,float scale,int color,boolean center,boolean custom){
         var font=Minecraft.getInstance().font;
-        int width=font.width(label);
+        int width=GlassText.width(font,label);
         scale=Math.min(scale,max/(float)Math.max(1,width));
         g.pose().pushMatrix();
         g.pose().translate(Math.round(x-(center?scale*width/2:0)),Math.round(cy-scale*(custom?6f:4f)));

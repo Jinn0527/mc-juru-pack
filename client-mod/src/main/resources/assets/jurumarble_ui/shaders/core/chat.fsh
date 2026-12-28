@@ -69,13 +69,15 @@ void main() {
     vec3 base=vec3(0.046,0.049,0.058);
     float bevel=exp(min(d,0.0)*0.21);
     if (kind==0 || kind==6 || kind==7) {
-        vec2 stepSize=1.0/vec2(textureSize(Sampler0,0));
+        // Derive the bevel and blur radius from the full-resolution quad.
+        vec2 stepSize=0.5/size;
         vec2 normal=sign(pos)*max(q,vec2(0.0))/max(r,1.0);
         vec2 center=vec2(uv.x,1.0-uv.y)-normal*vec2(1,-1)*bevel*stepSize*4.0;
         vec2 t=stepSize*min(3.5,size.x*0.02);
-        vec3 blur=texture(Sampler0,center).rgb*0.28;
-        blur+=0.18*(texture(Sampler0,center+vec2(0.85,0.35)*t).rgb+texture(Sampler0,center-vec2(0.85,0.35)*t).rgb
-                   +texture(Sampler0,center+vec2(-0.35,0.85)*t).rgb+texture(Sampler0,center-vec2(-0.35,0.85)*t).rgb);
+        // Four bilinear samples of the reduced scene; text and edges stay at native resolution.
+        vec2 a1=vec2(0.72,0.30)*t, a2=vec2(-0.30,0.72)*t;
+        vec3 blur=0.25*(texture(Sampler0,center+a1).rgb+texture(Sampler0,center-a1).rgb
+                      +texture(Sampler0,center+a2).rgb+texture(Sampler0,center-a2).rgb);
         base+=blur*((kind==6 ? 0.30 : 0.39)+0.06*bevel);
     }
     base+=0.038*glint+0.026*bevel;

@@ -16,17 +16,18 @@ final class BoardHud {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "board_status"), (g, dt) -> draw(g));
 	}
 
-	static void set(String text) { lines = text.isEmpty() ? new String[0] : text.split("\n"); }
+	static void set(String text) { layout = null; lines = text.isEmpty() ? new String[0] : text.split("\n"); }
 
 	private static boolean board(ItemStack s) {
 		Identifier m = s.get(DataComponents.ITEM_MODEL);
 		return m != null && m.getNamespace().equals("jurumarble") && m.getPath().startsWith("mini_board");
 	}
 
-	private static void draw(GuiGraphicsExtractor g) {
-		Minecraft mc = Minecraft.getInstance();
-		if (lines.length == 0 || mc.player == null || mc.gui.screen() != null) return;
-		if (!board(mc.player.getMainHandItem()) && !board(mc.player.getOffhandItem())) return;
+	private record Layout(int width,int height,int generation,int panelW,int panelH,int first,int end,
+			int left,boolean split,String header,float scale) {}
+	private static Layout layout;
+
+	private static Layout measure(GuiGraphicsExtractor g, Minecraft mc) {
 		int w = 0, lh = mc.font.lineHeight + 2;
 		for (String l : lines) w = Math.max(w, mc.font.width(l));
 		int pad = 6, panelW = w + pad * 2, panelH = lines.length * lh + pad * 2;
@@ -51,6 +52,20 @@ final class BoardHud {
 		}
 		float maxH = split ? g.guiHeight() / 3f - 8 : g.guiHeight() - 48f;
 		float scale = Math.min(1f, Math.min((g.guiWidth() - 16f) / panelW, maxH / panelH));
+		return new Layout(g.guiWidth(),g.guiHeight(),GlassText.generation,panelW,panelH,first,end,left,split,header,scale);
+	}
+
+	private static void draw(GuiGraphicsExtractor g) {
+		Minecraft mc = Minecraft.getInstance();
+		if (lines.length == 0 || mc.player == null || mc.gui.screen() != null) return;
+		if (!board(mc.player.getMainHandItem()) && !board(mc.player.getOffhandItem())) return;
+		if (layout==null || layout.width!=g.guiWidth() || layout.height!=g.guiHeight()
+				|| layout.generation!=GlassText.generation) layout=measure(g,mc);
+		int pad=6, lh=mc.font.lineHeight+2, panelW=layout.panelW, panelH=layout.panelH;
+		int first=layout.first, end=layout.end, left=layout.left;
+		boolean split=layout.split;
+		float scale=layout.scale;
+		String header=layout.header;
 		g.pose().pushMatrix();
 		g.pose().translate(8f, 8f);
 		g.pose().scale(scale, scale);
