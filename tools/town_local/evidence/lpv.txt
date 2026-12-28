@@ -1,0 +1,5 @@
+GL 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1, llvmpipe (LLVM 19.1.7, 256 bits), timestamp bits=64
+64 OK
+96 OK
+128 OK
+19464192 voxels bit-identical

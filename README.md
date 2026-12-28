@@ -13,6 +13,10 @@ assets/jurumarble/textures/item/dice.png   텍스처
 (플러그인이 결과 숫자가 위로 오게 회전시킨다).
 
 팩을 바꾼 뒤 서버에서 `/board pack reload` 하면 접속자에게 새 팩을 다시 보낸다.
+## 마을 최적화 로컬 테스트
+
+[Photon Town R1 시험본과 새 세션 시작 안내](tools/town_local/README.md) · [인수인계서](tools/town_local/START.md)
+
 ## 모드팩 (modpack/)
 
 `modpack/` 은 친구들 클라이언트용 Prism/Modrinth 모드팩. push 하면 `juru.mrpack` 으로 묶여 같은 latest 릴리스에 올라간다.
