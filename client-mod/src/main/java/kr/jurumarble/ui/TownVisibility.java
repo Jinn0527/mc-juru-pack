@@ -141,9 +141,13 @@ public final class TownVisibility {
             // Board tiles can be glass. At corners the nearer wall can pass
             // below the sightline while the perpendicular wall still hides the
             // entire object. Check those actual planes instead of scanning columns.
-            return y+r<94 && (plane(1,95.5,eye.y,dy,eye.x,dx,eye.z,dz,r)
-                    || boardWall(0,1998.5,2050.5,eye.x,dx,eye.z,dz,dy,r)
-                    || boardWall(2,-450.5,-398.5,eye.z,dz,eye.x,dx,dy,r));
+            if (y+r>=94) return false;
+            if (plane(1,95.5,eye.y,dy,eye.x,dx,eye.z,dz,r)) return true;
+            // Only displays share the wall test across a whole group. For
+            // individual decorations keep the cheaper floor-only test.
+            if (!display) return false;
+            return boardWall(0,1998.5,2050.5,eye.x,dx,eye.z,dz,dy,r)
+                    || boardWall(2,-450.5,-398.5,eye.z,dz,eye.x,dx,dy,r);
         }
         if (!display) return false;
         boolean alongX=abs(dx)>abs(dz);
