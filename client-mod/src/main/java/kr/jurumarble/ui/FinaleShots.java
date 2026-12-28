@@ -13,7 +13,7 @@ import org.lwjgl.system.MemoryUtil;
 
 /** 엔딩 2~24번 컷을 서버가 보낸 사진으로 덮는다. 없거나 못 읽은 컷은 아래의 영상이 그대로 보인다. */
 final class FinaleShots {
-    static final int FIRST=2, LAST=24, MAX_SIDE=1440, MAX_BYTES=1<<20;
+    static final int FIRST=2, LAST=24, MAX_SIDE=1440, MAX_BYTES=4<<20;
     /** 컷별 시작 프레임. docs/photo-finale/finale-cuts.tsv 와 같다. [0]이 1번 컷. */
     static final int[] START={0,126,189,252,314,378,437,502,553,590,628,688,749,810,859,915,
         970,1022,1084,1174,1320,1508,1647,1800,2003};
@@ -30,7 +30,7 @@ final class FinaleShots {
             return new Part(slot,total,offset,data);
         }
     }
-    private record Image(ByteBuffer pixels,int side){
+    private record Image(ByteBuffer pixels,int side,int grid){
         void free(){STBImage.stbi_image_free(pixels);}
     }
 
@@ -93,29 +93,77 @@ final class FinaleShots {
         if(texture!=null)Minecraft.getInstance().getTextureManager().release(currentId);
         texture=null;
     }
+    // Keep a short decode window for the current and upcoming cuts, not 31 full textures.
+    private final Playback[] films=new Playback[LAST+1];
+    private static final class Playback {
+        final LiveFilm movie;
+        final AlbumMotion motion;
+        final int count;
+        final java.util.TreeMap<Integer,CompletableFuture<Image>> jobs=new java.util.TreeMap<>();
+        int visible=-1;
+        Playback(int slot,LiveFilm movie,AlbumMotion motion){
+            this.movie=movie;this.motion=motion==null?AlbumMotion.initial(slot,6):motion;
+            count=START[slot]-START[slot-1];
+            at(0);
+        }
+        void discard(int before){
+            while(!jobs.isEmpty()&&jobs.firstKey()<before)
+                jobs.pollFirstEntry().getValue().thenAccept(img->{if(img!=null)img.free();});
+        }
+        int at(int frame){
+            int key=movie.key(Math.clamp(Math.round(motion.span().sample(frame,count)),0,LiveFilm.LAST));
+            discard(key);
+            int last=Math.min(LiveFilm.LAST,motion.span().last());
+            for(int i=key;i<=last&&jobs.size()<5;i++){
+                if(movie.key(i)!=i)continue;
+                jobs.computeIfAbsent(i,k->CompletableFuture.supplyAsync(()->{
+                    var img=decode(movie.data,movie.offsets[k],movie.length(k),0);
+                    return img!=null?img:decode(movie.data,0,movie.data.length,0);
+                }));
+            }
+            return key;
+        }
+    }
     private void drop(int slot){
+        if(films[slot]!=null){films[slot].discard(Integer.MAX_VALUE);films[slot]=null;}
         var job=decoding[slot];
         decoding[slot]=null;
         if(job!=null)job.thenAccept(v->{if(v!=null)((Image)v).free();});
     }
     private void prepare(int slot){
-        if(!has(slot) || decoding[slot]!=null)return;
+        if(!has(slot)||decoding[slot]!=null||films[slot]!=null)return;
         var jpeg=jpegs[slot];
+        var movie=LiveFilm.read(jpeg);
+        if(movie!=null){
+            var edit=AlbumMotion.read(jpeg);
+            if(edit==null||edit.span().frames()!=-1){
+                films[slot]=new Playback(slot,movie,edit);return;
+            }
+        }
         decoding[slot]=CompletableFuture.supplyAsync(()->decode(jpeg));
     }
     private static Image decode(byte[] jpeg){
-        var in=MemoryUtil.memAlloc(jpeg.length);
+        var sheet=LivePhoto.sheet(jpeg);
+        var motion=AlbumMotion.read(jpeg);
+        if(sheet!=null&&(motion==null||motion.span().frames()!=-1)){
+            var live=decode(jpeg,sheet.offset(),sheet.length(),sheet.grid());
+            if(live!=null)return live;
+        }
+        return decode(jpeg,0,jpeg.length,0);
+    }
+    private static Image decode(byte[] jpeg,int offset,int len,int grid){
+        var in=MemoryUtil.memAlloc(len);
         try{
-            in.put(jpeg).flip();
+            in.put(jpeg,offset,len).flip();
             int[] w={0},h={0},n={0};
-            if(!STBImage.stbi_info_from_memory(in,w,h,n) || w[0]!=h[0] || w[0]<64 || w[0]>MAX_SIDE)return null;
+            if(!STBImage.stbi_info_from_memory(in,w,h,n) || w[0]!=h[0] || w[0]<64 || (grid!=0?w[0]>2560||w[0]%grid!=0:w[0]>MAX_SIDE))return null;
             var pixels=STBImage.stbi_load_from_memory(in,w,h,n,4);
-            return pixels==null?null:new Image(pixels,w[0]);
+            return pixels==null?null:new Image(pixels,w[0],grid);
         }finally{MemoryUtil.memFree(in);}
     }
-    // Three texels per frame. 9 rows fit 188 frames at the minimum width of 64.
-    static final int ROWS=9;
-    static void path(ByteBuffer data,int side,int cut,AlbumMotion m){
+    // The longest shot spans 203 frames, each taking three texels.
+    static final int ROWS=10;
+    static void path(ByteBuffer data,int side,int cut,AlbumMotion m,int grid){
         int n=START[cut]-START[cut-1];
         for(int i=0;i<n;i++){
             double t=i/(double)(n-1);
@@ -127,8 +175,11 @@ final class FinaleShots {
                 data.put(offset+k,(byte)(q>>>8));
                 data.put(offset+k+4,(byte)q);k++;
             }
-            int angle=(int)Math.round(m.effects().angle(t,m.pan())*90)+32768;
-            data.put(offset+3,(byte)255);data.put(offset+7,(byte)255);
+            int angle=(int)Math.round(m.angle(t)*90)+32768;
+            data.put(offset+3,(byte)Math.round(255*m.opacity(t)));
+            double tick=m.span().sample(i,n);
+            int tile=grid==6?128+Math.clamp(Math.round(tick),0,30):grid==8?64+(int)Math.round(tick):grid==4?(m.span().frames()<0?7:(int)Math.round(tick/4)):255;
+            data.put(offset+7,(byte)tile);
             data.put(offset+8,(byte)(angle>>>8));data.put(offset+9,(byte)angle);
             data.put(offset+10,(byte)m.effects().type());
             data.put(offset+11,(byte)Math.round(255*Math.min(1,i/(double)m.effects().duration(n))));
@@ -148,17 +199,25 @@ final class FinaleShots {
         prepare(cut);
         prepare(cut+1);
         if(!has(cut))return null;
+        var playback=films[cut];
+        int key=playback==null?-1:playback.at(frame-START[cut-1]);
+        var job=playback==null?decoding[cut]:playback.jobs.get(key);
         if(texture==null){
-            var job=decoding[cut];
-            if(!job.isDone() || job.isCompletedExceptionally() || !(job.join() instanceof Image img))return null;
+            if(job==null||!job.isDone() || job.isCompletedExceptionally() || !(job.join() instanceof Image img))return null;
             texture=new DynamicTexture("finale shot",img.side,img.side+ROWS,false);
             currentId=Identifier.parse(id.toString()+"/"+cut);
             Minecraft.getInstance().getTextureManager().register(currentId,texture);
             texture.getPixels().getPixelBytes().put(0,img.pixels,0,img.side*img.side*4);
             motion=AlbumMotion.read(jpegs[cut]);
+            if(playback!=null){playback.visible=key;motion=playback.motion;}
             if(motion==null)motion=AlbumMotion.initial(cut);
-            path(texture.getPixels().getPixelBytes(),img.side,cut,motion);
+            path(texture.getPixels().getPixelBytes(),img.side,cut,motion,img.grid);
             texture.upload();
+        }else if(playback!=null&&key!=playback.visible&&job!=null&&job.isDone()&&!job.isCompletedExceptionally()
+                &&job.join() instanceof Image next&&next.side==texture.getPixels().getWidth()){
+            texture.getPixels().getPixelBytes().put(0,next.pixels,0,next.side*next.side*4);
+            texture.upload();
+            playback.visible=key;
         }
         return texture.getTextureView();
     }

@@ -37,7 +37,7 @@ public final class Album {
     private static final Deque<byte[]> upload=new ArrayDeque<>();
     private static final Map<Integer,byte[]> recent=new LinkedHashMap<>();
     private static void upload(byte[] bytes){
-        if(bytes.length>2<<20){busy=false;note("사진이 너무 커서 내 PC에만 보관했어요");return;}
+        if(bytes.length>LiveFilm.MAX){busy=false;note("사진이 너무 커서 내 PC에만 보관했어요");return;}
         int id=ThreadLocalRandom.current().nextInt(1,Integer.MAX_VALUE);
         uploadId=id;uploadAge=0;
         recent.put(id,bytes);
@@ -64,6 +64,7 @@ public final class Album {
         shutter=key("capture");
         manage=key("album");
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->{
+            LiveCapture.reset();
             authorized=pending=busy=false;session++;sharedEdge=1920;age=uploadId=0;upload.clear();recent.clear();
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
@@ -122,38 +123,56 @@ public final class Album {
         pending=true;
     }
     static void afterWorld(){
-        if(!pending)return;
+        boolean fire=pending;
         pending=false;
         var mc=Minecraft.getInstance();
-        if(!authorized||mc.player==null||mc.gui.screen()!=null||mc.gui.overlay()!=null)return;
-        if(!MemoryScene.canCapture()){note("영상 또는 단체사진 촬영 중에는 사용할 수 없어요");return;}
+        if(!authorized||mc.player==null||mc.gui.overlay()!=null
+                ||mc.gui.screen()!=null&&!(mc.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen)){
+            LiveCapture.reset();return;
+        }
+        if(!MemoryScene.canCapture()){
+            LiveCapture.reset();if(fire)note("영상 또는 단체사진 촬영 중에는 사용할 수 없어요");return;
+        }
         var target=mc.gameRenderer.mainRenderTarget();
+        var live=LiveCapture.sample(target,mc.level,fire);
+        if(!fire)return;
         int token=session,edge=sharedEdge;
         var dir=folder();
         mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
             net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK,1.35f));
+        var original=LiveCapture.original(target).orTimeout(8,TimeUnit.SECONDS);
         busy=true;
-        Screenshot.takeScreenshot(target,img->WORK.execute(()->{
-            byte[] captured=null;
-            try(img){
-                int w=img.getWidth(),h=img.getHeight();
-                var rgb=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
-                var pixels=((java.awt.image.DataBufferInt)rgb.getRaster().getDataBuffer()).getData();
-                for(int y=0;y<h;y++)for(int x=0;x<w;x++)pixels[y*w+x]=img.getPixel(x,y);
+        original.whenCompleteAsync((rgb,problem)->{
+            BufferedImage captured=null;
+            long stamp=System.currentTimeMillis();
+            try{
+                if(problem!=null)throw new IOException(problem);
                 Files.createDirectories(dir);
-                var dest=dir.resolve(System.currentTimeMillis()+".png");
+                var dest=dir.resolve(stamp+".png");
                 try(var out=Files.newOutputStream(dest,StandardOpenOption.CREATE_NEW)){
                     if(!ImageIO.write(rgb,"png",out))throw new IOException();
                 }
-                captured=AlbumImages.encode(rgb,edge,2<<20);
+                captured=rgb;
             }catch(Exception ignored){}
-            byte[] saved=captured;
-            mc.execute(()->{
+            var still=captured;
+            var future=live==null?CompletableFuture.<BufferedImage[]>completedFuture(null):live;
+            future.thenApplyAsync(sheet->{
+                if(still==null)return null;
+                try{
+                    if(sheet!=null){
+                        byte[] cover=AlbumImages.encode(still,edge,620000);
+                        byte[] bytes=LiveFilm.encode(cover,sheet,LiveFilm.MAX);
+                        Files.write(dir.resolve(stamp+".live.jpg"),bytes,StandardOpenOption.CREATE_NEW);
+                        return bytes;
+                    }
+                }catch(IOException e){ /* Keep the PNG and use the still-photo path. */ }
+                try{return AlbumImages.encode(still,edge,2<<20);}catch(IOException ex){return null;}
+            },WORK).whenComplete((saved,error)->mc.execute(()->{
                 if(session!=token)return;
                 if(saved==null){busy=false;note("사진을 보관하지 못했어요 · 저장 공간 확인");return;}
                 if(!authorized||!connected()){busy=false;note("내 PC에만 저장했어요");return;}
                 upload(saved);
-            });
-        }));
+            }));
+        },WORK);
     }
 }

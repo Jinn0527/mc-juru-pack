@@ -172,7 +172,7 @@ float portrait(float t){
 vec4 track(int i,ivec2 dim){
     return texelFetch(Sampler0,ivec2(i%dim.x,dim.x+i/dim.x),0);
 }
-float opacity=1.;
+float opacity=1.,layerAlpha=1.,liveFrame=255.;
 vec2 position=vec2(0.);
 vec3 camera=vec3(.5,.5,1.);
 float angle=0.,phase=1.;
@@ -180,6 +180,8 @@ int effect=0;
 void animate(int source,bool still){
     ivec2 dim=textureSize(Sampler0,0);
     int i=(source-3)*3;
+    layerAlpha=track(i,dim).a;
+    liveFrame=round(track(i+1,dim).a*255.);
     camera=(track(i,dim).rgb*256.+track(i+1,dim).rgb)/257.;
     vec4 fx=round(track(i+2,dim)*255.);
     angle=radians((fx.r*256.+fx.g-32768.)/90.);
@@ -221,7 +223,16 @@ vec3 photo(vec2 uv,int source) {
         ivec2 dim=textureSize(Sampler0,0);
         float c=cos(angle),s=sin(angle);
         vec2 q=mat2(c,-s,s,c)*(uv-.5-position);
-        uv=clamp((camera.xy+q*camera.z/(abs(c)+abs(s)))*float(dim.x),.5,float(dim.x)-.5)/vec2(dim);
+        vec2 point=camera.xy+q*camera.z/(abs(c)+abs(s));
+        if(liveFrame<241.){
+            // Keep each exposure sharp. Blending adjacent poses doubles moving silhouettes.
+            float grid=liveFrame>=128.?6.:(liveFrame>=64.?8.:4.);
+            float tile=mod(liveFrame,64.),side=float(dim.x)/grid;
+            vec2 local=clamp(point*side,.5,side-.5);
+            uv=(local+side*vec2(mod(tile,grid),floor(tile/grid)))/vec2(dim);
+            return textureLod(Sampler0,uv,0.).rgb;
+        }
+        uv=clamp(point*float(dim.x),.5,float(dim.x)-.5)/vec2(dim);
     }
     return textureLod(Sampler0,uv,0.).rgb; // Photon can leave camera alpha at zero.
 }
@@ -231,7 +242,7 @@ void main(){
     int mode=int(round(vertexColor.a*255.));
     if(source>=3)animate(source,mode==253);
     if(mode==253||mode==254){
-        fragColor=vec4(tone(photo(texCoord0,source)),reveal(texCoord0));
+        fragColor=vec4(tone(photo(texCoord0,source)),layerAlpha*reveal(texCoord0));
         return;
     }
     bool memory=source==0;
@@ -259,7 +270,7 @@ void main(){
         :.23+.58*smoothstep(19.,33.5,t);
     float fall=memory?-1.:t-(t<26.?20.9:31.9);
     vec3 color=vec3(0.);
-    if(d>-aa){
+    if(d>-aa||layerAlpha<1.){
         // The shoreline rises to meet the friends looking out over the lake in shot 21.
         float match=memory?0.:gate(t,21.13,25.22,1.94);
         color=lake(p,t,warmth*(1.-.85*match),fall,.20-.128*match);
@@ -277,7 +288,7 @@ void main(){
             float dist=q.y-extent.y;
             float wave=noise(vec2(p.x*17.,dist*310.-t*1.7))-.5;
             vec2 mirror=vec2(uv.x+wave*dist*.45,2.-uv.y+wave*dist*.57);
-            color+=photo(clamp(mirror,.001,.999),source)*(.29+wave*.17)
+            color+=layerAlpha*photo(clamp(mirror,.001,.999),source)*(.29+wave*.17)
                 *exp(-dist*28.)*(1.-smoothstep(-.02,.015,edge.x));
         }
     }
@@ -297,13 +308,13 @@ void main(){
             shot*=1.-.085*vig;
             shot*=1.-caption*.64*smoothstep(.66,.96,uv.y);
         }
-        color=mix(color,shot,1.-smoothstep(-aa,aa,d));
+        color=mix(color,shot,layerAlpha*(1.-smoothstep(-aa,aa,d)));
     }
     // A strip of light catches the print on four phrase changes, never over faces.
     float cue=memory?pulse(t-6.9,.57)+pulse(t-30.,.52)+pulse(t-54.,.84):
         pulse(t-2.1,.32)+pulse(t-10.47,.31)+pulse(t-19.56,.40)+pulse(t-33.38,.5);
-    color+=vec3(.62,.30,.10)*cue*exp(-abs(d)*19.)*pulse(q.y+.08,.32);
-    color+=vec3(1.,.81,.62)*exp(-abs(d)*630.)*.22;
+    color+=layerAlpha*vec3(.62,.30,.10)*cue*exp(-abs(d)*19.)*pulse(q.y+.08,.32);
+    color+=layerAlpha*vec3(1.,.81,.62)*exp(-abs(d)*630.)*.22;
     if(!memory){
         float turn=pulse(t-19.56,.34)+.74*pulse(t-22.,.22)+pulse(t-33.38,.35);
         color+=amber*turn*.22*exp(-abs(p.x+.43)*8.);

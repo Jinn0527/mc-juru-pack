@@ -18,15 +18,27 @@ final class AlbumPhoto {
     static int serial;
     final int sharedId;
     byte[] jpeg;
+    // Only the crop affects JPEG pixels. Timeline edits replace the small trailer.
+    private record Cached(double x,double y,double zoom,byte[] base){}
+    private volatile java.lang.ref.SoftReference<Cached> cached=new java.lang.ref.SoftReference<>(null);
     private boolean requested;
     private int filled;
+    private volatile int gridHint=-1;
     void part(java.nio.ByteBuffer b){
         int n=b.getInt(),offset=b.getInt();
-        if(n<1||n>2<<20||offset!=filled||b.remaining()>n-offset)return;
-        if(offset==0)jpeg=new byte[n];
+        if(n<1||n>LiveFilm.MAX||offset!=filled||b.remaining()>n-offset)return;
+        if(offset==0){gridHint=-1;cached.clear();jpeg=new byte[n];}
         if(jpeg==null||jpeg.length!=n)return;
         filled+=b.remaining();b.get(jpeg,offset,filled-offset);
     }
+    int grid(){
+        if(!fetched())return 0;
+        if(gridHint>=0)return gridHint;
+        if(LiveFilm.read(jpeg)!=null)return gridHint=LiveFilm.GRID;
+        var sheet=LivePhoto.sheet(jpeg);
+        return gridHint=sheet==null?0:sheet.grid();
+    }
+    boolean live(){return grid()!=0;}
     boolean fetched(){return jpeg!=null&&filled==jpeg.length;}
     private final Identifier id=Identifier.parse("jurumarble_ui:album/"+(++serial));
     private CompletableFuture<BufferedImage> loading;
@@ -69,7 +81,7 @@ final class AlbumPhoto {
         }
         return fullWidth>0;
     }
-    private static void blit(GuiGraphicsExtractor g,Identifier id,int x,int y,int size,float u,float v,float w,float h){
+    static void blit(GuiGraphicsExtractor g,Identifier id,int x,int y,int size,float u,float v,float w,float h){
         var view=Minecraft.getInstance().getTextureManager().getTexture(id).getTextureView();
         ((GuiBlitInvoker)g).jurumarble$blit(RenderPipelines.GUI_TEXTURED,view,
             RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
@@ -133,7 +145,7 @@ final class AlbumPhoto {
             return new Crop(photo,Math.clamp(x-dx*s/w,s/2/w,1-s/2/w),Math.clamp(y-dy*s/h,s/2/h,1-s/2/h),z,motion);
         }
         Crop animated(AlbumMotion m){return new Crop(photo,x,y,zoom,m);}
-        AlbumMotion path(int slot){return motion==null?AlbumMotion.initial(slot):motion;}
+        AlbumMotion path(int slot){return motion==null?AlbumMotion.initial(slot,photo.grid()):motion;}
         void draw(GuiGraphicsExtractor g,int left,int top,int size){
             draw(g,left,top,size,motion==null?new AlbumMotion.View(.5,.5,1):motion.start());
         }
@@ -149,13 +161,33 @@ final class AlbumPhoto {
                 (float)(pos(h,s,y)+v.y()*s-a/2)/h,a/w,a/h);
         }
         byte[] encode()throws IOException{
+            if(photo.sharedId==0&&zoom==1&&photo.jpeg.length-AlbumMotion.trailer(photo.jpeg)+AlbumMotion.bytes(motion)<=FinaleShots.MAX_BYTES)
+                return AlbumMotion.attach(photo.jpeg,motion);
+            var hit=photo.cached.get();
+            if(hit!=null&&x==hit.x&&y==hit.y&&zoom==hit.zoom&&hit.base.length+AlbumMotion.bytes(motion)<=FinaleShots.MAX_BYTES)
+                return AlbumMotion.attach(hit.base,motion);
             var im=photo.read();int w=im.getWidth(),h=im.getHeight(),s=side(w,h);
-            int limit=FinaleShots.MAX_BYTES-AlbumMotion.BYTES;
-            if(w==h&&s==w&&w<=FinaleShots.MAX_SIDE&&photo.jpeg.length<=FinaleShots.MAX_BYTES){
+            int limit=FinaleShots.MAX_BYTES-AlbumMotion.bytes(motion);
+            if(!photo.live()&&w==h&&s==w&&w<=FinaleShots.MAX_SIDE&&photo.jpeg.length<=FinaleShots.MAX_BYTES){
                 var tagged=AlbumMotion.attach(photo.jpeg,motion);
                 if(tagged.length<=FinaleShots.MAX_BYTES&&(AlbumMotion.read(tagged)!=null)==(motion!=null))return tagged;
             }
-            return AlbumMotion.attach(AlbumImages.encode(im.getSubimage(pos(w,s,x),pos(h,s,y),s,s),FinaleShots.MAX_SIDE,limit),motion);
+            var square=im.getSubimage(pos(w,s,x),pos(h,s,y),s,s);
+            if(photo.live()){
+                byte[] cover=AlbumImages.encode(square,FinaleShots.MAX_SIDE,Math.min(450000,limit/4));
+                var movie=LiveFilm.read(photo.jpeg);
+                if(movie!=null){
+                    byte[] clip=movie.crop(this,cover,limit);
+                    photo.cached=new java.lang.ref.SoftReference<>(new Cached(x,y,zoom,clip));
+                    return AlbumMotion.attach(clip,motion);
+                }
+                var strip=LivePhoto.crop(this,640);
+                byte[] sheet=LivePhoto.encode(strip,limit-cover.length-10,photo.grid());
+                byte[] base=LivePhoto.join(cover,sheet,photo.grid());
+                photo.cached=new java.lang.ref.SoftReference<>(new Cached(x,y,zoom,base));
+                return AlbumMotion.attach(base,motion);
+            }
+            return AlbumMotion.attach(AlbumImages.encode(square,FinaleShots.MAX_SIDE,limit),motion);
         }
     }
 }
