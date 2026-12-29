@@ -40,15 +40,9 @@ def flight(tick, x):
     # Local axes: right, up, downrange. Match the camera rail and the left-to-right bank.
     start, slow, impact = (72,86,151) if x else (36,48,65)
     age = tick-start
-    reverse = tick >= 202
-    if reverse:
-        age = tick - 202
-        p = age / 36
-        t = smooth(p)
-        angle = radians(111 + 48*t)
-        radius = 1.20 - 1.085*(.23*p+.77*p**3)
-        h, pivot = .22-.202*t, .31-.4023*t
-    elif tick < slow:
+    if tick >= 202:
+        return head_on(tick-202)
+    if tick < slow:
         p = smooth(age/(slow-start))
         if x:
             angle, radius, h, pivot = radians(-39+29*p), 1.92-.68*p, 1.08-.85*p, .32
@@ -77,8 +71,8 @@ def flight(tick, x):
         occ = np.where(front > 0, 1., .55*smooth((np.abs(height)-.013)/.034))
         scale = focal/np.maximum(.05,depth)
         return u*scale,v*scale,occ*(depth>.08)
-    charge = 1. if reverse else smooth(age/6)
-    gather = smooth((age-30)/6) if reverse else smooth((tick-impact+16)/15)
+    charge = smooth(age/6)
+    gather = smooth((tick-impact+16)/15)
     def spiral(s, offset):
         spin = s*(13.2 if x else 7.8) + offset - 4.3*np.log1p(age*.17) - age*.061 - 3.*gather
         width = (.032+.112*smooth(s/.6))*(1.-.72*gather)*(.87+.12*np.sin(5*s+age*.19))
@@ -94,8 +88,7 @@ def flight(tick, x):
             flicker = .48+.52*np.sin(7*s-.13*age+2*k)**2
             weight = (.46 if strand==0 else .087)*flicker*visible*charge
             weight *= smooth((s-.018)/.16)*smooth((1.48-.78*gather-s)/.5)
-            if not reverse:
-                weight *= smooth((.16+age*.19-s)/.38)
+            weight *= smooth((.16+age*.19-s)/.38)
             light += splat(u,v,weight)
     # Fireflies shed from the wake have stable identities and independent motion.
     rng = np.random.default_rng(954)
@@ -105,6 +98,79 @@ def flight(tick, x):
     u,v,vis = project(s, r*(.98+1.6*scatter),angle0+phase*1.4)
     light += splat(u,v,charge*vis*(.09+2.6*power**7)*smooth(s/.36)*smooth((1.82-s)/.44))
     return develop(light)
+
+
+def head_on(tick):
+    # Fixed lens at the bull's-eye. The spinning wake opens out behind the point.
+    t = tick / 36.
+    z = .295 + 20.*(1.-t)**2.55
+    focal = .5/tan(radians(35))
+    blade = .09*focal/(z+.25)
+    speed = smooth((tick-11)/24)
+    phase = -.092*tick - 2.45*t**3
+    rng = np.random.default_rng(4391)
+
+    def wake(s, arm):
+        # Thin pressure fronts trace the cone. Foreshortening broadens the
+        # inner part as the arrow closes the last metre on the lens.
+        core = focal*(.082+.37*s)/(z+.17+1.07*s)
+        vapor = (.061+.26*speed)*s**1.6
+        radius = core+vapor
+        twist = phase + arm*2*pi/3 + (2.75-.64*speed)*s + .18*np.sin(5.*s+arm*2.3)
+        radius *= 1.+.136*np.sin(twist*2.-phase+3.*s)+.06*np.sin(s*8.+arm)
+        return radius, twist
+
+    s = np.linspace(0.,1.,1000)
+    light = np.zeros((H,W))
+    for arm in range(3):
+        r, a = wake(s, arm)
+        for j in range(6):
+            # Split the leading edge into progressively fainter filaments.
+            twist = a + j*(.037+.021*np.sin(s*9.+arm+phase*.61))
+            radius = r*(1.+.031*j*np.sin(6.*s+arm+phase*.9))
+            u,v = radius*np.cos(twist), radius*np.sin(twist)
+            density = np.hypot(np.gradient(u),np.gradient(v))*H
+            fade = smooth(s/.14)*smooth((1.-s)/.51)
+            spec = .57+.43*np.sin(6.*s+arm+phase*.37)**2
+            weight = density*fade*spec*(.34+.66*speed)*(2.75 if j==0 else .68/j**.52)
+            light += splat(u,v,weight)
+
+        # Slower, translucent wisps peel off the coherent main shock.
+        for j in range(3):
+            twist = a + .24 + s*(.62+.11*j) + .087*np.sin(s*7.+j+phase)
+            radius = r*(.82+.11*np.sin(5.*s+arm*3.+phase)+.031*j)
+            u,v = radius*np.cos(twist), radius*np.sin(twist)
+            density = np.hypot(np.gradient(u),np.gradient(v))*H
+            weight = density*(.31+.18*speed)*smooth(s/.55)*smooth((1.-s)/.36)
+            light += splat(u,v,weight)
+
+    # Persistent motes peel off individual filaments and stream past the lens.
+    seed,arm,scatter,spin,power,drift = rng.random((6,740))
+    pos = (seed+t*(.46+.33*drift))%1.
+    radius, twist = wake(pos,np.floor(arm*3))
+    twist += (spin-.5)*(.043+2.2*scatter**2)
+    radius *= .84+1.31*scatter**2
+    dots = (.09+6.1*power**6)*smooth(pos/.3)*smooth((1.-pos)/.4)
+    dots *= (.18+.95*speed)*(.32+.68*np.sin(tick*.21+seed*31.)**4)
+    light += splat(radius*np.cos(twist),radius*np.sin(twist),dots)
+
+    # Light streaks lengthen as their sources clear the edge of the glass.
+    seed,angle,power,rate,reach = rng.random((5,185,1))
+    path = (seed+t*.38+t**3*(.52+rate*.6))%1.
+    streak = np.linspace(0.,1.,51)
+    distance = (.015+.16*speed)+path**1.87*1.07
+    length = (.025+.28*speed)*reach*(.34+path)
+    radius = distance-length*streak
+    a = angle*2*pi+.15*t+.015*streak*reach
+    weight = (.05+.68*power**3)*(1.-streak)**2
+    weight *= (.14+.86*speed)*smooth(path/.5)*smooth((1.-path)/.18)
+    light += splat(radius*np.cos(a),radius*np.sin(a),weight)
+
+    # Keep the blade legible even during the brightest flare.
+    y,x = np.ogrid[:H,:W]
+    d = np.hypot(x+.5-W*.5,y+.5-H*.5)/H
+    gain = (.10+.90*smooth((d-blade*.56)/(.008+blade*.48)))
+    return np.uint8(develop(light)*gain)
 
 
 def burst(tick):
