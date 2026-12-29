@@ -5,16 +5,23 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.StainedGlassBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.Arrays;
 
 import static java.lang.Math.*;
 
@@ -25,6 +32,10 @@ public final class TownVisibility {
     private static Frustum view;
     private static Vec3 eye;
     private static final BlockPos.MutableBlockPos cursor=new BlockPos.MutableBlockPos();
+    // Board sight lines overlap heavily at the same floor and wall cells.
+    // Keep just the block predicate for this extraction, never the level.
+    private static final long[] boardCells=new long[256];
+    private static final boolean[] boardSolid=new boolean[boardCells.length];
     private static final Group[] groups=new Group[32];
     private static int count;
 
@@ -40,6 +51,8 @@ public final class TownVisibility {
         if (abs(pos.x-2025)>144 || abs(pos.z+424)>144 || abs(pos.y-80)>100) return;
         var mc=Minecraft.getInstance();
         if (mc.level==null || mc.player==null || mc.player.isSpectator() || camera!=mc.gameRenderer.mainCamera()) return;
+        // Long.MIN_VALUE decodes to x=-33554432, outside the playable world.
+        if (pos.y>96) Arrays.fill(boardCells,Long.MIN_VALUE);
         eye=pos;
         view=camera.getCullFrustum();
     }
@@ -112,7 +125,7 @@ public final class TownVisibility {
                 // The original dial uses 31-pixel labels. Even one line per
                 // character fits in 2 model units (6 * 10 pixels at 0.025).
                 if (eye.y<=96 || state.lineWidth()!=31 || d.getY()!=65.5) return 0;
-                String digits=state.text().getString();
+                String digits=labelText(state.text());
                 if (digits.isEmpty() || digits.length()>6) return 0;
                 for (int i=0;i<digits.length();i++) {
                     char ch=digits.charAt(i);
@@ -120,17 +133,35 @@ public final class TownVisibility {
                 }
                 return 2;
             }
-            var text=state.text().getString();
+            var text=labelText(state.text());
             if (text.length()<=8 && text.indexOf('\n')<0) return 3;
         }
         return 0;
     }
 
+    // A styled literal with no siblings already owns the whole string. Read it
+    // on each pass, without flattening the dial labels into fresh strings.
+    private static String labelText(Component text) {
+        return text.getContents() instanceof PlainTextContents literal && text.getSiblings().isEmpty()
+                ? literal.text() : text.getString();
+    }
+
+    // The shelf and campfire block meshes are baked into the chunk. Their
+    // 26.3 block entity renderers only submit items. Recheck every extraction
+    // so putting down an item takes effect as soon as its update arrives.
+    private static boolean emptySlots(NonNullList<ItemStack> items) {
+        for (int i=0;i<items.size();i++) if (!items.get(i).isEmpty()) return false;
+        return true;
+    }
+
     public static boolean hidden(BlockEntity b) {
         if (view==null || !(b instanceof BannerBlockEntity || b instanceof BellBlockEntity
-                || b instanceof DecoratedPotBlockEntity || b instanceof CampfireBlockEntity)) return false;
+                || b instanceof DecoratedPotBlockEntity || b instanceof CampfireBlockEntity
+                || b instanceof ShelfBlockEntity)) return false;
         var p=b.getBlockPos();
         if (abs(p.getX()-2025)>36 || abs(p.getZ()+424)>38 || p.getY()<63 || p.getY()>93) return false;
+        if (b instanceof ShelfBlockEntity shelf) return emptySlots(shelf.getItems());
+        if (b instanceof CampfireBlockEntity fire && emptySlots(fire.getItems())) return true;
         return outside(p.getX()+.5,p.getY()+.5,p.getZ()+.5,b instanceof BannerBlockEntity ? 2.5 : 1.5,false);
     }
 
@@ -173,6 +204,21 @@ public final class TownVisibility {
         return plane(axis,wall,origin,delta,side,across,eye.y,dy,r);
     }
 
+    private static boolean solid(BlockGetter level) {
+        var block=level.getBlockState(cursor);
+        return block.isSolidRender() && block.getRenderShape()==RenderShape.MODEL;
+    }
+
+    private static boolean boardOccluder(BlockGetter level) {
+        int slot=(cursor.getX()*73 ^ cursor.getY()*151 ^ cursor.getZ()*271) & (boardCells.length-1);
+        long key=cursor.asLong();
+        if (boardCells[slot]==key) return boardSolid[slot];
+        boolean result=solid(level);
+        boardCells[slot]=key;
+        boardSolid[slot]=result;
+        return result;
+    }
+
     // Intersect all sight lines from the eye to the bounding cube with a single
     // plane. The extrema occur at its near/far corners, not along the centre ray.
     private static boolean plane(int axis,double at,double origin,double delta,
@@ -186,11 +232,11 @@ public final class TownVisibility {
         int f=(int)floor(v+max(t0*(dv+r),t1*(dv+r))+.02);
         if ((b-a+1)*(f-c+1)>48) return false;
         var level=Minecraft.getInstance().level;
+        boolean board=eye.y>96;
         int k=(int)floor(at);
         for (int i=a;i<=b;i++) for (int j=c;j<=f;j++) {
             cursor.set(axis==0?k:i,axis==1?k:j,axis==2?k:axis==0?i:j);
-            var block=level.getBlockState(cursor);
-            if (!block.isSolidRender() || block.getRenderShape()!=RenderShape.MODEL) return false;
+            if (!(board ? boardOccluder(level) : solid(level))) return false;
         }
         return true;
     }

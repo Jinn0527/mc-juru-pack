@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "kr.juru.frameprobe.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["FrameHook", "Shortcut"],
+  "injectors": {"defaultRequire": 1}
+}
