@@ -1,0 +1,21 @@
+llvmpipe (LLVM 19.1.7, 256 bits)
+SSR intersection steps: 16
+fog OVERWORLD 63/7/24: 65536 identical RGBA32F results
+fog OVERWORLD -60/7/4: 65536 identical RGBA32F results
+fog OVERWORLD 4/1/32: 65536 identical RGBA32F results
+fog OVERWORLD 63/0/16: 65536 identical RGBA32F results
+fog OVERWORLD 63/2/24: 65536 identical RGBA32F results
+fog OVERWORLD 63/64/32: 65536 identical RGBA32F results
+fog NETHER 63/7/24: 65536 identical RGBA32F results
+fog END 63/7/24: 65536 identical RGBA32F results
+PCF colored=True: 65536 identical RGBA32F results
+basic colored=True: 65536 identical RGBA32F results
+PCF colored=False: 65536 identical RGBA32F results
+basic colored=False: 65536 identical RGBA32F results
+raymarch 1: 65536 identical RGBA32F results
+raymarch 4: 65536 identical RGBA32F results
+raymarch 8: 65536 identical RGBA32F results
+reflections OVERWORLD sky=True env=True: 65536 FP16 matches, 6398 changed FP32 channels, max abs 5.96046448e-08
+reflections OVERWORLD sky=True env=False: 65536 identical RGBA32F results
+reflections OVERWORLD sky=False env=True: 65536 identical RGBA32F results
+reflections NETHER sky=True env=True: 65536 identical RGBA32F results

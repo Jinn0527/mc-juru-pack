@@ -1,0 +1,13 @@
+llvmpipe (LLVM 19.1.7, 256 bits) (512, 288)
+opaque flash=0.0 scale=1.0: identical, cloud pixels 0
+opaque flash=0.75 scale=1.0: identical, cloud pixels 0
+mixed flash=0.0 scale=1.0: identical, cloud pixels 19308
+mixed flash=0.75 scale=1.0: identical, cloud pixels 19308
+glass flash=0.0 scale=1.0: identical, cloud pixels 52324
+glass flash=0.75 scale=1.0: identical, cloud pixels 52324
+lod flash=0.0 scale=1.0: identical, cloud pixels 52413
+lod flash=0.75 scale=1.0: identical, cloud pixels 52413
+edges flash=0.0 scale=1.0: identical, cloud pixels 39386
+edges flash=0.75 scale=1.0: identical, cloud pixels 39386
+edges flash=0.01 scale=0.75: identical, cloud pixels 39180
+edges flash=0.010001 scale=0.75: identical, cloud pixels 39180
