@@ -1,0 +1,223 @@
+"""Render the eight archery cues from scratch. Run with Python, numpy, scipy and FFmpeg.
+Times are seconds, filters are specified in Hz. Stereo effects are for the listener,
+not positioned at the far end of the shooting range.
+"""
+from pathlib import Path
+import subprocess
+
+import numpy as np
+from scipy import signal
+
+OUT = Path(__file__).resolve().parents[2] / "assets/jurumarble/sounds/archery"
+RATE = 44100
+rng = np.random.default_rng(8042)
+uniform = rng.uniform
+
+
+def clock(seconds):
+    return np.arange(round(RATE * seconds)) / RATE
+
+
+def smooth(t, a, b):
+    x = np.clip((t - a) / (b - a), 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def knock(t, attack, decay):
+    return smooth(t, 0, attack) * np.exp(-np.maximum(0, t - attack) / decay)
+
+
+def tone(t, freq, phase=0):
+    return np.sin(2 * np.pi / RATE * np.cumsum(np.broadcast_to(freq, t.shape)) + phase)
+
+
+def band(samples, lo, hi):
+    sos = signal.butter(2, (lo, hi), btype="bandpass", fs=RATE, output="sos")
+    y = signal.sosfilt(sos, samples)
+    return y / max(1e-9, y.std())
+
+
+def air(t, lo, hi):
+    return band(rng.normal(size=len(t)), lo, hi)
+
+
+def wander(t, spacing):
+    p = np.arange(0, t[-1] + spacing, spacing)
+    return np.interp(t, p, rng.normal(size=len(p)))
+
+
+def add(dest, source, offset):
+    start = round(offset * RATE)
+    n = min(len(source), len(dest) - start)
+    if n > 0:
+        dest[start:start + n] += source[:n]
+
+
+def space(x, decay, amount, width=False):
+    # Early reflections precede a diffuse, progressively darker tail.
+    t = clock(min(4 * decay, len(x) / RATE))
+
+    def echo():
+        early = np.zeros_like(t)
+        for ms, weight in [(24, 1), (38, -.67), (65, .45), (94, .31)]:
+            early[int((ms + uniform(-2, 2)) * .001 * RATE)] = weight
+        beds = (air(t, 135, 2400) * np.exp(-t / decay)
+                + .35 * air(t, 2300, 7400) * np.exp(-2.4 * t / decay))
+        beds *= smooth(t, .031, .093)
+        ir = .17 * early + beds / np.sqrt(np.sum(beds ** 2))
+        tail = signal.fftconvolve(x, ir)[:len(x)]
+        return x + amount * tail * (x.std() / tail.std())
+
+    return np.column_stack((echo(), echo())) if width else echo()
+
+
+def draw():
+    t = clock(1.25)
+    pull = smooth(t, 0, 1.19)
+    # Fibres catching, then a strained final creak as the bow comes to full draw.
+    x = (.31 * air(t, 650, 2600) + .16 * air(t, 3400, 9000)) * (
+        .6 + wander(t, .04) * .15) * np.sin(np.pi * pull) ** .6
+    x += .35 * air(t, 110, 320) * knock(t, .028, .11)
+    for start, end, strength in [(.015, .23, .9), (.27, .72, .65), (.8, 1.09, 1)]:
+        s = start
+        while s < end:
+            u = clock(.085)
+            f = uniform(270, 400) + s * 175
+            grain = (.32 * tone(u, f) + .18 * tone(u, f * 2.41)
+                     + .36 * air(u, 800, 5000))
+            add(x, strength * uniform(.18, .6) * grain * knock(u, .0008, .006), s)
+            s += uniform(.004, .013) * (1 + 3 * ((s - start) / (end - start)) ** 3)
+    x += .061 * tone(t, 111 + 118 * pull + 4 * wander(t, .032)) * knock(t - .41, .36, .26)
+    x += .44 * air(t, 150, 360) * knock(t - 1.087, .002, .022)
+    return space(x, .073, .22)
+
+
+def pulse():
+    t = clock(.32)
+    x = np.zeros_like(t)
+    for start, gain, base in [(0, 1, 56), (.123, .62, 71)]:
+        u = t - start
+        f = base + 57 * np.exp(-np.maximum(u, 0) / .023)
+        x += gain * ((tone(t, f) + .33 * tone(t, 2.11 * f)) * knock(u, .015, .043)
+                     + .32 * air(t, 84, 248) * knock(u, .01, .021))
+    return x
+
+
+def release():
+    t = clock(.55)
+    # Slightly dispersive pluck with the high modes dying out first.
+    f = 228 + 81 * np.exp(-t / .017) + 6 * np.sin(113 * t)
+    x = sum(tone(t, f * k * (1 + .00065 * k * k), uniform(0, 6.28))
+            * knock(t, .001, .135 / k ** .45) / k ** .47 for k in range(1, 12))
+    x *= .53
+    x += 1.46 * air(t, 1560, 10800) * knock(t, .0005, .015)
+    x += 1.03 * air(t, 360, 1550) * knock(t, .005, .039)
+    x += .36 * air(t, 800, 4500) * knock(t - .028, .006, .043)
+    return space(np.tanh(.78 * x), .084, .23)
+
+
+def wind():
+    t = clock(.6)
+    passby = smooth(t, .12, .32)
+    x = (.76 * air(t, 100, 450) + .47 * air(t, 650, 2750)
+         + .22 * air(t, 3900, 8200) + .35 * tone(t, 1160 - 642 * passby + 31 * wander(t, .01)))
+    x *= knock(t, .19, .088)
+    x += .76 * tone(t, 162 - 102 * passby) * knock(t, .22, .065)
+    return np.column_stack((x * (1 - .64 * passby), x * (.36 + .64 * passby)))
+
+
+def suspend():
+    t = clock(2)
+    slow = smooth(t, .04, 1.69)
+    x = .32 * air(t, 2200, 7150) * (1 - slow) ** 2
+    x += air(t, 147, 630) * (.53 + .18 * wander(t, .1))
+    x += .65 * air(t, 55, 140) + .45 * tone(t, 117 - 63 * slow)
+    x += .29 * air(t, 780, 1120) * (.72 + .32 * wander(t, .064))
+    x *= knock(t, .09, .47) + .47 * smooth(t, .65, 1.64)
+    y = space(x, .29, .7, True)
+    return y * smooth(t, 1.78, 1.47)[:, None]
+
+
+def hit():
+    t = clock(.6)
+    # Compressed straw, a short cavity thump, then the shaft flexing.
+    x = .95 * air(t, 1700, 11200) * knock(t, .0007, .014)
+    x += 1.34 * air(t, 290, 1300) * knock(t, .0012, .039)
+    x += 1.22 * tone(t, 67 + 123 * np.exp(-t / .014)) * knock(t, .003, .073)
+    x += .5 * tone(t, 232 + 24 * np.exp(-t / .043)) * knock(t, .001, .054)
+    x += .4 * air(t, 640, 4650) * knock(t - .018, .004, .046)
+    v = 311 + 32 * np.sin(t * 137) * np.exp(-t / .17)
+    x += (.36 * tone(t, v) + .23 * tone(t, v * 2.32)) * knock(t - .02, .007, .082)
+    return space(np.tanh(.85 * x), .105, .21)
+
+
+def center():
+    t = clock(2.4)
+    # A low shock front opens into inharmonic metal and air scattering outwards.
+    x = .89 * tone(t, 44 + 55 * np.exp(-t / .078)) * knock(t, .019, .32)
+    x += .26 * air(t, 72, 270) * knock(t, .054, .26)
+    x += .21 * air(t, 1080, 7300) * knock(t, .22, .42)
+    for f in [423, 681, 1076, 1598, 2370, 3366, 5454]:
+        for _ in range(2):
+            x += (.111 * (423 / f) ** .3 * tone(t, f + uniform(-6, 6), uniform(0, 6.28))
+                  * knock(t, uniform(.025, .19), uniform(.32, .67)))
+    return space(x, .37, .67, True)
+
+
+def crowd():
+    t = clock(2.3)
+    voices = np.zeros_like(t)
+    # Independent pitch glides, formant-filtered together like a distant crowd.
+    for _ in range(112):
+        u = clock(uniform(.43, 1.44))
+        f = uniform(193, 433) * (1 + .39 * knock(u, uniform(.14, .39), .38)
+                               + .028 * wander(u, .041))
+        wave = signal.sawtooth(np.cumsum(f) * (2 * np.pi / RATE), .12)
+        add(voices, wave * np.maximum(0, np.sin(np.pi * u / u[-1])) ** .74, rng.exponential(.27))
+    x = (.8 * band(voices, 445, 850) + .68 * band(voices, 1020, 1590)
+         + .21 * band(voices, 2400, 3520))
+    x += (.8 * air(t, 180, 740) + .62 * air(t, 910, 3020)) * knock(t, .14, .93)
+    y = space(x, .25, .92, True)
+    for channel in y.T:
+        # A few distant whistles, behind a wall of scattered claps.
+        for _ in range(5):
+            u = clock(uniform(.22, .63))
+            f = uniform(1570, 2340) + uniform(85, 236) * np.sin(u * 8) + 17 * wander(u, .022)
+            whistle = tone(u, f) * np.sin(np.pi * u / (u[-1] + .001)) ** 1.8
+            add(channel, uniform(.12, .24) * whistle, uniform(.16, 1.41))
+        for _ in range(502):
+            u = clock(.048)
+            slap = air(u, 720, uniform(2410, 7250)) * knock(u, .0009, .009)
+            add(channel, uniform(.11, .96) * slap, uniform(.11, 2.28))
+        channel += .35 * air(t, 1400, 7500) * knock(t, .31, .96)
+    return y * (smooth(t, 0, .07) * smooth(t, 2.28, 1.26))[:, None]
+
+
+def render(cue):
+    x = cue()
+    y = x.reshape(len(x), -1)
+    t = np.arange(len(x)) / RATE
+    y *= (smooth(t, 0, .0005) * smooth(t, t[-1], t[-1] * .9))[:, None]
+    assert np.isfinite(y).all() and np.max(np.abs(y)) > 0
+    ceiling = .68 if cue in (hit, release) else .79
+    y *= ceiling / np.max(np.abs(y))
+    path = OUT / (cue.__name__ + ".ogg")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar",
+                    str(RATE), "-ac", str(y.shape[1]), "-i", "-", "-c:a", "libvorbis",
+                    "-q:a", "5", "-bitexact", str(path)], input=y.astype("<f4").tobytes(), check=True)
+    raw = subprocess.check_output(["ffmpeg", "-loglevel", "error", "-i", str(path),
+                                   "-f", "f32le", "-"])
+    decoded = np.frombuffer(raw, "<f4").reshape(-1, y.shape[1])
+    # Decoders may include a trailing Vorbis padding block.
+    assert abs(len(decoded) - len(x)) <= 1024, (cue.__name__, len(x), len(decoded))
+    assert .3 < np.max(np.abs(decoded)) < .98
+    if cue is suspend:
+        assert np.max(np.abs(decoded[-RATE // 5:])) < .0001
+    print(cue.__name__, path.stat().st_size, len(x) / RATE, "s", "peak/rms dB",
+          np.round(20 * np.log10([np.max(np.abs(decoded)), np.mean(decoded**2)**.5]), 1))
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True, parents=True)
+    for effect in (draw, pulse, release, wind, suspend, hit, center, crowd):
+        render(effect)
