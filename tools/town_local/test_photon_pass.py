@@ -19,7 +19,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
-from photon_town_r2 import FOG, SHADOWS, RAY, SPEC, lighting_patch, reflections
+from photon_town_r2 import FOG, SHADOWS, RAY, SPEC, check_option_references, lighting_patch, reflections
 
 COUNT = 256 * 256
 COMMON = '''#version 430
@@ -141,23 +141,24 @@ void main(){
     vec3 dir=normalize(vec3(2.*a.w-1.,.35-a.x,.3+a.z));
 #ifdef DEPTH_ONLY
     vec3 hit_pos;
-    bool hit=raymarch_depth_buffer(p,view,dir,a.w,12u,SSR_REFINEMENT_STEPS,hit_pos);
+    bool hit=raymarch_depth_buffer(p,view,dir,a.w,intersection_steps,SSR_REFINEMENT_STEPS,hit_pos);
     output_data[i]=vec4(hit?hit_pos:vec3(0.),1.);
 #else
     float skylight=a.y<.25?0.:a.y;
-    output_data[i]=vec4(trace_specular_ray(p,view,p,dir,a.w,skylight,12u,SSR_REFINEMENT_STEPS,0),1.);
+    output_data[i]=vec4(trace_specular_ray(p,view,p,dir,a.w,skylight,intersection_steps,SSR_REFINEMENT_STEPS,0),1.);
 #endif
 }
 """
 
 
-def reflection_cases(archive):
+def reflection_cases(archive, intersections=12):
     rays = list(shader_sources(archive, RAY))
+    runner = f"const uint intersection_steps = {intersections}u;\n" + SSR_RUN
     # Photon R1 leaves final_depth undefined with zero refinement. Its zero
     # path is kept by the patch; only compare well-defined outputs at runtime.
     for n in (1, 4, 8):
         options = f"#define SSR_REFINEMENT_STEPS {n}\n#define DEPTH_ONLY\n"
-        yield f"raymarch {n}", [options + SSR_SETUP + s + SSR_RUN for s in rays], n == 4
+        yield f"raymarch {n}", [options + SSR_SETUP + s + runner for s in rays], n == 4
 
     def segment(name, start, end):
         text = archive.read("shaders/include/" + name).decode()
@@ -170,7 +171,7 @@ def reflection_cases(archive):
     sources = []
     for ray, lighting in zip(rays, shader_sources(archive, SPEC)):
         functions = lighting[lighting.index("vec3 get_sky_reflection"):lighting.index("vec3 get_specular_reflections")]
-        sources.append(setup + ray + functions + SSR_RUN)
+        sources.append(setup + ray + functions + runner)
     for world, sky, env in [("OVERWORLD", True, True), ("OVERWORLD", True, False),
                             ("OVERWORLD", False, True), ("NETHER", True, True)]:
         options = f"#define WORLD_{world}\n#define SSR_REFINEMENT_STEPS 4\n"
@@ -193,7 +194,7 @@ def shader_sources(archive, name):
         yield re.sub("^#include .*", "", text, flags=re.M)
 
 
-def cases(archive):
+def cases(archive, intersections=12):
     fog = list(shader_sources(archive, FOG))
     constants = archive.read("shaders/include/fog/overworld/constants.glsl").decode()
     for world in ("OVERWORLD", "NETHER", "END"):
@@ -221,7 +222,7 @@ def cases(archive):
         yield f"PCF colored={colored}", sources, colored
         yield f"basic colored={colored}", ["#define BASIC\n" + s for s in sources], colored
 
-    yield from reflection_cases(archive)
+    yield from reflection_cases(archive, intersections)
 
 
 def fixtures(ctx):
@@ -307,6 +308,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, help="check all four R2 sources in a built ZIP")
     parser.add_argument("--backend", help="ModernGL context backend (e.g. egl)")
+    parser.add_argument("--ssr-intersections", type=int, default=12, choices=range(4, 33), metavar="N",
+                        help="SSR intersection steps (12 reproduces R2 evidence, 16 smooth, 8 rough)")
     parser.add_argument("--timings", type=int, default=0, help="optional paired timing rounds")
     args = parser.parse_args()
     if args.timings < 0:
@@ -315,6 +318,7 @@ def main():
     opts = {"backend": args.backend} if args.backend else {}
     ctx = moderngl.create_standalone_context(require=430, **opts)
     print(ctx.info["GL_RENDERER"])
+    print("SSR intersection steps:", args.ssr_intersections)
     resources = fixtures(ctx)
     out = ctx.buffer(reserve=COUNT * 16)
     out.bind_to_storage_buffer(1)
@@ -322,9 +326,10 @@ def main():
         if args.candidate:
             with ZipFile(args.candidate) as candidate:
                 for entry in (FOG, SHADOWS, RAY, SPEC):
+                    check_option_references(entry, archive.read(entry), candidate.read(entry))
                     if candidate.read(entry) != patch(entry, archive.read(entry)):
                         raise AssertionError(f"{entry} in {args.candidate} differs from patch output")
-        for name, sources, timed in cases(archive):
+        for name, sources, timed in cases(archive, args.ssr_intersections):
             compare(ctx, out, name, sources, args.timings if timed else 0)
     for obj in resources + (out,):
         obj.release()

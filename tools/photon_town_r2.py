@@ -1,6 +1,7 @@
-"""Build Photon Town R2 from the bundled Photon release. Python 3.9+."""
+"""Build Photon Town R2.1 from the bundled Photon release. Python 3.9+."""
 import argparse
 from pathlib import Path
+import re
 from zipfile import ZipFile
 from photon_town import ROOT, change, patch as town_patch
 from photon_pass import FOG, SHADOWS, patch as lighting_patch
@@ -9,6 +10,15 @@ NAME = "photon_v1.4_juru_town_r2.zip"
 RAY = "shaders/include/misc/raytracer.glsl"
 SPEC = "shaders/include/lighting/specular_lighting.glsl"
 R2_FILES = frozenset([FOG, SHADOWS, RAY, SPEC])
+
+
+def check_option_references(name, original, updated):
+    # Iris 1.12.3 only exposes a boolean shader setting if it finds a
+    # literal #ifdef or #ifndef. An equivalent #if defined is not sufficient.
+    references = rb"(?m)^[ \t]*#[ \t]*ifn?def[ \t]+(\w+)"
+    lost = set(re.findall(references, original)) - set(re.findall(references, updated))
+    if lost:
+        raise ValueError(f"Lost Iris boolean references in {name}: {sorted(lost)}")
 
 
 def reflections(name, data):
@@ -45,16 +55,19 @@ def reflections(name, data):
         source = change(source, "    return bicubic_filter(colortex4, project_sky(ray_dir)).rgb", """    if (skylight_falloff == 0.0) return vec3(0.0);
     return bicubic_filter(colortex4, project_sky(ray_dir)).rgb""")
         source = change(source, """#ifdef SKY_REFLECTIONS
-    vec3 sky_reflection = get_sky_reflection(ray_dir, skylight, hit_pos);""", """#if defined SKY_REFLECTIONS && defined WORLD_OVERWORLD
+    vec3 sky_reflection = get_sky_reflection(ray_dir, skylight, hit_pos);
+#else
+    const vec3 sky_reflection = vec3(0.0);
+#endif""", """#ifdef SKY_REFLECTIONS
+#if defined WORLD_OVERWORLD
     // Defer the four explicit-LOD samples until the sky has nonzero weight.
     #define JURU_SKY_TERM get_sky_reflection(ray_dir, skylight, hit_pos)
-#elif defined SKY_REFLECTIONS
-    vec3 sky_reflection = get_sky_reflection(ray_dir, skylight, hit_pos);""")
-        source = change(source, """    const vec3 sky_reflection = vec3(0.0);
-#endif""", """    const vec3 sky_reflection = vec3(0.0);
-#endif
-#ifndef JURU_SKY_TERM
+#else
+    vec3 sky_reflection = get_sky_reflection(ray_dir, skylight, hit_pos);
     #define JURU_SKY_TERM sky_reflection
+#endif
+#else
+    #define JURU_SKY_TERM vec3(0.0)
 #endif""")
         source = change(source, "            return sky_reflection;", "            return JURU_SKY_TERM;")
         source = change(source, """        return mix(sky_reflection, reflection, border_attenuation);
@@ -71,11 +84,38 @@ def reflections(name, data):
     return source.replace("\n", "\r\n" if b"\r\n" in data else "\n").encode()
 
 
-def patch(name, data):
+CLOUD_PASS = "shaders/program/c1_blend_layers.fsh"
+CLOUD_BLOCK = """    float clouds_apparent_distance;
+    vec4 clouds_and_aurora
+        = read_clouds_and_aurora(refracted_uv, clouds_apparent_distance);
+
+    if (is_translucent || is_translucent_lod) {
+        if (clouds_apparent_distance < view_distance) {
+            fragment_color
+                = fragment_color * clouds_and_aurora.w + clouds_and_aurora.xyz;
+        }
+    }"""
+
+
+def guard_clouds(data):
+    text = data.decode().replace("\r\n", "\n")
+    if text.count(CLOUD_BLOCK) != 1:
+        raise ValueError("Unexpected Photon translucent cloud pass")
+    # Keep the implicit-LOD lightning sample in uniform control flow.
+    guarded = """    // Opaque clouds were composited in deferred4. During lightning,
+    // every fragment still runs the original implicit-LOD texture lookup.
+    if (LIGHTNING_FLASH_UNIFORM > 0.01 || is_translucent || is_translucent_lod) {
+""" + "\n".join("    " + line if line else "" for line in CLOUD_BLOCK.splitlines()) + "\n    }"
+    return text.replace(CLOUD_BLOCK, guarded).replace("\n", "\r\n" if b"\r\n" in data else "\n").encode()
+
+
+def patch(name, data, *, cloud_guard=True):
+    if cloud_guard and name == CLOUD_PASS:
+        return guard_clouds(data)
     return reflections(name, lighting_patch(name, town_patch(name, data)))
 
 
-def build(source, dest):
+def build(source, dest, *, cloud_guard=True):
     dest.parent.mkdir(parents=True, exist_ok=True)
     changed = set()
     with ZipFile(source) as src:
@@ -84,11 +124,13 @@ def build(source, dest):
         files = []
         for entry in src.infolist():
             data = src.read(entry)
-            updated = patch(entry.filename, data)
+            updated = patch(entry.filename, data, cloud_guard=cloud_guard)
             if data != updated:
+                check_option_references(entry.filename, data, updated)
                 changed.add(entry.filename)
             files.append((entry, updated))
-        if len(changed) != 9 or not R2_FILES.issubset(changed):
+        if (len(changed) != 9 + int(cloud_guard) or not R2_FILES.issubset(changed)
+                or (CLOUD_PASS in changed) != cloud_guard):
             raise ValueError(f"Unexpected source revision: {changed}")
     with ZipFile(dest, "x") as result:
         for entry, data in files:
@@ -103,5 +145,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--source", type=Path, default=ROOT/"modpack/overrides/shaderpacks/photon_v1.4_juru.zip")
     cli.add_argument("--out", type=Path, default=ROOT/"tools/town_local"/NAME)
+    cli.add_argument("--without-cloud-guard", action="store_true",
+                     help="Build the A/B control with unconditional cloud reads")
     args = cli.parse_args()
-    build(args.source, args.out)
+    build(args.source, args.out, cloud_guard=not args.without_cloud_guard)
