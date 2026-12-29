@@ -1,4 +1,4 @@
-"""Bake a radial glass fracture for the X impact. RGB = edge, frost, pane ID."""
+"""Bake a radial glass fracture for the X impact. RGB = edge, frost, pane ID. A = draw sequence."""
 from math import pi, cos, sin, hypot
 from pathlib import Path
 from random import Random
@@ -169,7 +169,10 @@ def build():
     frost = .85*gaussian_filter(sharp, 2.) + .52*gaussian_filter(sharp, 6.)
     masks = np.dstack((sharp, frost, facets(edges, rng)))
     DEST.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(np.uint8(np.clip(masks, 0, 255))).save(DEST)
+    import charge
+    image = Image.fromarray(np.uint8(np.clip(masks, 0, 255)))
+    image.putalpha(charge.atlas(image.size))
+    image.save(DEST)
 
 
 if __name__ == "__main__":

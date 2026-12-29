@@ -58,9 +58,8 @@ float cut(vec2 p, vec2 dir, float t) {
            + star(vec2(u-tip,v),.96)*(1.-smoothstep(5.,13.,t));
 }
 
-// Perspective intersections in camera space. Positive Z is downrange, the lens
-// is at 0.295, and the spear actually passes from the far side to the near side.
-void facet(vec3 ray, vec3 a, vec3 b, vec3 c, vec3 steel, inout vec4 surface, float t) {
+// Perspective intersections for the inbound arrow, up to the flash at contact.
+void facet(vec3 ray, vec3 a, vec3 b, vec3 c, vec3 steel, inout vec4 surface) {
     vec3 e = b-a, f = c-a;
     vec3 h = cross(ray,f);
     float det = dot(e,h);
@@ -73,34 +72,28 @@ void facet(vec3 ray, vec3 a, vec3 b, vec3 c, vec3 steel, inout vec4 surface, flo
     vec3 refl = reflect(normalize(ray),normal);
     float sky = smoothstep(-.4,.45,refl.y);
     float sheen = bell((refl.y-.35)*8.);
-    float sweep = bell((hit.z-.118-.0085*t)*86.);
     float edge = min(min(hit.x,hit.y),1.-hit.x-hit.y);
-    // A narrow machined bevel and a moving reflection from the pressure front.
+    // A narrow machined bevel catches the sky as the arrow spins.
     float grind = .5+.5*sin((hit.z*2.+dot(ray,vec3(.031,.018,0.)))*560.);
-    float shine = .5+.5*sin(54.*hit.z+.11*t+normal.x*3.);
+    float shine = .5+.5*sin(54.*hit.z+normal.x*3.);
     vec3 color = steel*(.52+.45*sky+.079*grind+.25*shine)+vec3(.33,.39,.48)*sheen;
-    color += vec3(.22,.16,.083)*bell((hit.z-.21+.014*sin(.13*t))*95.);
     color *= .79+.21*smoothstep(0.,.30,hit.x);
-    color += vec3(.42,.58,.70)*sweep;
     color += .13*(1.-smoothstep(.0,.026,edge));
     surface = vec4(color,hit.z);
 }
 
-vec3 broadhead(vec3 c,vec2 p, float t, vec3 crack) {
-    float dt = max(0.,t);
-    float embed = smoothstep(-.1,4.8,t);
-    float kick = exp(-dt*.15);
+vec3 broadhead(vec3 c, vec2 p, float t) {
     float lead = clamp(-t/36.,0.,1.);
     float depth = .295 + 20.*pow(lead,2.55);
     if (length(p) > .38/depth*.295) return c;
-    float tilt = .28 + .085*embed + .065*sin(dt*1.48)*kick + .038*smoothstep(9.,43.,dt);
-    float spin = .44 - 2.5*lead + .075*sin(dt*1.13)*kick - .11*smoothstep(8.,44.,dt);
+    const float tilt = .28;
+    float spin = .44 - 2.5*lead;
     vec3 side = vec3(cos(spin),-sin(spin),0.);
     vec3 up = vec3(sin(spin),cos(spin),0.);
     vec3 forward = up*sin(tilt) - vec3(0.,0.,cos(tilt));
     vec3 ridge = up*cos(tilt) + vec3(0.,0.,sin(tilt));
-    vec3 axis = vec3(0.,0.,depth)-forward*(.160-.133*embed);
-    vec3 tip = axis + forward*.160;
+    vec3 tip = vec3(0.,0.,depth);
+    vec3 axis = tip - forward*.160;
     vec3 ray = vec3(p/.714,1.);
     vec4 surf = vec4(0.,0.,0.,1e4);
     // The gold socket, rear corners and two halves of the hollow-ground blade.
@@ -115,22 +108,22 @@ vec3 broadhead(vec3 c,vec2 p, float t, vec3 crack) {
         vec3 shoulder = heel+side*.024*s;
         vec3 pin = heel-.015*ridge;
         vec3 gold = j==0 ? vec3(.99,.69,.29) : vec3(.51,.24,.055);
-        facet(ray,notch,shoulder,pin,gold,surf,dt);
-        facet(ray,notch,root,shoulder,gold*.7,surf,dt);
+        facet(ray,notch,shoulder,pin,gold,surf);
+        facet(ray,notch,root,shoulder,gold*.7,surf);
         vec3 bevel = j==0 ? vec3(.94,1.,1.) : vec3(.63,.80,.91);
         vec3 face = j==0 ? vec3(.49,.64,.84) : vec3(.15,.27,.43);
-        facet(ray,tip,spur,edge,bevel,surf,dt);
-        facet(ray,tip,edge,spine,face,surf,dt);
-        facet(ray,edge,spine,root,face*.65,surf,dt);
-        facet(ray,root,notch,spine,vec3(.12,.17,.28),surf,dt);
-        facet(ray,spur,edge,root,face*.66,surf,dt);
-        // Stepped central rib crosses the plane of the shattered pane.
+        facet(ray,tip,spur,edge,bevel,surf);
+        facet(ray,tip,edge,spine,face,surf);
+        facet(ray,edge,spine,root,face*.65,surf);
+        facet(ray,root,notch,spine,vec3(.12,.17,.28),surf);
+        facet(ray,spur,edge,root,face*.66,surf);
+        // Stepped central rib.
         vec3 lip = spine+.008*s*side-.003*ridge;
-        facet(ray,tip,lip,spine,gold*1.38,surf,dt);
-        facet(ray,spine,lip,notch,face,surf,dt);
+        facet(ray,tip,lip,spine,gold*1.38,surf);
+        facet(ray,spine,lip,notch,face,surf);
     }
     // Shaft and gold bindings recede on the same axis as the visible blade.
-    if (surf.w > 1e3 && t<0.) {
+    if (surf.w > 1e3) {
         vec2 a = .714*heel.xy/heel.z;
         vec3 nock = heel-forward*.70;
         vec2 span = .714*nock.xy/nock.z-a;
@@ -141,27 +134,14 @@ vec3 broadhead(vec3 c,vec2 p, float t, vec3 crack) {
             c = wrap*(1.-.56*across/.010);
         }
     }
-    vec2 point = .714*tip.xy/tip.z;
-    float halo = exp(-length(p-point)*24.);
-    c *= 1.-.71*embed*bell(length(p)*7.);
-    if (surf.w < 1e3) {
-        float behind = smoothstep(.266,.309,surf.w+crack.g*.023)*embed;
-        float seam = bell((surf.w-.295)*135.)*embed;
-        vec3 wet = vec3(.6,.83,1.)*(crack.r+crack.g*.57);
-        vec3 reflection = c;
-        c = surf.rgb*(1.-behind*.69)+behind*wet;
-        c += reflection*behind*.30;
-        c += vec3(.12,.16,.21)*bell((surf.w-.281)*70.)*crack.g;
-        c += seam*vec3(.32,.68,.91)*(.42+crack.g);
-    }
-    c += vec3(.93,.73,.34)*halo*.12;
-    c += vec3(1.,.88,.60)*star(p-point,.53)*(.19+.66*bell((dt-14.)*.21));
+    if (surf.w < 1e3) c = surf.rgb;
+    c += vec3(.93,.73,.34)*exp(-length(p)*24.)*.12;
+    c += vec3(1.,.88,.60)*star(p,.53)*.19;
     return c;
 }
 
-// The crack stays registered to the puncture. Only the fractured background
-// shakes on impact. The raised part of the broadhead occludes the fracture.
-vec3 brokenLens(vec2 p, vec2 shape, float t, out vec3 crack) {
+// Only the glass and its refracted background remain after contact.
+vec3 brokenLens(vec2 p, vec2 shape, float t) {
     float r = length(p);
     float settle = smoothstep(1.,9.,t);
     float kick = exp(-t*.208);
@@ -170,7 +150,7 @@ vec3 brokenLens(vec2 p, vec2 shape, float t, out vec3 crack) {
     vec2 lens = p;
     vec2 uv = vec2(.5+.5*lens.x,.5-lens.y);
     vec2 guard = 1./FractureSize;
-    crack = texture(FractureSampler,clamp(uv,guard,1.-guard)).rgb;
+    vec3 crack = texture(FractureSampler,clamp(uv,guard,1.-guard)).rgb;
     float reach = length(lens);
     float front = .054 + t*.14 + t*t*.004;
     float opened = (1.-smoothstep(front-.034,front+.018,reach))
@@ -202,6 +182,46 @@ vec3 brokenLens(vec2 p, vec2 shape, float t, out vec3 crack) {
 
     c += vec3(.64,.82,1.) * bell((reach-front)*38.)*.48*kick;
     return c;
+}
+
+// Alpha shares the fracture map's already allocated RGBA texture. The 6x7 grid
+// contains the approach of the sparks. Coordinates are relative to the drawn point.
+vec3 charging(vec2 p, float i, float draw, vec3 tint, vec3 white) {
+    int frame = int(i)-32;
+    vec2 tile = vec2(float(frame%6),float(frame/6));
+    vec2 size = vec2(336.,144.);
+    vec2 px = vec2(p.x,-p.y)*180.;
+    vec2 edge = size*.5-abs(px);
+    float inside = smoothstep(1.,12.,edge.x)*smoothstep(1.,4.,edge.y);
+    vec2 pixel = tile*size + clamp(px+.5*size, vec2(1.), size-1.);
+    float threads = texture(FractureSampler,pixel/FractureSize).a * inside;
+    float r = length(p);
+    float pulse = .65*bell((i-40.)*.48)+.79*bell((i-54.)*.48)+bell((i-65.)*.48);
+    float pinch = smoothstep(63.,71.,i);
+    float strength = smoothstep(32.,40.,i);
+    float aura = .12 + .43*draw + .30*pulse + .21*pinch;
+    // A hot white heart inside a softer corona. Preserve the blade silhouette
+    // under the first two pulses, then compress down to the release.
+    float core = .008 + .015*draw + .009*pulse - .012*pinch;
+    vec3 light = fire(threads*(1.08+.37*draw),mix(tint,vec3(1.,.62,.18),pinch));
+    light += (white + tint*.35) * bell(r/core) * (1.+.85*draw);
+    light += vec3(1.,.39,.045)*exp(-r*15.)*aura;
+    light += vec3(1.,.73,.29)*star(p,.58+draw*.80+.77*pulse)*aura;
+    // A foreshortened shock travels inward on every pulse of the soundtrack.
+    float time = i<41. ? 40.-i : i<55. ? 54.-i : 65.-i;
+    float radius = .025+.004*time*time;
+    vec2 q = vec2(.92*p.x+.39*p.y,(-.39*p.x+.92*p.y)*(1.62-.65*draw));
+    float dist = (length(q)-radius)/(.002+.014*radius);
+    float front = (bell(dist)+.24*bell(dist*.23))*smoothstep(0.,2.,time)*(1.-smoothstep(6.,11.,time));
+    light += vec3(1.,.69,.28)*front*(.22+.38*draw);
+    // Match the two diagonal strokes of the X at impact.
+    if (i>=62.) {
+        float stroke = bell((i-68.8)*.34);
+        vec2 crossRay = vec2(.6*p.x-.8*p.y, .6*p.x+.8*p.y);
+        light += vec3(1.,.68,.31)*(exp(-abs(crossRay.x)*355.)+exp(-abs(crossRay.y)*355.))
+               * stroke * exp(-r*4.4);
+    }
+    return light*strength;
 }
 
 void main() {
@@ -265,14 +285,9 @@ void main() {
     vec3 white = mix(vec3(.82,1.,1.),vec3(1.,.97,.74),x);
     vec3 light = vec3(0.);
     vec2 geom = (uv-.5)*shape;
-    // On the frontal take the sparks contract around the draw. Cut clean on release.
-    if (draw > .0) {
-        float wind = (1.-draw)*.46;
-        mat2 twist = mat2(cos(wind),sin(wind),-sin(wind),cos(wind));
-        float dust = plate((twist*p)*(.72+draw*.16),96+int(2.+(1.-draw)*21.));
-        c *= 1.-draw*.32;
-        light += fire(dust*1.24, tint)*smoothstep(.0,.45,draw);
-        light += (white*.62+tint)*star(p, .75+draw*.4)*draw*draw;
+    if (x>.5 && i>=32. && pull<0.) {
+        c *= 1. - .39*draw;
+        light += charging(p,i,draw,tint,white);
     }
     if (speed > .01) {
         float a = atan(p.y,p.x+.00001);
@@ -319,19 +334,17 @@ void main() {
         float cutover = bell(back/2.2);
         c *= 1.-.49*cutover;
         light += vec3(1.,.74,.45)*cutover*star(p,2.5);
-        vec3 crack = vec3(0.);
         if (replay) {
             float run = smoothstep(0.,36.,back);
             c = mix(c,vec3(luma(c)),.51) * vec3(.61,.78,.91) * (1.-.55*v);
             float ribbon = plate(p,156+int(back));
             light += fire(ribbon*(1.21-.36*run),tint);
             light += (white+.25*tint)*star(p,.9)*(.5-.33*run);
-        }
-        if (broken) c = brokenLens(p,shape,glass,crack);
-        if (back>=0.) {
-            c = broadhead(c+light,p,glass,crack);
+            c = broadhead(c+light,p,glass);
             light = vec3(0.);
-            if (broken) c += vec3(1.,.72,.34)*(star(p,3.)+1.1*bell(r*3.))*exp(-glass*.76);
+        } else if (broken) {
+            c = brokenLens(p,shape,glass);
+            light = vec3(1.,.72,.34)*(star(p,3.)+1.1*bell(r*3.))*exp(-glass*.76);
         }
     }
     c += light;
