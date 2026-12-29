@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent
 A = "photon_v1.4_juru.zip"
 B = "photon_v1.4_juru_town_r1.zip"
 R2 = "photon_v1.4_juru_town_r2.zip"
+R3 = "photon_v1.4_juru_town_r3.zip"
 CLOUD_CONTROL = "photon_v1.4_juru_town_r2_control.zip"
 BUDGET_MS = 1000 / 60
 SKY_SOURCE = "shaders/include/lighting/specular_lighting.glsl"
@@ -58,7 +59,7 @@ def pending_colored_lights(dest):
 def source_options(dest, candidate):
     prefs = dest/(A + ".txt")
     data = prefs.read_bytes() if prefs.is_file() else None
-    if candidate == R2 and pending_colored_lights(dest):
+    if candidate in (R2, R3) and pending_colored_lights(dest):
         # Mirror ColoredLights.init in memory. Leave the source TXT and marker alone.
         if data is not None and settings(data).get("COLORED_LIGHTS") == "true":
             return data
@@ -70,7 +71,7 @@ def source_options(dest, candidate):
         return adjusted + b"COLORED_LIGHTS=true\r\n"
     if data is not None:
         return data
-    if candidate == R2:
+    if candidate in (R2, R3):
         print("No source TXT. Original pack uses the shader defaults (COLORED_LIGHTS=false).")
         return b""
     return b"COLORED_LIGHTS=true\r\n"
@@ -112,7 +113,7 @@ def install(path, candidate=B, probe=False):
     if probe:
         print("Frame probe installed. Ctrl+F8 starts a local recording.")
     print("Installed in", dest)
-    if candidate != R2:
+    if candidate not in (R2, R3):
         print("Original options copied." if prefs.is_file() else "No source TXT. New pack uses COLORED_LIGHTS=true.")
     print("Select", candidate, "in Iris. The original pack and iris.properties are unchanged.")
 
@@ -124,6 +125,7 @@ def settings(data):
 
 
 def check_sky_option(pack):
+    revision = "R3" if pack.name == R3 else "R2"
     # Iris 1.12.3 detects a boolean option through a literal #ifdef or #ifndef.
     try:
         with ZipFile(pack) as shader:
@@ -131,34 +133,34 @@ def check_sky_option(pack):
                 raise ValueError("unexpected shader size")
             source = shader.read(SKY_SOURCE)
     except (KeyError, BadZipFile, OSError, ValueError):
-        print("WARNING: Cannot verify R2 SKY_REFLECTIONS support.")
+        print(f"WARNING: Cannot verify {revision} SKY_REFLECTIONS support.")
         return
     if not re.search(rb"(?m)^\s*#\s*define\s+JURU_SKY_TERM\b", source):
-        print("WARNING: Unrecognized R2 shader revision.")
+        print(f"WARNING: Unrecognized {revision} shader revision.")
     elif re.search(rb"(?m)^\s*#\s*ifn?def\s+SKY_REFLECTIONS\b", source):
-        print("R2 SKY_REFLECTIONS option reference present.")
+        print(f"{revision} SKY_REFLECTIONS option reference present.")
     else:
-        print("WARNING: Old R2. Iris may ignore SKY_REFLECTIONS. Replace the trial ZIP before comparing.")
+        print(f"WARNING: Old {revision}. Iris may ignore SKY_REFLECTIONS. Replace the trial ZIP before comparing.")
 
 
 def check(path, candidate=B):
     dest = folder(path)
     config = dest.parent/"config"/"iris.properties"
-    active = {} if candidate == R2 and not config.is_file() else settings(config.read_bytes())
+    active = {} if candidate in (R2, R3) and not config.is_file() else settings(config.read_bytes())
     print("Iris", {k:active.get(k) for k in ["enableShaders","shaderPack","maxShadowRenderDistance"]})
     pairs = []
     for name in (A,candidate):
         if not (dest/name).is_file():
             raise SystemExit("Missing shader pack " + name)
         p = dest/(name+".txt")
-        if candidate == R2 and name == A:
+        if candidate in (R2, R3) and name == A:
             opt = settings(source_options(dest, candidate))
         else:
             opt = settings(p.read_bytes()) if p.exists() else {}
-        if candidate == R2:
+        if candidate in (R2, R3):
             opt.setdefault("COLORED_LIGHTS", "false")
             opt.setdefault("SKY_REFLECTIONS", "true")
-            if name == R2:
+            if name == candidate:
                 check_sky_option(dest/name)
         pairs.append(opt)
         print(name, "COLORED_LIGHTS =", opt.get("COLORED_LIGHTS","false (shader default)"))
@@ -217,7 +219,7 @@ def target_run(info, duration_ms, slow):
         return "different device"
     if info.get("framebuffer") != "1920x1080":
         return "different resolution"
-    if info.get("shader") not in (A, B, R2, CLOUD_CONTROL):
+    if info.get("shader") not in (A, B, R2, R3, CLOUD_CONTROL):
         return "check shader"
     if (info.get("allow_unfocused") != "false" or info.get("unfocused_frames", "0") != "0"
             or info.get("run_status") != "complete"):
@@ -294,12 +296,14 @@ if __name__=="__main__":
         task = sub.add_parser(command)
         if command == "install":
             task.add_argument("--probe", action="store_true", help="Also install juru-frame-probe.jar")
-        task.add_argument("--r2", action="store_true", help="Use Photon Town R2")
+        versions = task.add_mutually_exclusive_group()
+        versions.add_argument("--r2", dest="shader", action="store_const", const=R2, default=B, help="Use Photon Town R2")
+        versions.add_argument("--r3", dest="shader", action="store_const", const=R3, help="Use Photon Town R3")
         task.add_argument("folder",nargs="?",help="Prism shaderpacks folder")
     rpt=sub.add_parser("report")
     rpt.add_argument("input",nargs="+",type=Path)
     rpt.add_argument("-o",type=Path,default=Path("town-results.csv"))
     a=parser.parse_args()
     if a.action=="report":report(a.input,a.o)
-    elif a.action=="install":install(a.folder, R2 if a.r2 else B, a.probe)
-    else:check(a.folder, R2 if a.r2 else B)
+    elif a.action=="install":install(a.folder, a.shader, a.probe)
+    else:check(a.folder, a.shader)

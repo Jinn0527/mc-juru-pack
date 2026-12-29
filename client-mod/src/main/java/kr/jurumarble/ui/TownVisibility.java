@@ -15,6 +15,9 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.WoolCarpetBlock;
 import net.minecraft.world.level.block.StainedGlassBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.*;
@@ -74,6 +77,18 @@ public final class TownVisibility {
         var state=d.renderState();
         if (state==null || state.billboardConstraints()!=Display.BillboardConstraints.FIXED
                 || state.shadowRadius().get(1)!=0 || d.calculateInterpolationProgress(partial)!=1) return false;
+        // Small ornaments share a mount but their individual translations span a whole room.
+        // Cull only the actual model envelope. Thin blocks never become wall occluders.
+        if (d instanceof Display.BlockDisplay block && block.blockRenderState()!=null
+                && d.getVehicle() instanceof Display.BlockDisplay) {
+            var b=block.blockRenderState().blockState();
+            if (b.getBlock() instanceof CandleBlock || b.getBlock() instanceof WoolCarpetBlock
+                    || b.is(Blocks.MOSS_CARPET)) {
+                if (b.getRenderShape()!=RenderShape.MODEL || d.getYRot(partial)!=0 || d.getXRot(partial)!=0)
+                    return false;
+                return outsideOrnament(view,x,y,z,state.transformation().get(1));
+            }
+        }
         double extent=extent(d);
         if (extent==0) return false;
         Transformation tr=state.transformation().get(1);
@@ -93,6 +108,18 @@ public final class TownVisibility {
             g.x=x;g.y=y;g.z=z;g.r=r;g.hidden=skip;
         }
         return skip;
+    }
+
+    // Fixed display with zero entity rotation. Both model rotations are applied before
+    // translation. A unit block's furthest corner is sqrt(3) from its origin.
+    static boolean outsideOrnament(Frustum frustum,double x,double y,double z,Transformation tr) {
+        var s=tr.scale();
+        double radius=2.0*max(abs(s.x()),max(abs(s.y()),abs(s.z())))+.125;
+        var t=tr.translation();
+        if (!(radius<=6 && t.lengthSquared()<=144 && abs(tr.leftRotation().lengthSquared()-1)<.001f
+                && abs(tr.rightRotation().lengthSquared()-1)<.001f)) return false;
+        x+=t.x(); y+=t.y(); z+=t.z();
+        return !frustum.isVisible(new AABB(x-radius,y-radius,z-radius,x+radius,y+radius,z+radius));
     }
 
     private static double extent(Display d) {

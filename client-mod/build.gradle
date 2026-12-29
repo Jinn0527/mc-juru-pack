@@ -113,3 +113,20 @@ def bakeHotbar = tasks.register('bakeHotbar') {
     }
 }
 processResources { from(bakeHotbar) }
+
+// These executable checks do not use JUnit or start the Fabric client.
+sourceSets {
+    checks {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath = output + compileClasspath
+    }
+}
+['TurnGuideCheck', 'MomentLogCheck', 'TownOrnamentCheck'].each { name ->
+    def suite = tasks.register("run${name}", JavaExec) {
+        dependsOn checksClasses
+        classpath = sourceSets.checks.runtimeClasspath
+        mainClass = "kr.jurumarble.ui.${name}"
+        enableAssertions = true
+    }
+    tasks.named('check') { dependsOn suite }
+}

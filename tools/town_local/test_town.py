@@ -28,6 +28,20 @@ class Trial(unittest.TestCase):
         redirect.start()
         self.addCleanup(redirect.stop)
 
+    def test_r3_inherits_options_and_preserves_r2(self):
+        original = b"COLORED_LIGHTS=true\r\nVL_RENDER_SCALE=0.75\r\nSKY_REFLECTIONS=false\r\n"
+        (self.dest/(town.A+".txt")).write_bytes(original)
+        (self.dest/town.R2).write_bytes(b"keep me")
+        with ZipFile(self.root/town.R3, "w") as z:
+            z.writestr("LICENSE", "test")
+            z.writestr(town.SKY_SOURCE, "#ifdef SKY_REFLECTIONS")
+        town.install(self.dest, town.R3)
+        self.assertEqual((self.dest/town.R2).read_bytes(), b"keep me")
+        self.assertEqual((self.dest/(town.R3+".txt")).read_bytes(), original)
+        self.assertEqual((self.dest/(town.A+".txt")).read_bytes(), original)
+        with self.assertRaises(SystemExit):
+            town.install(self.dest, town.R3)
+
     def test_options_and_existing_install(self):
         original = b"COLORED_LIGHTS=false\r\nVL_RENDER_SCALE=0.75\r\n"
         (self.dest/(town.A+".txt")).write_bytes(original)
@@ -184,6 +198,8 @@ class Trial(unittest.TestCase):
         info = dict(renderer="NVIDIA GeForce RTX 3070 Laptop GPU/PCIe/SSE2", shader=town.R2,
                     framebuffer="1920x1080", allow_unfocused="false", unfocused_frames="0",
                     run_status="complete", warmup_s="5")
+        self.assertEqual(town.target_run({**info, "shader": town.R3}, 30_000, 0), "within budget")
+        self.assertEqual(town.target_run({**info, "shader": town.R3}, 30_000, 1), "over budget")
         self.assertEqual(town.target_run(info, 30_000, 0), "within budget")
         self.assertEqual(town.target_run(info, 30_000, 1), "over budget")
         self.assertEqual(town.target_run(info, 29_999.999, 0), "short capture")

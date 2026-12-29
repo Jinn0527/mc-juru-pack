@@ -1,0 +1,21 @@
+control
+RUN ready (2025.97, 68.94, -412.85) -112.0 12.0 entities 625 llvmpipe (LLVM 19.1.7, 256 bits)
+18 frames TOWN hidden/thin 0/290 all blocks 48/518
+renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+shader=test.zip
+framebuffer=480x270
+run_status=complete
+shader SHA256 e9290a60ffe5be4bf14733ae22b888b2996addb8374701e871cd2b588dcea51e
+client SHA256 a60c40cc60974b6f144064d98163dfc5d4d5356650acc15ac533e59032927827
+RUN complete
+
+trial
+RUN ready (2025.97, 68.94, -412.85) -112.0 12.0 entities 625 llvmpipe (LLVM 19.1.7, 256 bits)
+18 frames TOWN hidden/thin 209/290 all blocks 257/518
+renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+shader=test.zip
+framebuffer=480x270
+run_status=complete
+shader SHA256 24930a83529d74dbe377889ab6d3a2deda0122436ff674ab1fe9f52c0c434e2f
+client SHA256 97711d2583811dd0480d0ab8a8d50840aff22246316c95844c82688ea8ed1fcb
+RUN complete

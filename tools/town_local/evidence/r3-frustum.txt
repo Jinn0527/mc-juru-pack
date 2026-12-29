@@ -1,0 +1,8 @@
+TurnGuideCheck OK
+MomentLogCheck OK
+TownOrnamentCheck OK, 20000 trials, skipped 13400
+x=2025.97, skipped 253/290
+x=2021.9, skipped 208/290
+x=2031.5, skipped 2/290
+x=2059.25, skipped 0/290
+[08:18:48] [main/INFO]: [STDOUT]: Shelf and campfire renderer checks passed

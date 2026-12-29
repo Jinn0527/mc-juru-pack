@@ -1,0 +1,33 @@
+llvmpipe (LLVM 19.1.7, 256 bits)
+blocked colored=True: 65536 identical RGBA32F results
+  median of 40 dispatches R2.1 10.413 ms R3 4.100 ms (-60.62%)
+mixed colored=True: 65536 identical RGBA32F results
+  median of 40 dispatches R2.1 13.215 ms R3 13.741 ms (+3.98%)
+bright colored=True: 65536 identical RGBA32F results
+  median of 40 dispatches R2.1 8.098 ms R3 7.628 ms (-5.81%)
+blocked colored=False: 65536 identical RGBA32F results
+mixed colored=False: 65536 identical RGBA32F results
+bright colored=False: 65536 identical RGBA32F results
+llvmpipe (LLVM 19.1.7, 256 bits)
+blocked colored=True: 65536 identical RGBA32F results
+  median of 96 dispatches R2.1 14.156 ms R3 6.734 ms (-52.43%)
+mixed colored=True: 65536 identical RGBA32F results
+  median of 96 dispatches R2.1 24.327 ms R3 25.104 ms (+3.19%)
+bright colored=True: 65536 identical RGBA32F results
+  median of 96 dispatches R2.1 19.743 ms R3 19.524 ms (-1.11%)
+blocked colored=False: 65536 identical RGBA32F results
+mixed colored=False: 65536 identical RGBA32F results
+bright colored=False: 65536 identical RGBA32F results
+llvmpipe (LLVM 19.1.7, 256 bits)
+blocked colored=True: 65536 identical RGBA32F results
+  median of 60 dispatches R2.1 15.190 ms R3 7.436 ms (-51.05%)
+mixed colored=True: 65536 identical RGBA32F results
+  median of 60 dispatches R2.1 25.927 ms R3 26.936 ms (+3.89%)
+mixed-regions colored=True: 65536 identical RGBA32F results
+  median of 60 dispatches R2.1 24.019 ms R3 19.337 ms (-19.49%)
+bright colored=True: 65536 identical RGBA32F results
+  median of 60 dispatches R2.1 22.611 ms R3 21.936 ms (-2.98%)
+blocked colored=False: 65536 identical RGBA32F results
+mixed colored=False: 65536 identical RGBA32F results
+mixed-regions colored=False: 65536 identical RGBA32F results
+bright colored=False: 65536 identical RGBA32F results
