@@ -1,0 +1,25 @@
+llvmpipe (LLVM 19.1.7, 256 bits)
+fog OVERWORLD 63/7/24: 65536 identical RGBA32F results
+  synthetic dispatch+finish median over 15: R1 65.067 ms, patched 62.886 ms
+fog OVERWORLD -60/7/4: 65536 identical RGBA32F results
+fog OVERWORLD 4/1/32: 65536 identical RGBA32F results
+fog OVERWORLD 63/0/16: 65536 identical RGBA32F results
+fog OVERWORLD 63/2/24: 65536 identical RGBA32F results
+fog OVERWORLD 63/64/32: 65536 identical RGBA32F results
+fog NETHER 63/7/24: 65536 identical RGBA32F results
+fog END 63/7/24: 65536 identical RGBA32F results
+PCF colored=True: 65536 identical RGBA32F results
+  synthetic dispatch+finish median over 15: R1 13.643 ms, patched 13.280 ms
+basic colored=True: 65536 identical RGBA32F results
+  synthetic dispatch+finish median over 15: R1 5.684 ms, patched 4.190 ms
+PCF colored=False: 65536 identical RGBA32F results
+basic colored=False: 65536 identical RGBA32F results
+raymarch 1: 65536 identical RGBA32F results
+raymarch 4: 65536 identical RGBA32F results
+  synthetic dispatch+finish median over 15: R1 11.724 ms, patched 12.241 ms
+raymarch 8: 65536 identical RGBA32F results
+reflections OVERWORLD sky=True env=True: 65536 FP16 matches, 6400 changed FP32 channels, max abs 5.96046448e-08
+  synthetic dispatch+finish median over 15: R1 18.432 ms, patched 16.713 ms
+reflections OVERWORLD sky=True env=False: 65536 identical RGBA32F results
+reflections OVERWORLD sky=False env=True: 65536 identical RGBA32F results
+reflections NETHER sky=True env=True: 65536 identical RGBA32F results

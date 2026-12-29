@@ -1,4 +1,10 @@
-# 주루마블 마을 최적화 · Photon Town R1
+# 주루마블 마을 최적화 · Photon Town R2
+
+[RTX 3070 노트북 시험 절차](R2.md) · [R2 검증 결과](RESULTS-R2.md) · [R2 ZIP](photon_v1.4_juru_town_r2.zip) · [측정 모드](frame_probe/README.md)
+
+R2는 기존 포톤 설정을 유지한다. R2를 설치하려면 아래 R1 명령에 `--r2`를 붙인다. 런처와 서버에는 자동 반영되지 않는다.
+
+## 이전 판 · Photon Town R1
 
 [인수인계서 열기](START.md) · [시험용 셰이더 ZIP](photon_v1.4_juru_town_r1.zip) · [광장 캡처 비교](START.md#광장-비교)
 

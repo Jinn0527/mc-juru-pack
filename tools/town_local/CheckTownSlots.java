@@ -28,6 +28,8 @@ public final class CheckTownSlots {
     public static void main(String[] args) throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        // No data-pack reload runs in this process. The test only needs one nonempty stack.
+        Items.APPLE.builtInRegistryHolder().bindComponents(net.minecraft.core.component.DataComponentMap.EMPTY);
         var origin = new BlockPos(2025, 68, -415);
         var shelf = new ShelfBlockEntity(origin, Blocks.OAK_SHELF.defaultBlockState());
         var fire = new CampfireBlockEntity(origin, Blocks.CAMPFIRE.defaultBlockState());

@@ -14,6 +14,7 @@ import re
 import statistics
 import struct
 import sys
+import time
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
@@ -284,15 +285,19 @@ def compare(ctx, out, name, sources, rounds):
 
     if rounds:
         # Alternate order after two untimed warm-up pairs.
+        # llvmpipe can return a zero or 1 ns timer query. Use the same
+        # synchronized wall clock on both paths, including dispatch overhead.
         times = [[], []]
+        ctx.finish()
         for r in range(rounds + 2):
             for i in (r % 2, 1 - r % 2):
-                with ctx.query(time=True) as query:
-                    shaders[i].run(COUNT // 64)
-                if r >= 2:
-                    times[i].append(query.elapsed / 1e6)
+                start = time.perf_counter_ns()
+                shaders[i].run(COUNT // 64)
                 ctx.finish()
-        print(f"  synthetic dispatch median over {rounds}: "
+                ns = time.perf_counter_ns() - start
+                if r >= 2:
+                    times[i].append(ns / 1e6)
+        print(f"  synthetic dispatch+finish median over {rounds}: "
               f"R1 {statistics.median(times[0]):.3f} ms, patched {statistics.median(times[1]):.3f} ms")
     for shader in shaders:
         shader.release()

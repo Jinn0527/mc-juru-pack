@@ -1,0 +1,10 @@
+[2025.97, 68.94, -412.85, -112.0, 12.0] visible 21 calls 78 hits 0 checks 78 res -2013275373
+[2021.9, 64.0, -406.5, 122.0, 10.0] visible 72 calls 17 hits 0 checks 17 res 101704874
+[2031.5, 65.0, -415.7, 48.0, 11.0] visible 53 calls 33 hits 0 checks 33 res 11610027
+[2020.4, 66.0, -410.3, -60.0, 7.0] visible 23 calls 84 hits 0 checks 84 res 2147473580
+[2059.25, 101.7, -389.5, 133.0, 35.0] visible 97 calls 142 hits 202 checks 344 res 806529525
+[2024.0, 101.0, -424.0, 0.0, 60.0] visible 96 calls 33 hits 55 checks 88 res -173161264
+passed 581818 old/new classifications
+dial allocation for 17 styled literals 2584 vs 0
+dial allocation for 17 styled literals 2584 vs 0
+dial allocation for 17 styled literals 2584 vs 0
