@@ -67,5 +67,35 @@
     "sounds": [
       "jurumarble:garden/vines/release"
     ]
+  },
+  "archery.draw": {
+    "sounds": ["jurumarble:archery/draw"]
+  },
+  "archery.pulse": {
+    "sounds": ["jurumarble:archery/pulse"]
+  },
+  "archery.release": {
+    "sounds": ["jurumarble:archery/release"]
+  },
+  "archery.wind": {
+    "sounds": ["jurumarble:archery/wind"]
+  },
+  "archery.suspend": {
+    "sounds": ["jurumarble:archery/suspend"]
+  },
+  "archery.hit": {
+    "sounds": ["jurumarble:archery/hit"]
+  },
+  "archery.center": {
+    "sounds": ["jurumarble:archery/center"]
+  },
+  "archery.rush": {
+    "sounds": ["jurumarble:archery/rush"]
+  },
+  "archery.shatter": {
+    "sounds": ["jurumarble:archery/shatter"]
+  },
+  "archery.crowd": {
+    "sounds": ["jurumarble:archery/crowd"]
   }
 }

@@ -22,6 +22,7 @@ abstract class RollHintMixin {
         if (overlayMessageTime <= 0 || overlayMessageString == null
                 || !"jurumarble:roll".equals(overlayMessageString.getStyle().getInsertion())) return;
         ci.cancel();
+        if (kr.jurumarble.ui.SulHud.skipRollIntro(overlayMessageString)) return;
         // 바닐라 액션바의 마지막 20틱 페이드 유지
         int alpha = Math.min(255, (int) ((overlayMessageTime - dt.getGameTimeDeltaPartialTick(false)) * 255 / 20));
         if (alpha <= 0) return;

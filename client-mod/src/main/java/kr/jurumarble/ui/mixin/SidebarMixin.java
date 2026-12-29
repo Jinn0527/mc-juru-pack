@@ -1,6 +1,8 @@
 package kr.jurumarble.ui.mixin;
 
 import kr.jurumarble.ui.SulHud;
+import kr.jurumarble.ui.VictoryView;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.world.scores.Objective;
@@ -14,6 +16,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class SidebarMixin {
 	@Inject(method = "displayScoreboardSidebar", at = @At("HEAD"), cancellable = true)
 	private void jurumarble$sul(GuiGraphicsExtractor g, Objective shown, CallbackInfo ci) {
-		if (SulHud.draw(g, shown)) ci.cancel();
+		if (VictoryView.active() || SulHud.draw(g, shown)) ci.cancel();
+	}
+
+	// 우승자를 실제로 비추는 동안에만 가린다. 채팅과 결과 카드는 계속 표시한다.
+	@Inject(method = {"extractCrosshair", "extractHotbarAndDecorations"}, at = @At("HEAD"), cancellable = true)
+	private void jurumarble$victoryFrame(GuiGraphicsExtractor g, DeltaTracker dt, CallbackInfo ci) {
+		if (VictoryView.active()) ci.cancel();
 	}
 }
