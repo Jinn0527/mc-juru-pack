@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
+import org.joml.Vector3f;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
@@ -61,13 +62,15 @@ final class WingMesh {
 		int lit = fire ? BRIGHT : light;
 		float bend = flex * (float) Math.sin(t * 0.18f - 1.1f);
 		out.submitCustomGeometry(pose, TYPE, (p, vc) -> {
+			// 모든 정점의 법선은 같으므로 좌우 각각의 최종 자세에서 한 번만 변환한다.
+			Vector3f normal = p.transformNormal(0, 1, 0, new Vector3f());
 			for (int f = 0; f < color.length; f += 4)
 				for (int k = 0; k < 4; k++) {
 					int i = f + (mirror ? 3 - k : k), o = i * 3;
 					float x = v[o], d = -x - JOINT;
 					// 그늘은 이미 색에 구워져 있어서 법선은 모두 위로 (어디서 봐도 같은 밝기)
 					vc.addVertex(p, x, v[o + 1], d > 0 ? v[o + 2] - bend * d : v[o + 2]).setColor(color[i]).setUv(0.5f, 0.5f)
-							.setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit).setNormal(p, 0, 1, 0);
+							.setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit).setNormal(normal.x, normal.y, normal.z);
 				}
 		});
 	}

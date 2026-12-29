@@ -23,6 +23,7 @@ import net.minecraft.world.item.Items;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 /**
@@ -34,6 +35,7 @@ import java.util.UUID;
 final class BodyFx {
 	private static final int BRIGHT = 0xF000F0;
 	private static final Map<UUID, String> WHO = new HashMap<>();
+	private static boolean hasWings;
 	private static final Map<UUID, String> WAIST = new HashMap<>();
 	private static final Map<String, ItemStack> ITEMS = new HashMap<>();
 
@@ -43,7 +45,10 @@ final class BodyFx {
 		});
 	}
 
-	static void set(JsonObject players) { read(players, WHO); }
+	static void set(JsonObject players) {
+		read(players, WHO);
+		hasWings = WHO.values().stream().anyMatch(fx -> fx.startsWith("cos_wing_"));
+	}
 
 	static void setWaist(JsonObject players) { read(players, WAIST); }
 
@@ -54,11 +59,12 @@ final class BodyFx {
 		}
 	}
 
-	/** 날개를 단 사람 → 날개 이름 (WingTrail 이 씀) */
-	static Map<UUID, String> wings() {
-		Map<UUID, String> m = new HashMap<>();
-		WHO.forEach((id, fx) -> { if (fx.startsWith("cos_wing_")) m.put(id, fx); });
-		return m;
+	/** WingTrail에서 매 틱 목록을 복사하지 않고 현재 장착 정보를 조회한다. */
+	static boolean hasWings() { return hasWings; }
+
+	static String wing(UUID id) {
+		String fx = WHO.get(id);
+		return fx != null && fx.startsWith("cos_wing_") ? fx : null;
 	}
 
 	private static final class Layer extends RenderLayer<AvatarRenderState, PlayerModel> {
@@ -81,17 +87,14 @@ final class BodyFx {
 			if (ring != null) ring(pose, out, light, st, ring);
 			if (fx == null) return;
 			float[] tw = Tweak.of(st, fx);
-			ItemStack stack = ITEMS.computeIfAbsent(fx, k -> {
-				ItemStack s = new ItemStack(Items.PAPER);
-				s.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("jurumarble", k));
-				return s;
-			});
-			ItemStackRenderState item = new ItemStackRenderState();
-			mc.getItemModelResolver().updateForTopItem(item, stack, ItemDisplayContext.NONE, mc.level, null, 0);
+			boolean wing = fx.startsWith("cos_wing_");
+			WingMesh mesh = wing ? WingMesh.get(fx) : null;
+			// 복셀 날개가 있으면 아이템 모델은 그리지 않는다. 없을 때만 대체 모델을 준비한다.
+			ItemStackRenderState item = mesh == null ? resolveItem(mc, fx) : null;
 			float t = st.ageInTicks;
 			pose.pushPose();
 			getParentModel().root().translateAndRotate(pose);
-			if (fx.startsWith("cos_wing_")) wings(pose, out, light, st, fx, item, t, tw);
+			if (wing) wings(pose, out, light, st, mesh, item, t, tw);
 			else {
 				var h = getParentModel().head;
 				pose.translate(h.x / 16f, h.y / 16f, h.z / 16f);   // 목 위치만 따라감 (고개 방향은 안 따라감)
@@ -102,18 +105,30 @@ final class BodyFx {
 			pose.popPose();
 		}
 
+		private static ItemStackRenderState resolveItem(Minecraft mc, String fx) {
+			ItemStack stack = ITEMS.computeIfAbsent(fx, k -> {
+				ItemStack s = new ItemStack(Items.PAPER);
+				s.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("jurumarble", k));
+				return s;
+			});
+			ItemStackRenderState item = new ItemStackRenderState();
+			mc.getItemModelResolver().updateForTopItem(item, stack, ItemDisplayContext.NONE, mc.level, null, 0);
+			return item;
+		}
+
 		/** 허리에 낀 튜브. 걸으면 몸 위에서 살짝 통통 튐 */
 		private void ring(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, String key) {
 			WingMesh mesh = WingMesh.get(key);
 			if (mesh == null) return;
 			float[] tw = Tweak.of(st, key);
-			float sp = Math.min(1, st.walkAnimationSpeed), hop = Math.abs((float) Math.sin(st.walkAnimationPos * 0.6662f)) * sp;
+			float sway = (float) Math.sin(st.walkAnimationPos * 0.6662f);
+			float sp = Math.min(1, st.walkAnimationSpeed), hop = Math.abs(sway) * sp;
 			pose.pushPose();
 			getParentModel().root().translateAndRotate(pose);
 			getParentModel().body.translateAndRotate(pose);
 			if (tw != null) Tweak.move(pose, tw);
 			pose.translate(0, (10f - hop) / 16f, 0);            // 허리 높이 (모델 좌표는 아래가 +y)
-			pose.rotate(Axis.ZP.rotation((float) Math.sin(st.walkAnimationPos * 0.6662f) * 0.07f * sp));
+			pose.rotate(Axis.ZP.rotation(sway * 0.07f * sp));
 			pose.rotate(Axis.XP.rotationDegrees(180));
 			if (tw != null) pose.scale(tw[3], tw[3], tw[3]);
 			mesh.submit(pose, out, light);
@@ -122,14 +137,13 @@ final class BodyFx {
 
 		/** 등(몸통)에 붙어 몸이 숙이면 같이 숙임. 한 짝 모델을 좌우로 뒤집어 두 번.
 		 *  촘촘한 복셀(WingMesh)가 있으면 그걸, 없으면 리소스팩의 상자 모델을 그림 */
-		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, String fx, ItemStackRenderState item, float t, float[] tw) {
+		private void wings(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState st, WingMesh mesh, ItemStackRenderState item, float t, float[] tw) {
 			getParentModel().body.translateAndRotate(pose);
 			if (tw != null) Tweak.move(pose, tw);
 			pose.rotate(Axis.XP.rotationDegrees(180));
 			pose.translate(0, -0.2f, -0.3f);   // 어깨뼈 바로 뒤
 			pose.scale(1.0667f, 1.0667f, 1.0667f);   // 플레이어 모델이 0.9375 배라 되돌림
 			if (tw != null) pose.scale(tw[3], tw[3], tw[3]);
-			WingMesh mesh = WingMesh.get(fx);
 			float open = 0.5f + 0.22f * (float) Math.sin(t * 0.18f);
 			for (int s = 1; s >= -1; s -= 2) {
 				pose.pushPose();
@@ -158,11 +172,12 @@ final class BodyFx {
 
 		/** 머리 둘레에서 퐁퐁 올라오는 거품 (자리는 번호와 몇 번째 거품인지로 정함) */
 		private static void bubbles(PoseStack pose, SubmitNodeCollector out, ItemStackRenderState item, float t, int seed) {
+			Random r = new Random(0L);
 			for (int i = 0; i < 5; i++) {
 				float life = t / 34f + i / 5f;
 				int n = (int) Math.floor(life);
 				float u = life - n;
-				java.util.Random r = new java.util.Random(seed * 31L + n * 97L + i);
+				r.setSeed(seed * 31L + n * 97L + i);
 				r.nextInt();
 				float x = r.nextFloat() * 0.8f - 0.4f, z = r.nextFloat() * 0.8f - 0.4f, size = (0.18f + r.nextFloat() * 0.14f) * (1 + 0.4f * u);
 				if (u > 0.9f) size *= (1 - u) * 10;   // 끝에서 톡 작아짐

@@ -90,10 +90,11 @@ final class Aura {
 
 	// ------------------------------------------------------------ 모양
 
-	/** 부위 상자 b(모델 픽셀)를 g 픽셀 부풀린 껍질. 면마다 무늬 한 장 */
-	private static void cube(PoseStack.Pose p, VertexConsumer vc, float[] b, float g, int c, int frame) {
-		float x0 = (b[0] - g) / 16, y0 = (b[1] - g) / 16, z0 = (b[2] - g) / 16, x1 = (b[3] + g) / 16, y1 = (b[4] + g) / 16, z1 = (b[5] + g) / 16;
-		float v0 = frame / (float) FRAMES, v1 = (frame + 1) / (float) FRAMES;
+	/** 조각의 중심과 폭에서 바로 모서리를 계산한다. */
+	private static void box(PoseStack.Pose p, VertexConsumer vc, float x, float y, float z, float sx, float sy, float sz, int c) {
+		float x0 = x - sx / 2, y0 = y - sy / 2, z0 = z - sz / 2;
+		float x1 = x + sx / 2, y1 = y + sy / 2, z1 = z + sz / 2;
+		float v0 = 0, v1 = 1f / FRAMES;
 		quad(p, vc, c, v0, v1, x0, y1, z0, x1, y1, z0, x1, y0, z0, x0, y0, z0);   // 앞(-z)
 		quad(p, vc, c, v0, v1, x1, y1, z1, x0, y1, z1, x0, y0, z1, x1, y0, z1);   // 뒤
 		quad(p, vc, c, v0, v1, x0, y1, z1, x0, y1, z0, x0, y0, z0, x0, y0, z1);   // 옆
@@ -141,12 +142,13 @@ final class Aura {
 	private static void bits(PoseStack.Pose p, VertexConsumer vc, String key, Look lk, float t, int seed) {
 		boolean petals = key.equals("aura_cherry"), rainbow = key.equals("aura_rainbow");
 		int n = key.equals("aura_flame") ? 14 : 10;
+		float speed = Math.abs(lk.rise) * 0.012f + 0.004f;
+		Random r = new Random(0L);
 		for (int i = 0; i < n; i++) {
-			float speed = Math.abs(lk.rise) * 0.012f + 0.004f;
 			float life = t * speed + i / (float) n;
 			int gen = (int) Math.floor(life);
 			float u = life - gen;
-			Random r = new Random(seed * 131L + gen * 977L + i * 31L);
+			r.setSeed(seed * 131L + gen * 977L + i * 31L);
 			double a = r.nextDouble() * Math.PI * 2 + (petals ? t * 0.06 + u * 3 : 0);
 			float rad = 0.32f + r.nextFloat() * 0.35f;
 			float h = lk.rise >= 0 ? 1.45f - u * 2.6f : -1.0f + u * 2.5f;   // 모델 y: 1.5 = 발, -0.5 = 머리 꼭대기
@@ -157,7 +159,7 @@ final class Aura {
 			box(p, vc, x, h, z, s, petals ? s * 0.35f : s, s, c);
 		}
 		if (key.equals("aura_spark") && ((int) (t / 3) + seed) % 3 == 0) {   // 지지직 번개 한 줄
-			Random r = new Random(seed * 7L + (int) (t / 3));
+			r.setSeed(seed * 7L + (int) (t / 3));
 			double a = r.nextDouble() * Math.PI * 2;
 			float x = (float) Math.cos(a) * 0.48f, z = (float) Math.sin(a) * 0.48f, y = 1.4f;
 			for (int k = 0; k < 9; k++) {
@@ -166,10 +168,6 @@ final class Aura {
 				x = nx; y = ny; z = nz;
 			}
 		}
-	}
-
-	private static void box(PoseStack.Pose p, VertexConsumer vc, float x, float y, float z, float sx, float sy, float sz, int c) {
-		cube(p, vc, new float[]{(x - sx / 2) * 16, (y - sy / 2) * 16, (z - sz / 2) * 16, (x + sx / 2) * 16, (y + sy / 2) * 16, (z + sz / 2) * 16}, 0, c, 0);
 	}
 
 	/** 두 점을 잇는 굵기 w 의 각진 막대 */

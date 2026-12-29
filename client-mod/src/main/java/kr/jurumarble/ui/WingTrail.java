@@ -197,17 +197,17 @@ final class WingTrail {
 		if (mc.isPaused()) return;
 		BITS.removeIf(b -> b.age >= b.life);
 		for (Bit b : BITS) b.tick();
-		Map<UUID, String> who = BodyFx.wings();
-		LAST.keySet().retainAll(who.keySet());
-		if (who.isEmpty() || mc.player == null) return;
+		if (!BodyFx.hasWings()) { LAST.clear(); return; }
+		LAST.keySet().removeIf(id -> BodyFx.wing(id) == null);
+		if (mc.player == null) return;
 		for (Player p : mc.level.players()) {
-			String fx = who.get(p.getUUID());
+			String fx = BodyFx.wing(p.getUUID());
 			if (fx == null || kr.jurumarble.ui.mafia.Torch.plain(p) || p.isInvisible() || p.isSpectator() || p.distanceToSqr(mc.player) > FAR * FAR) { LAST.remove(p.getUUID()); continue; }
 			Vec3 now = p.position(), last = LAST.put(p.getUUID(), now);
 			if (last == null) continue;
 			double d = last.distanceToSqr(now);
 			if (d > 16 || d < MOVE * MOVE) continue;   // 순간이동 / 가만히
-			drop(mc, p, fx.substring("cos_wing_".length()), now);
+			drop(mc, p, fx, now);
 		}
 	}
 
@@ -217,7 +217,7 @@ final class WingTrail {
 		HitResult hit = mc.level.clip(new ClipContext(at.add(0, .5, 0), at.add(0, -5, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, p));
 		double floor = hit.getType() == HitResult.Type.MISS ? at.y - 100 : hit.getLocation().y;
 		switch (name) {
-			case "fire" -> {
+			case "cos_wing_fire" -> {
 				for (int i = 0; i < 4; i++) {
 					Bit b = wing(Kind.EMBER, p, at, 16 + R.nextInt(14), .55f + R.nextFloat() * .85f, BRIGHT, floor);
 					if (b != null) { b.vx = rnd(.025); b.vz = rnd(.025); b.vy = .015 + R.nextDouble() * .03; }
@@ -225,7 +225,7 @@ final class WingTrail {
 				if (at.y - floor < 1.2 && R.nextInt(3) == 0)
 					add(new Bit(Kind.FLAME, at.x + rnd(.3), floor, at.z + rnd(.3), 26 + R.nextInt(14), .8f + R.nextFloat() * .5f, BRIGHT, floor));
 			}
-			case "angel" -> {
+			case "cos_wing_angel" -> {
 				if (R.nextInt(3) == 0) {
 					Bit b = wing(Kind.FEATHER, p, at, 60 + R.nextInt(30), .8f + R.nextFloat() * .4f, light, floor);
 					if (b != null) { b.vx = rnd(.04); b.vz = rnd(.04); }
@@ -235,14 +235,14 @@ final class WingTrail {
 					if (b != null) { b.vx = rnd(.02); b.vz = rnd(.02); b.vy = R.nextDouble() * .01; }
 				}
 			}
-			case "devil" -> {
+			case "cos_wing_devil" -> {
 				for (int i = 0; i < 3; i++) {
 					Bit b = wing(Kind.SMOKE, p, at, 20 + R.nextInt(14), .8f + R.nextFloat() * 1.0f, light, floor);
 					if (b != null) { b.vx = rnd(.04); b.vz = rnd(.04); b.vy = R.nextDouble() * .02; }
 				}
 				if (R.nextInt(6) == 0) wing(Kind.BAT, p, at, 30 + R.nextInt(14), .75f + R.nextFloat() * .35f, light, floor);
 			}
-			case "butterfly" -> {
+			case "cos_wing_butterfly" -> {
 				for (int i = 0; i < 2; i++) {
 					Bit b = wing(Kind.GLITTER, p, at, 24 + R.nextInt(18), .4f + R.nextFloat() * .35f, BRIGHT, floor);
 					if (b != null) { b.vx = rnd(.03); b.vz = rnd(.03); b.vy = .01 - R.nextDouble() * .02; }
@@ -272,17 +272,17 @@ final class WingTrail {
 		if (BITS.isEmpty()) return;
 		Vec3 c = ctx.levelState().cameraRenderState.pos;
 		float pt = ctx.levelState().worldPartialTicks;
-		List<Bit> bits = List.copyOf(BITS);
+		Bit[] bits = BITS.toArray(new Bit[BITS.size()]);
 		ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), TYPE, (pose, vc) -> {
 			Matrix4f m = new Matrix4f();
 			Vector3f q = new Vector3f();
+			Vector3f normal = pose.transformNormal(0, 1, 0, new Vector3f());
 			for (Bit b : bits) {
 				float a = Math.max(0, b.age - 1 + pt), s = b.scale(a);
 				if (s <= .02f) continue;
 				float x = (float) (b.px + (b.x - b.px) * pt - c.x), y = (float) (b.py + (b.y - b.py) * pt - c.y), z = (float) (b.pz + (b.z - b.pz) * pt - c.z);
 				s *= Math.min(1, ((float) Math.sqrt(x * x + y * y + z * z) - .9f) / 2f);   // 눈앞에서는 작아져서 화면을 안 가림
 				if (s <= .02f) continue;
-				float face = (float) Math.atan2(-x, -z);     // 카메라 쪽으로 돌려 세우는 각
 				Sprite sp = CUBE;
 				int tint = 0xFFFFFF;
 				float flap = 0, u = a / b.life;
@@ -290,14 +290,14 @@ final class WingTrail {
 				switch (b.kind) {
 					case EMBER -> { tint = ramp(HOT, u); m.rotateY(b.seed + a * .12f).rotateX(a * .1f); }
 					case SMOKE -> { tint = ramp(DARK, u); m.rotateY(b.seed + a * .04f).rotateZ(b.seed + a * .03f); }
-					case FLAME -> { sp = FLAME[((b.age + (int) (b.seed * 3)) / 3) & 1]; m.translate(0, 4 * PX * s, 0).rotateY(face); }
+					case FLAME -> { sp = FLAME[((b.age + (int) (b.seed * 3)) / 3) & 1]; m.translate(0, 4 * PX * s, 0).rotateY((float) Math.atan2(-x, -z)); }
 					case FEATHER -> {
 						sp = FEATHER;
 						if (b.landed) m.rotateY(b.seed).rotateX(1.5f);
 						else m.rotateY(b.seed + a * .05f).rotateX(.9f + .35f * (float) Math.sin(a * .15f + b.seed)).rotateZ(.7f * (float) Math.sin(a * .17f + b.seed));
 					}
-					case SPARK -> { sp = GOLD; m.rotateY(face).rotateZ(b.seed * .3f + a * .04f); }
-					case GLITTER -> { sp = b.seed < 3.1f ? PINK : LILAC; m.rotateY(face).rotateZ(b.seed * .3f + a * .05f); }
+					case SPARK -> { sp = GOLD; m.rotateY((float) Math.atan2(-x, -z)).rotateZ(b.seed * .3f + a * .04f); }
+					case GLITTER -> { sp = b.seed < 3.1f ? PINK : LILAC; m.rotateY((float) Math.atan2(-x, -z)).rotateZ(b.seed * .3f + a * .05f); }
 					case BAT -> { sp = BAT; flap = .75f * (float) Math.sin(a * 1.25f + b.seed); m.rotateY(-b.yaw).rotateX(.55f); }
 					case FLY -> { sp = b.seed < 3.1f ? FLY_P : FLY_V; flap = -.2f - .95f * (float) Math.abs(Math.sin(a * .55f + b.seed)); m.rotateY(-b.yaw).rotateX(1.0f); }
 				}
@@ -312,7 +312,7 @@ final class WingTrail {
 					}
 					m.transformPosition(vx, vy, vz, q);
 					vc.addVertex(pose, q.x, q.y, q.z).setColor(0xFF000000 | tint(sp.color[i], tint)).setUv(.5f, .5f)
-							.setOverlay(OverlayTexture.NO_OVERLAY).setLight(b.light).setNormal(pose, 0, 1, 0);
+							.setOverlay(OverlayTexture.NO_OVERLAY).setLight(b.light).setNormal(normal.x, normal.y, normal.z);
 				}
 			}
 		});
