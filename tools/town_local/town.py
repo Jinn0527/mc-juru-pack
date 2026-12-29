@@ -6,13 +6,23 @@ import os
 from pathlib import Path
 import re
 import statistics as stats
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 A = "photon_v1.4_juru.zip"
 B = "photon_v1.4_juru_town_r1.zip"
 R2 = "photon_v1.4_juru_town_r2.zip"
+CLOUD_CONTROL = "photon_v1.4_juru_town_r2_control.zip"
 BUDGET_MS = 1000 / 60
+SKY_SOURCE = "shaders/include/lighting/specular_lighting.glsl"
+PROBE_FIELDS = (
+    "renderer", "framebuffer", "shader", "render_distance", "effective_render_distance",
+    "vsync", "fps_limit", "backend", "mode", "warmup_s", "warmup_frames", "warmup_elapsed_s",
+    "allow_unfocused", "unfocused_frames", "run_status", "diagnostics", "slow_frames",
+    "spikes_rows", "frame_thread_cpu_percent", "slow_frame_thread_cpu_percent", "gc_count",
+    "gc_time_ms", "slow_frames_with_gc", "slow_frames_with_client_ticks",
+    "integrated_tick_max_ms", "slow_frames_with_integrated_tick_over_50ms",
+)
 
 
 def folder(path):
@@ -30,6 +40,42 @@ def folder(path):
     return dest
 
 
+def pending_colored_lights(dest):
+    # Only the Juru UI mod initializes the original shader on first launch.
+    game = dest.parent
+    if (game/"config"/"jurumarble_colored_lights.txt").exists():
+        return False
+    for jar in (game/"mods").glob("*.jar"):
+        try:
+            with ZipFile(jar) as z:
+                z.getinfo("kr/jurumarble/ui/ColoredLights.class")
+                return True
+        except (BadZipFile, KeyError, OSError):
+            continue
+    return False
+
+
+def source_options(dest, candidate):
+    prefs = dest/(A + ".txt")
+    data = prefs.read_bytes() if prefs.is_file() else None
+    if candidate == R2 and pending_colored_lights(dest):
+        # Mirror ColoredLights.init in memory. Leave the source TXT and marker alone.
+        if data is not None and settings(data).get("COLORED_LIGHTS") == "true":
+            return data
+        adjusted = b"".join(line for line in (data or b"").splitlines(keepends=True)
+                            if not line.startswith(b"COLORED_LIGHTS="))
+        if adjusted and not adjusted.endswith((b"\r", b"\n")):
+            adjusted += b"\r\n"
+        print("First Juru UI launch pending. Comparing with COLORED_LIGHTS=true on next launch.")
+        return adjusted + b"COLORED_LIGHTS=true\r\n"
+    if data is not None:
+        return data
+    if candidate == R2:
+        print("No source TXT. Original pack uses the shader defaults (COLORED_LIGHTS=false).")
+        return b""
+    return b"COLORED_LIGHTS=true\r\n"
+
+
 def install(path, candidate=B, probe=False):
     dest = folder(path)
     prefs = dest/(A + ".txt")
@@ -39,8 +85,7 @@ def install(path, candidate=B, probe=False):
         if z.testzip() is not None or "LICENSE" not in z.namelist():
             raise SystemExit("Invalid shader ZIP")
     payload = (ROOT/candidate).read_bytes()
-    settings = prefs.read_bytes() if prefs.is_file() else b"COLORED_LIGHTS=true\r\n"
-    files = [(dest/candidate, payload), (dest/(candidate+".txt"), settings)]
+    files = [(dest/candidate, payload), (dest/(candidate+".txt"), source_options(dest, candidate))]
     if probe:
         mods = dest.parent/"mods"
         jar = ROOT/"juru-frame-probe.jar"
@@ -67,7 +112,8 @@ def install(path, candidate=B, probe=False):
     if probe:
         print("Frame probe installed. Ctrl+F8 starts a local recording.")
     print("Installed in", dest)
-    print("Original options copied." if prefs.is_file() else "No source TXT. New pack uses COLORED_LIGHTS=true.")
+    if candidate != R2:
+        print("Original options copied." if prefs.is_file() else "No source TXT. New pack uses COLORED_LIGHTS=true.")
     print("Select", candidate, "in Iris. The original pack and iris.properties are unchanged.")
 
 
@@ -77,16 +123,43 @@ def settings(data):
             for k,v in [line.split("=",1)]}
 
 
+def check_sky_option(pack):
+    # Iris 1.12.3 detects a boolean option through a literal #ifdef or #ifndef.
+    try:
+        with ZipFile(pack) as shader:
+            if shader.getinfo(SKY_SOURCE).file_size > 1024**2:
+                raise ValueError("unexpected shader size")
+            source = shader.read(SKY_SOURCE)
+    except (KeyError, BadZipFile, OSError, ValueError):
+        print("WARNING: Cannot verify R2 SKY_REFLECTIONS support.")
+        return
+    if not re.search(rb"(?m)^\s*#\s*define\s+JURU_SKY_TERM\b", source):
+        print("WARNING: Unrecognized R2 shader revision.")
+    elif re.search(rb"(?m)^\s*#\s*ifn?def\s+SKY_REFLECTIONS\b", source):
+        print("R2 SKY_REFLECTIONS option reference present.")
+    else:
+        print("WARNING: Old R2. Iris may ignore SKY_REFLECTIONS. Replace the trial ZIP before comparing.")
+
+
 def check(path, candidate=B):
     dest = folder(path)
-    active = settings((dest.parent/"config"/"iris.properties").read_bytes())
+    config = dest.parent/"config"/"iris.properties"
+    active = {} if candidate == R2 and not config.is_file() else settings(config.read_bytes())
     print("Iris", {k:active.get(k) for k in ["enableShaders","shaderPack","maxShadowRenderDistance"]})
     pairs = []
     for name in (A,candidate):
         if not (dest/name).is_file():
             raise SystemExit("Missing shader pack " + name)
         p = dest/(name+".txt")
-        opt = settings(p.read_bytes()) if p.exists() else {}
+        if candidate == R2 and name == A:
+            opt = settings(source_options(dest, candidate))
+        else:
+            opt = settings(p.read_bytes()) if p.exists() else {}
+        if candidate == R2:
+            opt.setdefault("COLORED_LIGHTS", "false")
+            opt.setdefault("SKY_REFLECTIONS", "true")
+            if name == R2:
+                check_sky_option(dest/name)
         pairs.append(opt)
         print(name, "COLORED_LIGHTS =", opt.get("COLORED_LIGHTS","false (shader default)"))
     diff = [k for k in sorted(set(pairs[0]) | set(pairs[1])) if pairs[0].get(k)!=pairs[1].get(k)]
@@ -130,10 +203,28 @@ def probe_info(path, count):
         return {}
     fields = dict(line.split("=", 1) for line in txt.read_text(encoding="utf-8-sig",
                   errors="replace").splitlines() if "=" in line)
-    if fields.get("source") != "Minecraft.renderFrame TAIL" or fields.get("frames") != str(count):
+    if (fields.get("source") != "Minecraft.renderFrame TAIL" or fields.get("frames") != str(count)
+            or fields.get("run_status", "complete") != "complete"):
         return {}
-    return {k:fields[k] for k in ("renderer","framebuffer","shader","render_distance",
-            "effective_render_distance","vsync","fps_limit") if k in fields}
+    return {k: fields[k] for k in PROBE_FIELDS if k in fields}
+
+
+def target_run(info, duration_ms, slow):
+    # Per capture only. The player still needs to match camera, graphics and power settings.
+    if not info:
+        return "missing probe data"
+    if not re.search(r"\bRTX 3070 Laptop GPU\b", info.get("renderer", ""), re.I):
+        return "different device"
+    if info.get("framebuffer") != "1920x1080":
+        return "different resolution"
+    if info.get("shader") not in (A, B, R2, CLOUD_CONTROL):
+        return "check shader"
+    if (info.get("allow_unfocused") != "false" or info.get("unfocused_frames", "0") != "0"
+            or info.get("run_status") != "complete"):
+        return "check capture"
+    if duration_ms < 30_000 or not info.get("warmup_s", "").isdigit() or int(info["warmup_s"]) < 5:
+        return "short capture"
+    return "over budget" if slow else "within budget"
 
 
 def frametimes(p):
@@ -149,16 +240,25 @@ def frametimes(p):
             except (ValueError, TypeError): continue
             if math.isfinite(x) and x>0: frames.append(x)
     if not frames: raise ValueError("No positive Java frame intervals")
+    # Sorting destroys the distinction between isolated spikes and sustained stutter.
+    streak = longest = 0.0
+    for ms in frames:
+        streak = streak + ms if ms > BUDGET_MS else 0.0
+        longest = max(longest, streak)
+    info = probe_info(p, len(frames))
+    duration_ms = math.fsum(frames)
     frames.sort()
     q=lambda t:round(frames[math.ceil(t*len(frames))-1],3)
     slow = sum(ms > BUDGET_MS for ms in frames)
     last_percent = frames[-math.ceil(.01*len(frames)):]
-    return {"frames":len(frames), "seconds":round(sum(frames)/1000,2),
+    return {"frames":len(frames), "seconds":round(duration_ms/1000,2),
             "FPS":round(1000/stats.mean(frames),2), "P50 ms":q(.50),
             "P95 ms":q(.95), "P99 ms":q(.99), "max ms":round(frames[-1],3),
             "slowest 1% FPS":round(1000/stats.mean(last_percent),2),
             "over 60 FPS budget":slow, "over budget %":round(100*slow/len(frames),3),
-            ">50 ms":sum(i>50 for i in frames), **probe_info(p, len(frames))}
+            "longest slow streak ms":round(longest,3),
+            "3070 Laptop 1080p run":target_run(info, duration_ms, slow),
+            ">50 ms":sum(i>50 for i in frames), **info}
 
 
 def report(paths, output):

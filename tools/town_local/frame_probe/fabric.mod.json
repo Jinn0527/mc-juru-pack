@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "juru_frame_probe",
   "name": "Juru Frame Probe",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Optional local frame interval measurements",
   "environment": "client",
   "mixins": ["juru_frame_probe.mixins.json"],

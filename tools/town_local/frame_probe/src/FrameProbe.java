@@ -17,19 +17,42 @@ public final class FrameProbe {
     private static final int SECONDS = Math.clamp(Integer.getInteger(PREFIX + "seconds", 30), 1, 120);
     private static boolean auto = Boolean.getBoolean(PREFIX + "auto");
     private static final boolean ALLOW_UNFOCUSED = Boolean.getBoolean(PREFIX + "allowUnfocused");
+    private static final boolean DIAGNOSTICS = Boolean.parseBoolean(System.getProperty(PREFIX + "diagnostics", "true"));
+    private static final boolean CPU = Boolean.parseBoolean(System.getProperty(PREFIX + "cpu", "true"));
+    private static volatile Diagnostics server;
     private static FrameProbe run;
 
     private final Object level;
     private final int width, height;
     private final String settings;
     private final Intervals intervals;
+    private final Diagnostics diagnostics;
 
     private FrameProbe(Minecraft mc) {
         level = mc.level;
         width = mc.getWindow().getWidth();
         height = mc.getWindow().getHeight();
         settings = metadata(mc);
-        intervals = new Intervals(System.nanoTime(), WARMUP, SECONDS);
+        diagnostics = DIAGNOSTICS ? new Diagnostics(Diagnostics.jvm(CPU)) : null;
+        intervals = new Intervals(System.nanoTime(), WARMUP, SECONDS, diagnostics);
+    }
+
+    public static long clientStart() {
+        return run != null && run.diagnostics != null && run.intervals.measuring() ? System.nanoTime() : 0;
+    }
+
+    public static void clientEnd(long start) {
+        if (start != 0 && run != null && run.diagnostics != null && run.intervals.measuring())
+            run.diagnostics.clientTick(System.nanoTime() - start);
+    }
+
+    public static long serverStart() {
+        return server == null ? 0 : System.nanoTime();
+    }
+
+    public static void serverEnd(long start) {
+        var target = server;
+        if (start != 0 && target != null) target.serverTick(System.nanoTime() - start);
     }
 
     private static String shader() {
@@ -52,6 +75,7 @@ public final class FrameProbe {
                 + "\nrender_distance=" + mc.options.renderDistance().get()
                 + "\neffective_render_distance=" + mc.options.getEffectiveRenderDistance()
                 + "\nvsync=" + mc.options.enableVsync().get() + "\nfps_limit=" + mc.options.framerateLimit().get()
+                + "\nmode=" + (mc.hasSingleplayerServer() ? "integrated" : "remote")
                 + "\nwarmup_s=" + WARMUP + "\nallow_unfocused=" + ALLOW_UNFOCUSED + "\n";
     }
 
@@ -65,8 +89,11 @@ public final class FrameProbe {
     }
 
     private static void cancel(Minecraft mc, String reason) {
+        String phase = run == null ? "설정" : run.intervals.measuring() ? "측정" : "준비";
+        server = null;
         run = null;
-        notify(mc, "측정 취소 · " + reason);
+        System.out.println("[FrameProbe] cancelled " + phase + " · " + reason);
+        notify(mc, phase + " 중 취소 · " + reason);
     }
 
     public static boolean toggle(Minecraft mc) {
@@ -99,13 +126,18 @@ public final class FrameProbe {
             return;
         }
         try {
-            if (!active.intervals.sample(now)) return;
-            run = null;
+            boolean wasMeasuring = active.intervals.measuring();
+            boolean complete = active.intervals.sample(now, mc.isWindowActive());
+            if (!wasMeasuring && active.intervals.measuring() && mc.hasSingleplayerServer())
+                server = active.diagnostics;
+            if (!complete) return;
+            server = null;
             if (!active.settings.equals(metadata(mc))) {
                 cancel(mc, "렌더링 설정 변경");
                 return;
             }
             save(mc, active.intervals, active.settings);
+            run = null;
         } catch (RuntimeException | LinkageError error) {
             cancel(mc, "측정 오류 " + error.getClass().getSimpleName());
         }
