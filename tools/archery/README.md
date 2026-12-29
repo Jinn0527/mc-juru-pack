@@ -7,8 +7,15 @@
 | PERFECT 10 | 0 | 18 | 36 | 48 | 65 | 136 |
 | X-TEN | 0 | 32 | 72 | 86 | 151 | 244 |
 
-- `python tools/archery/make_cut.py`로 프레임 JSON과 하단 글자 텍스처를 만든다. Pillow가 필요하다. `f00`은 기존 모드의 셰이더 예열 대상이다.
-- 텍스처는 `textures/effect`에서 읽는다. 조준점 주변은 밝기를 유지하고 외곽에만 빛을 더한다. 화면 처리 코드는 `assets/jurumarble/shaders/post/archery_cut.fsh`에 있다.
+- `python tools/archery/make_cut.py`로 프레임 JSON, 하단 글자, 빛의 궤적 텍스처를 만든다. Pillow, NumPy, SciPy가 필요하다. `f00`은 기존 모드의 셰이더 예열 대상이다.
+- 텍스처는 `textures/effect`에서 읽는다. 10점은 얼음빛 사선 하나가 지나가고, X-TEN은 두 줄의 금빛이 2틱 차이로 교차한다. 착탄 후 6틱에 중심부를 열어 화살촉을 보여 준다. 화면 처리 코드는 `assets/jurumarble/shaders/post/archery_cut.fsh`에 있다.
 - `python tools/archery/sounds.py`로 전용 효과음 8종을 합성한다. NumPy, SciPy와 FFmpeg가 필요하다. 함성은 서버의 `/board cheer volume` 설정을 따른다.
 - 서버에서 `ArcheryCutCheck`를 실행할 때 이 저장소 루트를 인자로 주면 380개 프레임의 경로와 시간을 검사한다.
 - 팩부터 적용하고 클라이언트가 새 팩을 받은 뒤 서버 플러그인을 교체한다. 기존 서버 호환을 위해 예전 연출 파일은 유지했다.
+
+
+## 궤적과 파편
+
+`flare.py`는 서버 `ArcheryLens`의 카메라를 기준으로 3차원 나선과 파편 궤도를 투영한다. 카메라나 타임라인을 바꾸면 이 코드와 셰이더의 프레임 범위도 함께 확인한다. 기본 시야각 70도에 맞췄으므로 사용자 설정에 따라 궤적 위치가 다소 달라질 수 있다.
+
+`archery_flare.png` 한 장에서 512×256 크기의 타일 48개를 읽는다. 한 타일의 R, G, B가 순서대로 한 프레임씩 담는다. 0~78은 엑스텐 발사와 비행, 79~95는 10점 감속 구간, 96~143은 두 연출이 공유하는 착탄 파편이다. 셰이더는 타일 경계 안쪽에서만 샘플링한다. 이 효과를 위해 서버에 입자 엔티티를 생성하지 않는다.

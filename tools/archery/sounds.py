@@ -116,18 +116,38 @@ def release():
     return space(np.tanh(.78 * x), .084, .23)
 
 
+def shard(freq, decay):
+    # An irregular fracture with a bending pair of crystal modes.
+    u = clock(6 * decay)
+    bend = freq * (1 + uniform(-.13, .16) * np.exp(-u / .013))
+    fragment = (.7 * tone(u, bend) + .33 * tone(u, bend * uniform(1.32, 1.71)))
+    return (fragment * knock(u, .001, decay)
+            + .6 * air(u, 3400, 11000) * knock(u, .0004, .003))
+
+
 def wind():
-    t = clock(.6)
+    # At .79 playback the wake cuts out a quarter second before the 10.
+    t = clock(.923)
     passby = smooth(t, .12, .32)
     x = (.76 * air(t, 100, 450) + .47 * air(t, 650, 2750)
          + .22 * air(t, 3900, 8200) + .35 * tone(t, 1160 - 642 * passby + 31 * wander(t, .01)))
     x *= knock(t, .19, .088)
     x += .76 * tone(t, 162 - 102 * passby) * knock(t, .22, .065)
-    return np.column_stack((x * (1 - .64 * passby), x * (.36 + .64 * passby)))
+    # The pressure front snaps past, then a second rush of frozen air closes in.
+    x += .84 * air(t, 1600, 10100) * knock(t - .236, .0007, .013)
+    x += .53 * air(t, 320, 1100) * knock(t - .239, .004, .036)
+    x += (.32 * air(t, 160, 510) + .18 * air(t, 2600, 8500)) * knock(t - .37, .4, .061)
+    y = np.column_stack((x * (1 - .64 * passby), x * (.36 + .64 * passby)))
+    for channel in y.T:
+        for _ in range(36):
+            start = uniform(.25, .81)
+            add(channel, uniform(.06, .22) * shard(uniform(2900, 7200), .018), start)
+    return np.tanh(.7 * y)
 
 
 def suspend():
-    t = clock(2)
+    # 65 ticks at .64 pitch. Collapse the vortex into silence 5 ticks before impact.
+    t = clock(2.2)
     slow = smooth(t, .04, 1.69)
     x = .32 * air(t, 2200, 7150) * (1 - slow) ** 2
     x += air(t, 147, 630) * (.53 + .18 * wander(t, .1))
@@ -135,7 +155,21 @@ def suspend():
     x += .29 * air(t, 780, 1120) * (.72 + .32 * wander(t, .064))
     x *= knock(t, .09, .47) + .47 * smooth(t, .65, 1.64)
     y = space(x, .29, .7, True)
-    return y * smooth(t, 1.78, 1.47)[:, None]
+    # Rising, narrowing wind bands travel round the listener in accelerating orbits.
+    charge = np.clip(t / 1.91, 0, 1) ** 2
+    orbit = 2 * np.pi * (.54 * t + 4.3 * charge ** 2)
+    for idx, freq in enumerate((345, 1180, 3450)):
+        pan = np.sin(orbit + idx * 2.1)
+        rush = air(t, freq * .74, freq * 1.25)
+        sweep = tone(t, freq * (.62 + 1.6 * charge + .09 * pan + .034 * wander(t, .01)))
+        layer = (.68 * rush + .27 * sweep) * charge * (.72 + .28 * np.cos(orbit)) / (1 + idx)
+        y += layer[:, None] * np.column_stack((1 + .65 * pan, 1 - .65 * pan))
+    for channel in y.T:
+        for _ in range(74):
+            a = uniform(.2, 1) ** .55
+            add(channel, .21 * a * shard(uniform(3200, 7200), uniform(.01, .04)), 1.88 * a)
+    rise = .59 + .41 * smooth(t, .71, 1.85)
+    return np.tanh(.54 * y) * (rise * smooth(t, 1.907, 1.86))[:, None]
 
 
 def hit():
@@ -148,7 +182,14 @@ def hit():
     x += .4 * air(t, 640, 4650) * knock(t - .018, .004, .046)
     v = 311 + 32 * np.sin(t * 137) * np.exp(-t / .17)
     x += (.36 * tone(t, v) + .23 * tone(t, v * 2.32)) * knock(t - .02, .007, .082)
-    return space(np.tanh(.85 * x), .105, .21)
+    # Delay the branching ice cracks until the wood contact has read clearly.
+    for start, amp in ((.041, .56), (.089, .34), (.124, .28), (.204, .14)):
+        x += amp * air(t, 1900, 10800) * knock(t - start, .0005, .006)
+        x += amp * tone(t, 880 - 660 * smooth(t, start, start + .036)) * knock(t - start, .001, .014)
+    for _ in range(49):
+        a = uniform(0, 1)
+        add(x, .22 * (1 - a) * shard(uniform(1830, 6900), uniform(.011, .049)), .048 + .31 * a)
+    return space(np.tanh(.85 * x), .105, .27)
 
 
 def center():
@@ -161,7 +202,20 @@ def center():
         for _ in range(2):
             x += (.111 * (423 / f) ** .3 * tone(t, f + uniform(-6, 6), uniform(0, 6.28))
                   * knock(t, uniform(.025, .19), uniform(.32, .67)))
-    return space(x, .37, .67, True)
+    # A delayed second front blooms into an expanding field of hot fragments.
+    x += .54 * air(t, 142, 820) * knock(t - .178, .01, .143)
+    x += .74 * tone(t, 128 - 88 * smooth(t, .18, .36)) * knock(t - .18, .008, .22)
+    y = space(np.tanh(.82 * x), .37, .67, True)
+    for _ in range(336):
+        age = rng.exponential(.48)
+        if age >= 2.1:
+            continue
+        pan = uniform(-1, 1) * min(1, .18 + 2.9 * age)
+        grain = shard(uniform(1710, 6610), uniform(.019, .096))
+        grain *= uniform(.04, .16) * np.exp(-age / 1.21)
+        add(y[:, 0], (1 - pan) * grain, .185 + age)
+        add(y[:, 1], (1 + pan) * grain, .185 + age)
+    return np.tanh(.82 * y)
 
 
 def crowd():

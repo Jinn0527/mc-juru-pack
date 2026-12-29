@@ -1,4 +1,4 @@
-"""Build the two 20 Hz shot lists and original vector lettering. Needs Python 3 + Pillow."""
+"""Build the two 20 Hz shot lists, vector lettering and light atlas. Requires Pillow, NumPy and SciPy."""
 from pathlib import Path
 import json
 from PIL import Image, ImageDraw
@@ -69,7 +69,9 @@ def build(name, release, slow, impact, end):
         effect = dict(vertex_shader="minecraft:core/screenquad", fragment_shader="jurumarble:post/archery_cut",
                       inputs=[dict(sampler_name="In", target="minecraft:main", bilinear=True),
                               dict(sampler_name="Mark", location="jurumarble:" + name,
-                                   width=SIZE[0], height=SIZE[1], bilinear=True)],
+                                   width=SIZE[0], height=SIZE[1], bilinear=True),
+                              dict(sampler_name="Flare", location="jurumarble:archery_flare",
+                                   width=4096, height=1536, bilinear=True)],
                       output="swap", uniforms=dict(ArcheryCut=uniforms))
         blit = dict(vertex_shader="minecraft:core/screenquad", fragment_shader="minecraft:post/blit",
                     inputs=[dict(sampler_name="In", target="swap")], output="minecraft:main",
@@ -79,5 +81,7 @@ def build(name, release, slow, impact, end):
 
 
 if __name__ == "__main__":
+    import flare
+    flare.build()
     build("archery_ten", 36, 48, 65, 136)
     build("archery_x", 72, 86, 151, 244)
