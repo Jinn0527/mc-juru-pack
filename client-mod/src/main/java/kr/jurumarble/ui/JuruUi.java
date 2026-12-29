@@ -56,6 +56,7 @@ public class JuruUi implements ClientModInitializer {
 		GlassHud.init();
 		TaskHud.init();
 		SulHud.init();
+		MomentHud.init();
 		MafiaHud.init();
 		CamScreen.register();
 		PostWarm.init();
@@ -67,6 +68,7 @@ public class JuruUi implements ClientModInitializer {
 			if (ids.contains(Msg.TYPE.id())) {
 				JsonObject o = new JsonObject();
 				o.addProperty("op", "hello");
+				o.addProperty("moments", true);
 				o.addProperty("ver", net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("jurumarble_ui")
 						.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("0"));   // 빌드 버전을 그대로 (손으로 안 올려도 됨)
 				sender.sendPacket(new Msg(o.toString()));
@@ -89,6 +91,7 @@ public class JuruUi implements ClientModInitializer {
 		// 회의 화면은 다른 창이 열려 있으면 시작하지 않는다.
 		if ("meet".equals(op) && mc.gui.screen() instanceof BoardScreen board) board.onClose();
 		switch (op) {
+			case "moment" -> MomentHud.receive(o);
 			case "open" -> {
 				if (mc.gui.screen() instanceof UiScreen s && s.windowId().equals(o.get("id").getAsString())) s.update(o);
 				else mc.gui.setScreen(new UiScreen(o));

@@ -136,6 +136,13 @@ final class BoardScreen extends Screen {
 	}
 
 	@Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
+		if (dy != 0 && scale > 0) {
+			pointer(x,y);
+			if (TurnGuide.scrollRoster(lastPage() > 0, mx, my)) {
+				turnPage(dy > 0 ? -1 : 1);
+				return true;
+			}
+		}
 		if (dy != 0 && minecraft.player != null)
 			select(ScrollWheelHandler.getNextScrollWheelSelection(dy,
 				minecraft.player.getInventory().getSelectedSlot(), Inventory.getSelectionSize()));
@@ -188,6 +195,7 @@ final class BoardScreen extends Screen {
 			if (cursor < 0 && over(tx,ty,45,32)) inspect=i;
 		}
 		int hovered = hoveredPlayer();
+		if (cursor >= 0) hovered = -1;
 		if (hovered >= 0) inspect = data.player(hovered).tile();
 		for (int i = 0; i < BoardSnapshot.COUNT; i++) tile(i, inspect == i);
 		centerPanel(inspect, hovered);
@@ -357,7 +365,14 @@ final class BoardScreen extends Screen {
 			case "MOVING" -> "말이 이동하고 있어요";
 			case "EVENT" -> "칸 이벤트 진행 중";
 			case "TURN_WAIT" -> {
-				if (data.myTurn()) yield diceSlot() < 0 ? "주사위를 핫바에 넣어 주세요" : "주사위를 들고 우클릭을 꾹 눌렀다 떼세요";
+				if (!GlassHud.turnHelp) yield "주사위 대기 중";
+				if (data.myTurn()) {
+					if (diceSlot() < 0) yield "주사위를 핫바에 넣어 주세요";
+					var use = minecraft.options.keyUse;
+					if (use.isUnbound()) yield "설정에서 아이템 사용 키를 지정해 주세요";
+					String key = use.isDefault() ? "우클릭" : use.getTranslatedKeyMessage().getString();
+					yield "주사위를 들고 " + key + " 꾹 눌렀다 떼기";
+				}
 				if (data.next()==data.viewer() && data.viewer()>=0) yield "다음은 내 차례예요";
 				yield "주사위를 기다리는 중이에요";
 			}
@@ -376,6 +391,7 @@ final class BoardScreen extends Screen {
 		else panel(399,55,220,267,CREAM,0xff4b281a);
 		text("진행 순서",412,67,liquid?WHITE:WOOD,1.25f);
 		if (lastPage()>0) {
+			fit("휠로 넘기기",520,69,59,liquid?SOFT:SUB,.85f);
 			center("<",561,69,liquid?SOFT:SUB,1);
 			center((page+1)+"/"+(lastPage()+1),578,69,liquid?WHITE:WOOD,1);
 			center(">",595,69,liquid?SOFT:SUB,1);

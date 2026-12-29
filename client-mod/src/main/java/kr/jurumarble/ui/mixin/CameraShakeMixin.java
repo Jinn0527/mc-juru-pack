@@ -41,6 +41,14 @@ abstract class CameraShakeMixin {
 		}
 		float climb=kr.jurumarble.ui.MemoryScene.tilt();
         if(climb>0)setRotation(yRot,Math.clamp(xRot-climb*(float)Math.cos(Math.toRadians(yRot)),-89f,89f));
+        var shot=kr.jurumarble.ui.VictoryView.sample();
+        if (shot!=null) {
+            detached=true;
+            setRotation(shot.yaw(),shot.pitch());
+            setPosition(shot.x(),shot.y(),shot.z());
+            return;
+        }
+        if (kr.jurumarble.ui.GlassHud.reduceMotion) return;
         float a = ShipSound.shake(0), b = ShipSound.shake(1);
 		if (a != 0 || b != 0) setRotation(yRot + a, xRot + b);
 	}

@@ -2,6 +2,9 @@ package kr.jurumarble.ui;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import kr.jurumarble.ui.mafia.Cine;
+import kr.jurumarble.ui.mafia.MafiaHud;
+import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
@@ -20,7 +23,7 @@ import java.util.UUID;
 
 /**
  * 술 점수판. 바닐라 사이드바(sul_view) 자리에 대신 그린다 (SidebarMixin).
- * 서버 메시지: {"op":"sul","game":,"mini":,"lap":,"laps":,"turn":이름,"next":이름,
+ * 서버 메시지: {"op":"sul","game":,"mini":,"lap":,"laps":,"turn":이름,"next":이름,"phase":단계,
  *   "rows":[{"name","id","n","on","skip","why"}]} — 잔 많은 순. +1·순위 이동은 이전 메시지와 비교해 여기서 만든다.
  * 주황은 "차례"와 "방금 바뀐 잔"에만 쓴다. 색은 거들기만 한다: 내 줄 = 왼쪽 막대와 "나", 차례 = ▶ 와 위쪽 띠, 변화 = +1/-1 글자, 접속 끊김 = "나감".
  */
@@ -34,7 +37,7 @@ public final class SulHud {
 	private static final Gson JSON = new Gson();
 
 	private record Row(String name, UUID id, int n, boolean on, int skip, String why) {}
-	private record State(boolean game, boolean mini, int lap, int laps, String turn, String next, List<Row> rows) {}
+	private record State(boolean game, boolean mini, int lap, int laps, String turn, String next, String phase, List<Row> rows) {}
 	private record Change(int by, long at) {}
 
 	private static State state;
@@ -90,7 +93,8 @@ public final class SulHud {
 		String me = player == null ? "" : player.getGameProfile().name();
 		state = now;
 		long t = System.currentTimeMillis();
-		if (now.turn != null && (old == null || !now.turn.equals(old.turn))) turnAt = t;
+		if (now.turn != null && (old == null || !now.turn.equals(old.turn)
+				|| "TURN_WAIT".equals(now.phase) && !"TURN_WAIT".equals(old.phase))) turnAt = t;
 		if (old == null) return;
 		Map<String, Row> before = new HashMap<>();
 		for (Row r : old.rows) before.put(r.name, r);
@@ -134,6 +138,32 @@ public final class SulHud {
 		return i + 1;
 	}
 
+	private static boolean playing(Minecraft mc) {
+		return mc.player != null && mc.gui.screen() == null && !mc.gui.hud.isHidden()
+				&& !mc.player.isSpectator() && mc.getCameraEntity() == mc.player
+				&& !Cine.filming() && !Cine.sanctuaryScene() && !SanctuarySky.scriptedCamera()
+				&& !SanctuarySky.filming() && !MemoryScene.groupView() && !MafiaHud.on();
+	}
+
+	/** 시작 안내만 통합한다. 힘 게이지, 칸별 추가 주사위, 거절 사유는 그대로 표시한다. */
+	public static boolean skipRollIntro(Component message) {
+		if (!"내 차례 · 주사위를 들고 우클릭을 꾹 눌렀다 떼세요".equals(message.getString())) return false;
+		Minecraft mc = Minecraft.getInstance();
+		if (!GlassHud.turnHelp || !playing(mc)) return true;
+		if (mc.level == null || state == null || !state.game || state.mini || state.phase == null
+				|| !mc.player.getGameProfile().name().equals(state.turn)) return false;
+		Objective view = mc.level.getScoreboard().getDisplayObjective(DisplaySlot.SIDEBAR);
+		return view != null && "sul_view".equals(view.getName());
+	}
+
+	private static String guidance(Minecraft mc, TurnGuide.Hint hint, boolean compact) {
+		if (hint != TurnGuide.Hint.ROLL) return hint.label;
+		var use = mc.options.keyUse;
+		if (use.isUnbound()) return "아이템 사용 키 설정 필요";
+		if (compact) return use.isDefault() ? "우클릭 꾹 눌러 떼기" : "사용 키 꾹 눌러 떼기";
+		return use.isDefault() ? hint.label : "주사위 들고 사용 키 꾹 눌러 떼기";
+	}
+
 	/** 바닐라 사이드바 대신 그렸으면 true */
 	public static boolean draw(GuiGraphicsExtractor g, Objective shown) {
 		State s = state;
@@ -159,6 +189,11 @@ public final class SulHud {
 		float sw = g.guiWidth() / scale, sh = g.guiHeight() / scale;
 		boolean turn = s.game && !s.mini && s.turn != null, fresh = !news.isEmpty() && t - newsAt < NEWS_MS;
 
+		TurnGuide.Hint hint = TurnGuide.hint(turn && GlassHud.turnHelp && playing(mc), s.phase, me, s.turn, s.next);
+		// 처음에만 조작법을 보여 주고 다음 참가자 이름으로 돌아간다.
+		if (hint == TurnGuide.Hint.ROLL && t - turnAt >= 6000) hint = TurnGuide.Hint.NONE;
+		boolean guided = hint != TurnGuide.Hint.NONE;
+		int glow = hint == TurnGuide.Hint.ROLL ? TurnGuide.glint(t - turnAt, (GlassHud.still || GlassHud.reduceMotion)) : 0;
 		boolean tiny = sw < W * 3f || sh < 15 + 32 + s.rows.size() * ROW + 15 + 90;   // 창이 작음
 		boolean separate = glass && sw >= 445;
 		int top = (liquid ? 25 : glass ? 20 : 15) + (turn && !separate ? tiny ? 18 : 32 : 0), foot = fresh ? 15 : 0;
@@ -178,13 +213,21 @@ public final class SulHud {
 				boolean my = s.turn.equals(me);
 				String who = my ? "내 차례" : clip(mc,s.turn,65)+" 차례";
 				String next = s.next == null ? "" : "다음  "+clip(mc,s.next.equals(me)?"나":s.next,54);
+				if (guided) {
+					String message = guidance(mc, hint, false);
+					int room = Math.round(sw) - W - 28 - width(mc,who) - 30;
+					if (hint != TurnGuide.Hint.NEXT && !next.isEmpty()
+							&& width(mc,message) + width(mc,"    ") + width(mc,next) <= room) message += "    " + next;
+					next = clip(mc,message,room);
+				}
 				int tw = width(mc,who)+width(mc,next)+30;
 				int tx = Math.round((sw-tw)/2);
 				tx = GlassHud.mirror ? Math.max(tx,W+20) : Math.min(tx,Math.round(sw)-W-20-tw);
 				GlassHud.card(g,tx,8,tw,22);
 				GlassHud.panel(g,tx+2,10,width(mc,who)+12,18,my?2:1,255);
+				if (glow > 0) GlassHud.surface(g,tx+2,10,width(mc,who)+12,18,(glow << 24) | 0xffffff);
 				text(g,mc,who,tx+8,15,my?INK:TEXT);
-				text(g,mc,next,tx+tw-width(mc,next)-8,15,TEXT);
+				text(g,mc,next,tx+tw-width(mc,next)-8,15,hint == TurnGuide.Hint.NEXT ? 0xff98f5e1 : TEXT);
 			}
 			g.pose().translate(GlassHud.mirror ? 8 : Math.round(sw-W-8),8);
 			if (liquid) {
@@ -218,14 +261,22 @@ public final class SulHud {
 				g.pose().translate(0,8);
 			}
 			boolean my = s.turn.equals(me);
-			boolean blink = !glass && my && t - turnAt < 1800 && (t - turnAt) / 300 % 2 == 1;   // 내 차례가 된 순간에만 세 번
-			g.fill(3, 17, W - 3, tiny ? 32 : 46, my ? blink ? TEXT : AMBER : HEAD);
+			g.fill(3, 17, W - 3, tiny ? 32 : 46, my ? AMBER : HEAD);
+			if (glow > 0) g.fill(3, 17, W - 3, tiny ? 32 : 46, (glow << 24) | 0xffffff);
 			arrow(g, PAD + 3, 21, my ? INK : AMBER);
 			String who = my ? "내 차례예요!" : clip(mc, s.turn, W - 60) + " 차례";
 			String next = s.next == null ? "다음 사람 없음" : "다음  " + (s.next.equals(me) ? "나" : s.next);
+			if (guided) {
+				next = guidance(mc,hint,true);
+				if (tiny) {
+					who = my ? "내 차례" : clip(mc, s.turn, W - width(mc,next) - 34);
+					next = clip(mc,next,W - width(mc,who) - 33);
+				}
+			}
 			text(g, mc, who, PAD + 13, 21, my ? INK : TEXT);
-			if (!tiny) text(g, mc, clip(mc, next, W - 24), PAD + 13, 34, my ? INK : SUB);
-			else if (width(mc, who) + width(mc, next) < W - 32) text(g, mc, next, W - PAD - 2 - width(mc, next), 21, my ? INK : SUB);
+			int note = my ? INK : guided ? 0xff98f5e1 : SUB;
+			if (!tiny) text(g, mc, clip(mc, next, W - 24), PAD + 13, 34, note);
+			else if (width(mc, who) + width(mc, next) < W - 32) text(g, mc, next, W - PAD - 2 - width(mc, next), 21, note);
 			if (liquid) g.pose().popMatrix();
 		}
 
@@ -235,7 +286,7 @@ public final class SulHud {
 			int i = show.get(k);
 			Row r = s.rows.get(i);
 			float want = y0 + k * ROW, y = ys.getOrDefault(r.name, want);
-			y = (glass && GlassHud.still) || Math.abs(want - y) < .5f ? want : y + (want - y) * (1 - (float) Math.exp(-9 * dt));   // 순위가 바뀌면 미끄러져 이동
+			y = (glass && (GlassHud.still || GlassHud.reduceMotion)) || Math.abs(want - y) < .5f ? want : y + (want - y) * (1 - (float) Math.exp(-9 * dt));   // 순위가 바뀌면 미끄러져 이동
 			ys.put(r.name, y);
 			rowY[k] = Math.round(y);
 			boolean my = r.name.equals(me);

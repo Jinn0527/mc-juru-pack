@@ -19,6 +19,7 @@ public final class GlassHud {
     static final String[] NAMES = {"기존", "글래스", "경량"};
     static int mode = 1;
     public static boolean shortChat, large, mirror, still;
+    public static boolean turnHelp=true, reduceMotion, victoryCamera=true, compact;
     static KeyMapping edit;
 
     static void init() {
@@ -35,6 +36,10 @@ public final class GlassHud {
             large = Boolean.parseBoolean(p.getProperty("large"));
             mirror = Boolean.parseBoolean(p.getProperty("mirror"));
             still = Boolean.parseBoolean(p.getProperty("still"));
+            turnHelp = Boolean.parseBoolean(p.getProperty("turnHelp", "true"));
+            reduceMotion = Boolean.parseBoolean(p.getProperty("reduceMotion"));
+            victoryCamera = Boolean.parseBoolean(p.getProperty("victoryCamera", "true"));
+            compact = Boolean.parseBoolean(p.getProperty("compact"));
         } catch (IOException | IllegalArgumentException ignored) {}
         edit = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.jurumarble.glass", InputConstants.KEY_M, AdminKey.cat));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
@@ -55,6 +60,10 @@ public final class GlassHud {
         p.setProperty("large", "" + large);
         p.setProperty("mirror", "" + mirror);
         p.setProperty("still", "" + still);
+        p.setProperty("turnHelp", "" + turnHelp);
+        p.setProperty("reduceMotion", "" + reduceMotion);
+        p.setProperty("victoryCamera", "" + victoryCamera);
+        p.setProperty("compact", "" + compact);
         try (var stream = Files.newOutputStream(FILE)) {
             p.store(stream, "Juru HUD");
             return true;
