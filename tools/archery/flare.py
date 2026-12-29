@@ -1,4 +1,4 @@
-"""Bake 144 HDR light masks into 48 RGB tiles. Geometry follows ArcheryLens at 70° FOV."""
+"""Bake 192 light masks into 48 RGBA tiles. Geometry follows ArcheryLens at 70° FOV."""
 from math import sin, cos, radians, hypot, tan, pi
 from pathlib import Path
 import numpy as np
@@ -40,21 +40,34 @@ def flight(tick, x):
     # Local axes: right, up, downrange. Match the camera rail and the left-to-right bank.
     start, slow, impact = (72,86,151) if x else (36,48,65)
     age = tick-start
-    if tick < slow:
+    reverse = tick >= 202
+    if reverse:
+        age = tick - 202
+        p = age / 36
+        t = smooth(p)
+        angle = radians(111 + 48*t)
+        radius = 1.20 - 1.085*(.23*p+.77*p**3)
+        h, pivot = .22-.202*t, .31-.4023*t
+    elif tick < slow:
         p = smooth(age/(slow-start))
-        right, back, h = .34-.19*p, 1.52-.2*p, .19-.07*p
-        angle, radius, pivot = np.arctan2(right,back), hypot(right,back), 0
+        if x:
+            angle, radius, h, pivot = radians(-39+29*p), 1.92-.68*p, 1.08-.85*p, .32
+        else:
+            angle, radius, h, pivot = radians(-12-23*p), 1.50-.49*p, -.48+.38*p, .26
     else:
         t = (tick-slow)/(impact-1-slow)
-        p = smooth(t*1.25)
-        rack = smooth((tick-impact+23)/21) if x else 0
-        angle = radians(12+(78 if x else 54)*p-26*rack)
-        radius, h, pivot = 1.05-.39*p-.08*t, .115+.15*sin(pi*p), .36-.18*p-.106*rack
+        p = smooth(t)
+        if x:
+            roll, end = smooth(t/.64), smooth((t-.57)/.43)
+            angle = radians(-18-84*roll+42*end)
+            radius, h, pivot = 1.12-.45*roll-.24*end, .17-.54*sin(pi*p)+.12*end, .41-.19*roll-.18*end
+        else:
+            angle, radius, h, pivot = radians(-35-38*p), .91-.50*p, .77+.27*sin(pi*p)-.52*p, .39-.32*p
     dist = hypot(radius,h)
     focal = .5/tan(radians(35))
     def project(s, r, spin):
         # s measures length aft of the point. Hide the far side behind the shaft.
-        lateral, height = r*np.cos(spin), r*np.sin(spin) + (s-pivot)*.056
+        lateral, height = r*np.cos(spin), r*np.sin(spin)
         z = pivot-s
         away = z*cos(angle)-lateral*sin(angle)
         u = z*sin(angle)+lateral*cos(angle)
@@ -64,8 +77,8 @@ def flight(tick, x):
         occ = np.where(front > 0, 1., .55*smooth((np.abs(height)-.013)/.034))
         scale = focal/np.maximum(.05,depth)
         return u*scale,v*scale,occ*(depth>.08)
-    charge = smooth(age/6)
-    gather = smooth((tick-impact+16)/15)
+    charge = 1. if reverse else smooth(age/6)
+    gather = smooth((age-30)/6) if reverse else smooth((tick-impact+16)/15)
     def spiral(s, offset):
         spin = s*(13.2 if x else 7.8) + offset - 4.3*np.log1p(age*.17) - age*.061 - 3.*gather
         width = (.032+.112*smooth(s/.6))*(1.-.72*gather)*(.87+.12*np.sin(5*s+age*.19))
@@ -81,7 +94,8 @@ def flight(tick, x):
             flicker = .48+.52*np.sin(7*s-.13*age+2*k)**2
             weight = (.46 if strand==0 else .087)*flicker*visible*charge
             weight *= smooth((s-.018)/.16)*smooth((1.48-.78*gather-s)/.5)
-            weight *= smooth((.16+age*.19-s)/.38)
+            if not reverse:
+                weight *= smooth((.16+age*.19-s)/.38)
             light += splat(u,v,weight)
     # Fireflies shed from the wake have stable identities and independent motion.
     rng = np.random.default_rng(954)
@@ -121,13 +135,18 @@ def burst(tick):
 
 
 def build():
-    atlas = np.zeros((6*H,8*W,3),np.uint8)
+    atlas = np.zeros((6*H,8*W,4),np.uint8)
     for i in range(144):
         # 0..78 X loose through orbit, 79..95 ten orbit, 96..143 shared impact.
         tile, channel = divmod(i,3)
         y,x = divmod(tile,8)
         mask = flight(72+i,True) if i<79 else flight(48+i-79,False) if i<96 else burst(i-96)
         atlas[y*H:(y+1)*H,x*W:(x+1)*W,channel] = mask
+    # The fourth channel pairs the missing chase and reverse frames with those same tiles.
+    for tile in range(48):
+        y,x = divmod(tile,8)
+        mask = flight(36+tile, False) if tile<12 else flight(202+tile-12, True)
+        atlas[y*H:(y+1)*H,x*W:(x+1)*W,3] = mask
     DEST.parent.mkdir(exist_ok=True,parents=True)
     Image.fromarray(atlas).save(DEST,compress_level=6)
 

@@ -56,7 +56,7 @@ def mark(x):
     im.save(dst / ("archery_x.png" if x else "archery_ten.png"))
 
 
-def build(name, release, slow, impact, end):
+def build(name, release, slow, impact, end, reverse=0, glass=0):
     dest = ROOT / "post_effect" / name
     dest.mkdir(parents=True, exist_ok=True)
     mark(name == "archery_x")
@@ -64,14 +64,16 @@ def build(name, release, slow, impact, end):
         # Keep every transition on the same tick as ArcheryCut. No wall-clock or world-time drift.
         uniforms = [
             dict(name="Clock", type="vec4", value=[tick, release, slow, impact]),
-            dict(name="Style", type="vec4", value=[end, int(name == "archery_x"), 0, 0])
+            dict(name="Style", type="vec4", value=[end, int(name == "archery_x"), reverse, glass])
         ]
         effect = dict(vertex_shader="minecraft:core/screenquad", fragment_shader="jurumarble:post/archery_cut",
                       inputs=[dict(sampler_name="In", target="minecraft:main", bilinear=True),
                               dict(sampler_name="Mark", location="jurumarble:" + name,
                                    width=SIZE[0], height=SIZE[1], bilinear=True),
                               dict(sampler_name="Flare", location="jurumarble:archery_flare",
-                                   width=4096, height=1536, bilinear=True)],
+                                   width=4096, height=1536, bilinear=True),
+                              dict(sampler_name="Fracture", location="jurumarble:archery_fracture",
+                                   width=2048, height=1024, bilinear=True)],
                       output="swap", uniforms=dict(ArcheryCut=uniforms))
         blit = dict(vertex_shader="minecraft:core/screenquad", fragment_shader="minecraft:post/blit",
                     inputs=[dict(sampler_name="In", target="swap")], output="minecraft:main",
@@ -81,7 +83,8 @@ def build(name, release, slow, impact, end):
 
 
 if __name__ == "__main__":
-    import flare
+    import flare, fracture
+    fracture.build()
     flare.build()
     build("archery_ten", 36, 48, 65, 136)
-    build("archery_x", 72, 86, 151, 244)
+    build("archery_x", 72, 86, 151, 304, 202, 238)

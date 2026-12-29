@@ -89,6 +89,12 @@
   "archery.center": {
     "sounds": ["jurumarble:archery/center"]
   },
+  "archery.rush": {
+    "sounds": ["jurumarble:archery/rush"]
+  },
+  "archery.shatter": {
+    "sounds": ["jurumarble:archery/shatter"]
+  },
   "archery.crowd": {
     "sounds": ["jurumarble:archery/crowd"]
   }

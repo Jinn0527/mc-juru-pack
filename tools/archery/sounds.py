@@ -1,4 +1,4 @@
-"""Render the eight archery cues from scratch. Run with Python, numpy, scipy and FFmpeg.
+"""Render the ten archery cues from scratch. Run with Python, numpy, scipy and FFmpeg.
 Times are seconds, filters are specified in Hz. Stereo effects are for the listener,
 not positioned at the far end of the shooting range.
 """
@@ -247,13 +247,78 @@ def crowd():
     return y * (smooth(t, 0, .07) * smooth(t, 2.28, 1.26))[:, None]
 
 
+def rush():
+    # Reverse the pressure wave into the angle change, then close on the lens.
+    t = clock(1.8)
+    intake = (air(t, 195, 935) + .33 * air(t, 1950, 6950)
+              + .64 * tone(t, 158 + 820 * smooth(t, .02, .25)))
+    x = .65 * intake * knock(.254 - t, .019, .083)
+    x += .49 * tone(t, 166 - 107 * smooth(t, .21, .42)) * knock(t - .22, .018, .106)
+    approach = np.clip((t - .25) / 1.40, 0, 1)
+    speed = approach ** 3
+    flutter = .78 + .22 * tone(t, 4 + 27 * speed)
+    hiss = .35 * air(t, 960, 4350) + .21 * air(t, 4800, 10500)
+    whistle = tone(t, 510 + 1310 * speed + 35 * wander(t, .018))
+    x += (.26 * whistle + hiss) * flutter * approach ** 1.55
+    x += (.71 * air(t, 92, 390) + .65 * tone(t, 71 + 96 * speed)) * speed
+    x += .63 * air(t, 310, 1660) * knock(t - 1.53, .126, .043)
+    # A wide distant wake narrows into the camera at tick 235.
+    y = np.column_stack((x, x))
+    for channel in y.T:
+        channel += air(t, 370, 2110) * (.22 * approach * (1 - speed)
+                                         + .37 * knock(.254 - t, .019, .071))
+    crest = .82 + .18 * smooth(t, 1.618, 1.666)
+    return np.tanh(.72 * y) * (crest * smooth(t, 1.734, 1.675))[:, None]
+
+
+def shatter():
+    t = clock(3.2)
+    # Short brittle contact over the much slower collapse of the camera housing.
+    x = 1.35 * air(t, 2800, 12400) * knock(t, .0007, .012)
+    x += .93 * air(t, 320, 1650) * knock(t, .002, .036)
+    x += 1.15 * tone(t, 47 + 152 * np.exp(-t / .027)) * knock(t, .004, .19)
+    x += .58 * air(t, 64, 197) * knock(t - .016, .023, .23)
+    for start, amp in ((.011, 1), (.031, .81), (.053, .59), (.092, .46), (.152, .24)):
+        x += amp * air(t, 1900, 11300) * knock(t - start, .0006, .011)
+        add(x, amp * .43 * shard(uniform(900, 1850), .053), start)
+    y = space(np.tanh(.89 * x), .29, .37, True)
+    # Fragments fly out from the point of contact. Larger pieces bounce,
+    # re-exciting the same resonances with progressively less energy.
+    for _ in range(115):
+        f = uniform(1250, 6350)
+        size = 1250 / f
+        delay = .014 + rng.exponential(.105)
+        side = uniform(-1, 1)
+        amp = uniform(.13, .39) * (.55 + .45 * size)
+        fragment = shard(f, .035 + .109 * size)
+        u = np.arange(len(fragment)) / RATE
+        pan = side * smooth(u + delay, .015, .35)
+        add(y[:, 0], amp * fragment * (1 - pan), delay)
+        add(y[:, 1], amp * fragment * (1 + pan), delay)
+        flight = uniform(.28, 1.35)
+        for _ in range(3):
+            delay += flight
+            if delay > 2.85:
+                break
+            flight *= uniform(.32, .58)
+            amp *= uniform(.34, .69)
+            add(y[:, 0], amp * fragment * (1 - side), delay)
+            add(y[:, 1], amp * fragment * (1 + side), delay)
+    return np.tanh(1.17 * y)
+
+
 def render(cue):
+    # The replay pair can be rendered in isolation without changing its noise.
+    if cue in (rush, shatter):
+        rng.bit_generator.state = np.random.default_rng(202 if cue is rush else 238).bit_generator.state
     x = cue()
     y = x.reshape(len(x), -1)
     t = np.arange(len(x)) / RATE
-    y *= (smooth(t, 0, .0005) * smooth(t, t[-1], t[-1] * .9))[:, None]
+    fade_start = 1.734 if cue is rush else t[-1] * .9
+    y *= (smooth(t, 0, .0005) * smooth(t, t[-1], fade_start))[:, None]
     assert np.isfinite(y).all() and np.max(np.abs(y)) > 0
-    ceiling = .68 if cue in (hit, release) else .79
+    # Leave transient headroom for the lossy encoding of the glass.
+    ceiling = {hit: .68, release: .68, rush: .67, shatter: .56}.get(cue, .79)
     y *= ceiling / np.max(np.abs(y))
     path = OUT / (cue.__name__ + ".ogg")
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar",
@@ -273,5 +338,5 @@ def render(cue):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True, parents=True)
-    for effect in (draw, pulse, release, wind, suspend, hit, center, crowd):
+    for effect in (draw, pulse, release, wind, suspend, hit, center, crowd, rush, shatter):
         render(effect)
