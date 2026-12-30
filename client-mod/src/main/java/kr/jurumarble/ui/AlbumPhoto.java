@@ -21,6 +21,8 @@ final class AlbumPhoto {
     // Only the crop affects JPEG pixels. Timeline edits replace the small trailer.
     private record Cached(double x,double y,double zoom,byte[] base){}
     private volatile java.lang.ref.SoftReference<Cached> cached=new java.lang.ref.SoftReference<>(null);
+    private record Rendered(double x,double y,double zoom,byte[] base){}
+    private volatile java.lang.ref.SoftReference<Rendered> rendered=new java.lang.ref.SoftReference<>(null);
     private boolean requested;
     private int filled;
     private volatile int gridHint=-1;
@@ -37,6 +39,15 @@ final class AlbumPhoto {
         if(LiveFilm.read(jpeg)!=null)return gridHint=LiveFilm.GRID;
         var sheet=LivePhoto.sheet(jpeg);
         return gridHint=sheet==null?0:sheet.grid();
+    }
+    int sourceEnd(){
+        var movie=grid()==LiveFilm.GRID?LiveFilm.read(jpeg):null;
+        return movie==null?60:movie.sourceEnd();
+    }
+    AlbumMotion initial(int slot){
+        var path=AlbumMotion.initial(slot,grid());
+        int end=sourceEnd();
+        return end==LiveFilm.SHORT_LAST?path.trim(new AlbumMotion.Span(0,end,end)):path;
     }
     boolean live(){return grid()!=0;}
     boolean fetched(){return jpeg!=null&&filled==jpeg.length;}
@@ -145,7 +156,7 @@ final class AlbumPhoto {
             return new Crop(photo,Math.clamp(x-dx*s/w,s/2/w,1-s/2/w),Math.clamp(y-dy*s/h,s/2/h,1-s/2/h),z,motion);
         }
         Crop animated(AlbumMotion m){return new Crop(photo,x,y,zoom,m);}
-        AlbumMotion path(int slot){return motion==null?AlbumMotion.initial(slot,photo.grid()):motion;}
+        AlbumMotion path(int slot){return motion==null?photo.initial(slot):motion;}
         void draw(GuiGraphicsExtractor g,int left,int top,int size){
             draw(g,left,top,size,motion==null?new AlbumMotion.View(.5,.5,1):motion.start());
         }
@@ -159,6 +170,36 @@ final class AlbumPhoto {
             float a=(float)(s*v.size());
             blit(g,large?FULL:photo.id,left,top,size,(float)(pos(w,s,x)+v.x()*s-a/2)/w,
                 (float)(pos(h,s,y)+v.y()*s-a/2)/h,a/w,a/h);
+        }
+        // The same baked shot can be reused after a keyframe edit or a move to an equal-length slot.
+        byte[] forSlot(int slot,boolean bake)throws IOException{
+            var film=LiveFilm.read(photo.jpeg);
+            if(film==null)return encode();
+            var span=path(slot).span();
+            int frames=span.duration(FinaleShots.START[slot]-FinaleShots.START[slot-1]);
+            var cached=photo.rendered.get();
+            if(cached!=null&&cached.x==x&&cached.y==y&&cached.zoom==zoom
+                &&cached.base.length+AlbumMotion.bytes(motion)<=FinaleShots.MAX_BYTES
+                &&AlbumVideo.matches(AlbumVideo.read(LiveFilm.read(cached.base)),span,frames))
+                return AlbumMotion.attach(cached.base,motion);
+            if(photo.sharedId==0&&zoom==1&&AlbumVideo.matches(AlbumVideo.read(film),span,frames)
+                &&photo.jpeg.length-AlbumMotion.trailer(photo.jpeg)+AlbumMotion.bytes(motion)<=FinaleShots.MAX_BYTES)
+                return AlbumMotion.attach(photo.jpeg,motion);
+            if(!bake||frames<2||!AlbumVideo.available())return encode();
+            try{
+                int limit=FinaleShots.MAX_BYTES-AlbumMotion.bytes(motion);
+                var im=photo.read();int w=im.getWidth(),h=im.getHeight(),s=side(w,h);
+                var square=im.getSubimage(pos(w,s,x),pos(h,s,y),s,s);
+                byte[] cover=AlbumImages.encode(square,FinaleShots.MAX_SIDE,360000);
+                var rendered=AlbumVideo.bake(film,this,slot,cover,limit);
+                if(rendered!=null){
+                    photo.rendered=new java.lang.ref.SoftReference<>(new Rendered(x,y,zoom,rendered));
+                    return AlbumMotion.attach(rendered,motion);
+                }
+            }catch(IOException|RuntimeException ex){
+                System.err.println("Album AVC fallback: "+ex.getClass().getSimpleName());
+            }
+            return encode();
         }
         byte[] encode()throws IOException{
             if(photo.sharedId==0&&zoom==1&&photo.jpeg.length-AlbumMotion.trailer(photo.jpeg)+AlbumMotion.bytes(motion)<=FinaleShots.MAX_BYTES)

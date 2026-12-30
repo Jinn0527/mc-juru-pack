@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 
-/** Half a second of world-only samples, starting with the local shutter. */
+/** 0.3 seconds of world-only samples, starting with the local shutter. */
 final class LiveCapture {
     private static final long SECOND=1_000_000_000L;
     private static Shot shot;
@@ -43,7 +43,7 @@ final class LiveCapture {
                 try{
                     var frames=new BufferedImage[LiveFilm.LAST+1];
                     for(int i=0;i<=LiveFilm.LAST;i++){
-                        long t=i*SECOND/60;
+                        long t=Math.min(i,LiveFilm.SHORT_LAST)*SECOND/60;
                         Sample best=samples.getFirst();
                         for(var item:samples)if(Math.abs(item.stamp-t)<Math.abs(best.stamp-t))best=item;
                         frames[i]=best.data.join();
@@ -95,6 +95,7 @@ final class LiveCapture {
         }catch(RuntimeException e){buf.close();throw e;}
         return future;
     }
+    static boolean recording(){return shot!=null;}
     static void reset(){
         var active=shot;
         shot=null;
@@ -120,10 +121,10 @@ final class LiveCapture {
             if(active==null)return null;
             long elapsed=shutter?0:System.nanoTime()-active.start;
             if(elapsed*60>=active.next*SECOND){
-                active.read(src,Math.min(elapsed,SECOND/2));
+                active.read(src,Math.min(elapsed,SECOND*LiveFilm.SHORT_LAST/60));
                 active.next=(int)(elapsed*60/SECOND)+1;
             }
-            if(elapsed>=SECOND/2){
+            if(elapsed>=SECOND*LiveFilm.SHORT_LAST/60){
                 shot=null;
                 active.target.destroyBuffers();
                 active.finish();

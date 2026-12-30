@@ -7,10 +7,13 @@ import static java.lang.Math.*;
 /** Immutable per-property keys. Normalized times survive moves between different length shots. */
 record AlbumMotion(List<Track> tracks, Effects effects, Span span) {
     // Source time in sixtieths. V4 used fifteenths.
-    record Span(int first,int last,int frames){
+    record Span(int first,int last,int frames,boolean rife){
+        Span(int first,int last,int frames){this(first,last,frames,false);}
+        Span range(int from,int to,int length){return new Span(from,to,length,rife&&length>=0);}
+        Span toggle(){return new Span(first,last,frames,!rife);}
         static final Span ALL=new Span(0,60,0);
         Span{
-            if(first<0||last>60||last<=first||frames< -1||frames>203)throw new IllegalArgumentException();
+            if(rife&&(last>30||frames<0)||first<0||last>60||last<=first||frames< -1||frames>203)throw new IllegalArgumentException();
         }
         int duration(int count){return frames<0?0:Math.min(count,frames==0?60:frames);}
         double sample(int frame,int count){
@@ -147,7 +150,7 @@ record AlbumMotion(List<Track> tracks, Effects effects, Span span) {
     double opacity(double time){return tracks.get(ALPHA).sample(tick(time)).a;}
 
     // JPEG followed by version, transition, four bounded tracks, length and end marker.
-    private static final int V5=0x4a4d3035,V4=0x4a4d3034;
+    private static final int V6=0x4a4d3036,V5=0x4a4d3035,V4=0x4a4d3034;
     private static final int V1=0x4a4d3031,V2=0x4a4d3032,V3=0x4a4d3033,FOOT=0x4b455933;
     private int length(){return (span.equals(Span.ALL)?22:26)+30*tracks.stream().mapToInt(t->t.keys.size()).sum();}
     static int trailer(byte[] data){
@@ -156,7 +159,7 @@ record AlbumMotion(List<Track> tracks, Effects effects, Span span) {
         if(size>=12&&buf.getInt(size-4)==FOOT){
             int len=buf.getInt(size-8);
             if(len>=262&&len<=26+120*LIMIT&&len<=size-4&&buf.getShort(size-len-2)==(short)0xffd9
-                &&(buf.getInt(size-len)==V3||buf.getInt(size-len)==V4||buf.getInt(size-len)==V5))return len;
+                &&(buf.getInt(size-len)==V3||buf.getInt(size-len)==V4||buf.getInt(size-len)==V5||buf.getInt(size-len)==V6))return len;
         }
         for(int len:new int[]{52,36}){
             int n=size-len;
@@ -179,7 +182,7 @@ record AlbumMotion(List<Track> tracks, Effects effects, Span span) {
             var e=new Effects(b.get()&255,b.get()&255);
             int version=b.getInt(data.length-len);
             int unit=version==V4?4:1;
-            var trim=version==V3?Span.ALL:new Span((b.get()&255)*unit,(b.get()&255)*unit,b.getShort());
+            var trim=version==V3?Span.ALL:new Span((b.get()&255)*unit,(b.get()&255)*unit,b.getShort(),version==V6);
             var all=new ArrayList<Track>();
             for(int i=0;i<4;i++){
                 int n=b.getShort()&65535;
@@ -198,7 +201,7 @@ record AlbumMotion(List<Track> tracks, Effects effects, Span span) {
         var data=Arrays.copyOf(jpeg,n+len);
         if(m==null)return data;
         boolean trimmed=!m.span.equals(Span.ALL);
-        var b=ByteBuffer.wrap(data,n,len).putInt(trimmed?V5:V3).put((byte)m.effects.type).put((byte)m.effects.frames);
+        var b=ByteBuffer.wrap(data,n,len).putInt(m.span.rife?V6:trimmed?V5:V3).put((byte)m.effects.type).put((byte)m.effects.frames);
         if(trimmed)b.put((byte)m.span.first).put((byte)m.span.last).putShort((short)m.span.frames);
         for(Track track:m.tracks){
             b.putShort((short)track.keys.size());

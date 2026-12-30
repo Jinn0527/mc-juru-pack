@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -36,8 +37,10 @@ public final class SeedAxes extends Screen {
         PayloadTypeRegistry.serverboundPlay().register(Pose.ID,codec);
         ClientPlayNetworking.registerGlobalReceiver(Pose.ID,(p,c)->{
             var mc=Minecraft.getInstance();
+            // RUN_COMMAND buttons leave chat open when the server replies.
+            var screen=mc.gui.screen();
             if(mc.player!=null&&mc.level!=null&&ClientPlayNetworking.canSend(Pose.ID)
-                    &&(mc.gui.screen()==null||mc.gui.screen() instanceof SeedAxes))
+                    &&(screen==null||screen instanceof ChatScreen||screen instanceof SeedAxes))
                 mc.gui.setScreen(new SeedAxes(p));
         });
     }

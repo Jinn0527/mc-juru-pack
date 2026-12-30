@@ -20,8 +20,9 @@ final class AlbumPreview implements AutoCloseable {
         for(int i=2;i<=24;i++){
             var crop=draft.slots[i];
             if(crop==null)continue;
+            int slot=i;
             preparing.put(i,java.util.concurrent.CompletableFuture.supplyAsync(()->{
-                try{return crop.encode();}catch(Exception ex){return null;}
+                try{return crop.forSlot(slot,false);}catch(Exception ex){return null;}
             },Album.WORK));
         }
         Path file=Minecraft.getInstance().gameDirectory.toPath().resolve("juru-media/film.jf");

@@ -6,11 +6,12 @@ import java.nio.ByteBuffer;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
-/** Half-second Motion JPEG. Offsets are relative to the start of the movie.
+/** Motion JPEG with a fixed offset table for both clip lengths. Offsets are relative to the start of the movie.
  * Adjacent timeline samples may share one JPEG when the game runs below 60 Hz. */
 final class LiveFilm {
     static final int LAST=30, GRID=6, MAX=8<<20;
-    private static final int MAGIC=0x4a4d4631, HEADER=(LAST+2)*4;
+    static final int SHORT_LAST=18;
+    private static final int SHORT_MAGIC=0x4a4d4632, MAGIC=0x4a4d4631, HEADER=(LAST+2)*4;
     final byte[] data;
     final int[] offsets=new int[LAST+2];
     private LiveFilm(byte[] data){this.data=data;}
@@ -25,7 +26,7 @@ final class LiveFilm {
         int end=data.length-AlbumMotion.trailer(data)-10;
         if(end<HEADER+8)return null;
         var b=ByteBuffer.wrap(data);
-        if(b.getInt(end+4)!=MAGIC||b.getShort(end+8)!=(short)0xffd9)return null;
+        if((b.getInt(end+4)!=MAGIC&&b.getInt(end+4)!=SHORT_MAGIC)||b.getShort(end+8)!=(short)0xffd9)return null;
         int size=b.getInt(end);
         if(size<HEADER+4||size>end-4)return null;
         int start=end-size;
@@ -89,7 +90,24 @@ final class LiveFilm {
             return reader.read(0);
         }finally{reader.dispose();}
     }
-    private BufferedImage square(int i,AlbumPhoto.Crop c,int max)throws IOException{
+    int sourceEnd(){
+        return ByteBuffer.wrap(data).getInt(data.length-AlbumMotion.trailer(data)-6)==SHORT_MAGIC?SHORT_LAST:LAST;
+    }
+    static byte[] duration(byte[] bytes,int last){
+        if(last==SHORT_LAST)ByteBuffer.wrap(bytes).putInt(bytes.length-6,SHORT_MAGIC);
+        return bytes;
+    }
+    int start(){return offsets[0]-HEADER;}
+    byte[] proxy(AlbumPhoto.Crop c,byte[] cover,int limit)throws IOException{
+        if(c.zoom()==1&&c.photo().sharedId==0&&data.length-AlbumMotion.trailer(data)-start()+cover.length<=limit){
+            int end=data.length-AlbumMotion.trailer(data);
+            return ByteBuffer.allocate(cover.length+end-start()).put(cover).put(data,start(),end-start()).array();
+        }
+        var frames=new BufferedImage[LAST+1];
+        for(int i=0;i<=LAST;i++)frames[i]=key(i)==i?square(i,c,640):frames[i-1];
+        return duration(encode(cover,frames,limit),sourceEnd());
+    }
+    BufferedImage square(int i,AlbumPhoto.Crop c,int max)throws IOException{
         var im=image(i);
         int w=im.getWidth(),h=im.getHeight(),s=c.side(w,h),n=Math.clamp(s,64,max);
         return AlbumImages.resize(im.getSubimage(c.pos(w,s,c.x()),c.pos(h,s,c.y()),s,s),n,n);
@@ -97,7 +115,7 @@ final class LiveFilm {
     byte[] crop(AlbumPhoto.Crop c,byte[] cover,int limit)throws IOException{
         var frames=new BufferedImage[LAST+1];
         for(int i=0;i<=LAST;i++)frames[i]=key(i)==i?square(i,c,1200):frames[i-1];
-        return encode(cover,frames,limit);
+        return duration(encode(cover,frames,limit),sourceEnd());
     }
     BufferedImage monitor(AlbumPhoto.Crop c)throws IOException{
         int n=448;

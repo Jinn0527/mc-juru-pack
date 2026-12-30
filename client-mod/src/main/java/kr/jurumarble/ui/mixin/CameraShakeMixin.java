@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class CameraShakeMixin {
     @Inject(method="calculateFov",at=@At("HEAD"),cancellable=true)
     private void juru$photoFov(float partial,org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Float> ci){
-        if(kr.jurumarble.ui.MemoryScene.groupView())ci.setReturnValue(70f);
+        if(kr.jurumarble.ui.MemoryScene.groupView()||kr.jurumarble.ui.Album.normalFov())ci.setReturnValue(70f);
     }
 
 	@Shadow private boolean detached;

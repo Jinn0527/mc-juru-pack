@@ -76,11 +76,11 @@ final class CutMonitor implements AutoCloseable {
         ReunionFilm.editor(g,texture.getTextureView(),frame,still);
         return true;
     }
-    void filmstrip(GuiGraphicsExtractor g,int x,int y){
+    void filmstrip(GuiGraphicsExtractor g,int x,int y,int sourceEnd){
         if(texture==null||grid==0)return;
         float height=side/(float)(side+FinaleShots.ROWS);
         for(int i=0;i<8;i++){
-            int frame=Math.round(i*(grid==8?60:grid==6?30:15)/7f);
+            int frame=Math.round(i*(grid==8?60:grid==6?sourceEnd:15)/7f);
             float size=1f/grid;
             AlbumPhoto.blit(g,id,x+24*i,y,24,(frame%grid)*size,(frame/grid)*size*height,size,size*height);
         }

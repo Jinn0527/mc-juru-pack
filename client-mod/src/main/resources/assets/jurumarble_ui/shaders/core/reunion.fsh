@@ -224,9 +224,17 @@ vec3 photo(vec2 uv,int source) {
         float c=cos(angle),s=sin(angle);
         vec2 q=mat2(c,-s,s,c)*(uv-.5-position);
         vec2 point=camera.xy+q*camera.z/(abs(c)+abs(s));
-        if(liveFrame<241.){
-            // Keep each exposure sharp. Blending adjacent poses doubles moving silhouettes.
-            float grid=liveFrame>=128.?6.:(liveFrame>=64.?8.:4.);
+        if(liveFrame<255.){
+            // Editor only. The finale receives an already interpolated video texture.
+            if(liveFrame>=128.){
+                float frame=(liveFrame-128.)*.25;
+                float a=floor(frame), b=min(a+1.,30.), side=float(dim.x)/6.;
+                vec2 local=clamp(point*side,.5,side-.5);
+                vec2 lo=(local+side*vec2(mod(a,6.),floor(a/6.)))/vec2(dim);
+                vec2 hi=(local+side*vec2(mod(b,6.),floor(b/6.)))/vec2(dim);
+                return mix(textureLod(Sampler0,lo,0.).rgb,textureLod(Sampler0,hi,0.).rgb,fract(frame));
+            }
+            float grid=liveFrame>=64.?8.:4.;
             float tile=mod(liveFrame,64.),side=float(dim.x)/grid;
             vec2 local=clamp(point*side,.5,side-.5);
             uv=(local+side*vec2(mod(tile,grid),floor(tile/grid)))/vec2(dim);

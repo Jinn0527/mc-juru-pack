@@ -57,6 +57,7 @@ public final class Album {
         note("촬영자 보관함에 공유했어요");
     }
     static void init(){
+        AlbumVideo.setup(Minecraft.getInstance().gameDirectory.toPath());
         var codec=CustomPacketPayload.codec(Wire::write,Wire::read);
         PayloadTypeRegistry.clientboundPlay().register(Wire.ID,codec);
         PayloadTypeRegistry.serverboundPlay().register(Wire.ID,codec);
@@ -64,7 +65,7 @@ public final class Album {
         shutter=key("capture");
         manage=key("album");
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->{
-            LiveCapture.reset();
+            cancelTake();LiveCapture.reset();
             authorized=pending=busy=false;session++;sharedEdge=1920;age=uploadId=0;upload.clear();recent.clear();
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
@@ -72,7 +73,7 @@ public final class Album {
             if(uploadId!=0&&++uploadAge>400)finish(uploadId,false);
             for(int i=0;i<3&&!upload.isEmpty();i++)send(upload.removeFirst());
             while(shutter.consumeClick())if(available(mc,shutter))capture();
-            while(manage.consumeClick())if(available(mc,manage))open(0);
+            while(manage.consumeClick())if(available(mc,manage))albumKey();
         });
     }
     private static KeyMapping key(String name){
@@ -105,7 +106,7 @@ public final class Album {
         var b=ByteBuffer.wrap(bytes);int op=b.get()&255,id=b.getInt();
         if(op==0){sharedEdge=id==2560?2560:1920;authorized=true;return;}
         if(op==9){authorized=true;open(0);return;}
-        if(op==8){authorized=false;finish(id,false);if(id==0)return;}
+        if(op==8){cancelTake();authorized=false;finish(id,false);if(id==0)return;}
         if(op==12||op==18){finish(id,op==12);return;}
         if(op==17)recent.remove(id);
         if((op==13||op==15||op==17)&&Minecraft.getInstance().gui.screen() instanceof AlbumScreen album){
@@ -118,31 +119,54 @@ public final class Album {
         if(connected()&&authorized)capture();
         else note("사진첩 권한과 서버 연결을 확인하세요");
     }
+    private static Object cameraWorld;
+    private static volatile int take;
+    public static boolean normalFov(){return cameraWorld!=null;}
+    private static void cancelTake(){
+        if(cameraWorld==null)return;
+        cameraWorld=null;
+        pending=busy=false;
+        take++;
+        LiveCapture.reset();
+    }
+    private static void albumKey(){
+        if(normalFov()){cancelTake();note("촬영 취소");}
+        else open(0);
+    }
     static void capture(){
         if(busy||pending){note("앞 사진을 보관 중이에요");return;}
+        if(!MemoryScene.canCapture()){note("영상 또는 단체사진 촬영 중에는 사용할 수 없어요");return;}
+        if(cameraWorld==null){
+            cameraWorld=Minecraft.getInstance().level;
+            note("촬영 준비 · 시야각 70° · 촬영 키로 0.3초 녹화 · 앨범 키로 취소");
+            return;
+        }
         pending=true;
     }
     static void afterWorld(){
         boolean fire=pending;
         pending=false;
         var mc=Minecraft.getInstance();
-        if(!authorized||mc.player==null||mc.gui.overlay()!=null
+        if(!authorized||mc.player==null||cameraWorld!=mc.level||mc.gui.overlay()!=null
                 ||mc.gui.screen()!=null&&!(mc.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen)){
-            LiveCapture.reset();return;
+            cancelTake();return;
         }
         if(!MemoryScene.canCapture()){
-            LiveCapture.reset();if(fire)note("영상 또는 단체사진 촬영 중에는 사용할 수 없어요");return;
+            cancelTake();if(fire)note("영상 또는 단체사진 촬영 중에는 사용할 수 없어요");return;
         }
+        if(!fire&&!LiveCapture.recording())return;
         var target=mc.gameRenderer.mainRenderTarget();
         var live=LiveCapture.sample(target,mc.level,fire);
+        if(!LiveCapture.recording())cameraWorld=null;
         if(!fire)return;
-        int token=session,edge=sharedEdge;
+        int token=session,edge=sharedEdge,recording=++take;
         var dir=folder();
         mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
             net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK,1.35f));
         var original=LiveCapture.original(target).orTimeout(8,TimeUnit.SECONDS);
         busy=true;
-        original.whenCompleteAsync((rgb,problem)->{
+        original.thenCombine(live==null?CompletableFuture.completedFuture(null):live,(rgb,frames)->rgb).whenCompleteAsync((rgb,problem)->{
+            if(recording!=take)return;
             BufferedImage captured=null;
             long stamp=System.currentTimeMillis();
             try{
@@ -161,14 +185,14 @@ public final class Album {
                 try{
                     if(sheet!=null){
                         byte[] cover=AlbumImages.encode(still,edge,620000);
-                        byte[] bytes=LiveFilm.encode(cover,sheet,LiveFilm.MAX);
+                        byte[] bytes=LiveFilm.duration(LiveFilm.encode(cover,sheet,LiveFilm.MAX),LiveFilm.SHORT_LAST);
                         Files.write(dir.resolve(stamp+".live.jpg"),bytes,StandardOpenOption.CREATE_NEW);
                         return bytes;
                     }
                 }catch(IOException e){ /* Keep the PNG and use the still-photo path. */ }
                 try{return AlbumImages.encode(still,edge,2<<20);}catch(IOException ex){return null;}
             },WORK).whenComplete((saved,error)->mc.execute(()->{
-                if(session!=token)return;
+                if(session!=token||recording!=take)return;
                 if(saved==null){busy=false;note("사진을 보관하지 못했어요 · 저장 공간 확인");return;}
                 if(!authorized||!connected()){busy=false;note("내 PC에만 저장했어요");return;}
                 upload(saved);

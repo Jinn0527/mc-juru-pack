@@ -101,10 +101,14 @@ final class FinaleShots {
         final int count;
         final java.util.TreeMap<Integer,CompletableFuture<Image>> jobs=new java.util.TreeMap<>();
         int visible=-1;
+        AlbumVideo.Player video;
         Playback(int slot,LiveFilm movie,AlbumMotion motion){
             this.movie=movie;this.motion=motion==null?AlbumMotion.initial(slot,6):motion;
             count=START[slot]-START[slot-1];
-            at(0);
+            var clip=AlbumVideo.read(movie);
+            if(AlbumVideo.available()&&AlbumVideo.matches(clip,this.motion.span(),this.motion.span().duration(count)))
+                video=new AlbumVideo.Player(movie,clip);
+            else at(0);
         }
         void discard(int before){
             while(!jobs.isEmpty()&&jobs.firstKey()<before)
@@ -125,7 +129,10 @@ final class FinaleShots {
         }
     }
     private void drop(int slot){
-        if(films[slot]!=null){films[slot].discard(Integer.MAX_VALUE);films[slot]=null;}
+        if(films[slot]!=null){
+            if(films[slot].video!=null)films[slot].video.close();
+            films[slot].discard(Integer.MAX_VALUE);films[slot]=null;
+        }
         var job=decoding[slot];
         decoding[slot]=null;
         if(job!=null)job.thenAccept(v->{if(v!=null)((Image)v).free();});
@@ -178,7 +185,7 @@ final class FinaleShots {
             int angle=(int)Math.round(m.angle(t)*90)+32768;
             data.put(offset+3,(byte)Math.round(255*m.opacity(t)));
             double tick=m.span().sample(i,n);
-            int tile=grid==6?128+Math.clamp(Math.round(tick),0,30):grid==8?64+(int)Math.round(tick):grid==4?(m.span().frames()<0?7:(int)Math.round(tick/4)):255;
+            int tile=grid==6?128+Math.clamp(m.span().rife()?Math.round(tick*4):4*Math.round(tick),0,120):grid==8?64+(int)Math.round(tick):grid==4?(m.span().frames()<0?7:(int)Math.round(tick/4)):255;
             data.put(offset+7,(byte)tile);
             data.put(offset+8,(byte)(angle>>>8));data.put(offset+9,(byte)angle);
             data.put(offset+10,(byte)m.effects().type());
@@ -200,6 +207,29 @@ final class FinaleShots {
         prepare(cut+1);
         if(!has(cut))return null;
         var playback=films[cut];
+        if(playback!=null&&playback.video!=null){
+            var player=playback.video;
+            if(player.failed){
+                player.close();playback.video=null;release();
+            }else{
+                var next=player.poll(frame-START[cut-1]);
+                if(next!=null){
+                    try{
+                        int side=player.clip.side();
+                        if(texture==null){
+                            texture=new DynamicTexture("Album AVC",side,side+ROWS,false);
+                            currentId=Identifier.parse(id.toString()+"/"+cut);
+                            Minecraft.getInstance().getTextureManager().register(currentId,texture);
+                            motion=playback.motion;
+                            path(texture.getPixels().getPixelBytes(),side,cut,motion,0);
+                        }
+                        texture.getPixels().getPixelBytes().put(0,next.pixels());
+                        texture.upload();
+                    }finally{player.release(next);}
+                }
+                return texture==null?null:texture.getTextureView();
+            }
+        }
         int key=playback==null?-1:playback.at(frame-START[cut-1]);
         var job=playback==null?decoding[cut]:playback.jobs.get(key);
         if(texture==null){

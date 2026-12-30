@@ -45,7 +45,7 @@ final class AlbumScreen extends Screen {
         final CutMonitor previous=new CutMonitor(slot-1,before,true);
         final AlbumMotion prior=before==null?AlbumMotion.initial(slot-1):before.path(slot-1);
         static final int LEFT=345,SPAN=141, GX=301,GY=187,GW=185,GH=45;
-        final int sourceEnd=original.photo().grid()==6?30:60;
+        final int sourceEnd=original.photo().sourceEnd();
         final boolean hasLive=original.photo().live();
         boolean playing,effects,scrub,live=hasLive;
         long start;
@@ -103,23 +103,29 @@ final class AlbumScreen extends Screen {
         private void editLive(int x,int y){
             var s=line.motion.span();
             int n=s.duration(count);
+            if(sourceEnd<=30&&n>0&&inside(x,y,294,229,200,17)){
+                if(!s.rife()&&(!AlbumFlow.available()||!AlbumVideo.available())){
+                    Album.note("RIFE 4.6과 FFmpeg가 필요해요");return;
+                }
+                trim(s.toggle(),line.frame);return;
+            }
             if(inside(x,y,291,63,206,52)){
                 int l=stripX(s.first()),r=stripX(s.last());
                 action=x<=l+6&&x<(l+r)/2?9:x>=r-6?10:11;
             }else if(inside(x,y,292,145,202,22))action=12;
-            else if(inside(x,y,294,177,64,17))trim(new AlbumMotion.Span(s.first(),s.last(),s.last()-s.first()),0);
-            else if(inside(x,y,362,177,64,17))trim(new AlbumMotion.Span(s.first(),s.last(),count),0);
-            else if(inside(x,y,430,177,64,17))trim(AlbumMotion.initial(slot,original.photo().grid()).span(),0);
-            else if(inside(x,y,294,209,97,17))trim(new AlbumMotion.Span(s.first(),s.last(),Math.max(0,s.frames())),0);
-            else if(inside(x,y,397,209,97,17))trim(new AlbumMotion.Span(s.first(),s.last(),-1),0);
+            else if(inside(x,y,294,177,64,17))trim(s.range(s.first(),s.last(),s.last()-s.first()),0);
+            else if(inside(x,y,362,177,64,17))trim(s.range(s.first(),s.last(),count),0);
+            else if(inside(x,y,430,177,64,17))trim(original.photo().initial(slot).span(),0);
+            else if(inside(x,y,294,209,97,17))trim(s.range(s.first(),s.last(),Math.max(0,s.frames())),0);
+            else if(inside(x,y,397,209,97,17))trim(s.range(s.first(),s.last(),-1),0);
         }
         private void dragLive(int x){
             var s=line.motion.span();
             int i=Math.clamp((int)Math.round((x-298)*sourceEnd/192.),0,sourceEnd);
             int length=Math.max(0,s.frames());
-            if(action==9)trim(new AlbumMotion.Span(Math.min(s.last()-1,i),s.last(),length),0);
+            if(action==9)trim(s.range(Math.min(s.last()-1,i),s.last(),length),0);
             if(action==10){
-                var span=new AlbumMotion.Span(s.first(),Math.max(i,s.first()+1),length);
+                var span=s.range(s.first(),Math.max(i,s.first()+1),length);
                 trim(span,span.duration(count)-1);
             }
             if(action==11){
@@ -128,7 +134,7 @@ final class AlbumScreen extends Screen {
             }
             if(action==12){
                 int frames=Math.clamp(6+(int)Math.round((count-6)*(x-298)/192.),6,count);
-                trim(new AlbumMotion.Span(s.first(),s.last(),frames),0);
+                trim(s.range(s.first(),s.last(),frames),0);
             }
         }
         private void livePanel(GuiGraphicsExtractor g){
@@ -137,7 +143,7 @@ final class AlbumScreen extends Screen {
             text(g,"원본 구간",295,43,INK);
             text(g,seconds(s.first()/60.)+"  –  "+seconds(s.last()/60.),380,43,ACCENT);
             box(g,296,65,196,32,DARK);
-            monitor.filmstrip(g,298,69);
+            monitor.filmstrip(g,298,69,sourceEnd);
             box(g,298,69,l-298,24,0xbb231a18);box(g,r,69,490-r,24,0xbb231a18);
             box(g,l,66,r-l,3,0xffffc059);box(g,l,93,r-l,3,0xffffc059);
             for(int handle:new int[]{l,r}){
@@ -148,7 +154,7 @@ final class AlbumScreen extends Screen {
             boolean legacy=original.photo().grid()==4;
             text(g,legacy?"0초":"셔터 · 0초",297,103,MUTED);
             if(legacy)center(g,"셔터",stripX(28),103,MUTED);
-            text(g,sourceEnd==30?"0.5초":"1초",465,103,MUTED);
+            text(g,sourceEnd==18?"0.3초":sourceEnd==30?"0.5초":"1초",465,103,MUTED);
             text(g,"재생 시간",295,128,INK);
             text(g,n==0?"정지 사진":seconds(n/60.)+" / "+seconds(count/60.),383,128,ACCENT);
             int fill=192*Math.max(0,n-6)/(count-6);
@@ -158,7 +164,12 @@ final class AlbumScreen extends Screen {
             button(g,430,177,64,"구간 초기화",true,false);
             button(g,294,209,97,"라이브",true,n>0);
             button(g,397,209,97,"정지 사진",true,n==0);
-            center(g,n==0?"셔터를 누른 순간으로 고정":n<count?"재생 후 마지막 프레임 유지":"선택한 구간을 컷 전체에 재생",394,240,MUTED);
+            if(sourceEnd<=30&&n>0){
+                boolean ready=AlbumFlow.available()&&AlbumVideo.available();
+                button(g,294,229,200,s.rife()?"AI 보간  ·  켜짐 (RIFE)":"AI 보간  ·  꺼짐",ready||s.rife(),s.rife());
+                center(g,!ready?"RIFE 또는 FFmpeg 준비 필요":s.rife()?"미리보기는 혼합 · 저장할 때 AI 보간":
+                    n<count?"원본 재생 후 마지막 화면 유지":"원본 프레임만 사용",394,252,MUTED);
+            }else center(g,n==0?"셔터를 누른 순간으로 고정":n<count?"재생 후 마지막 프레임 유지":"선택한 구간을 컷 전체에 재생",394,240,MUTED);
         }
         void drag(int x,int y,double dx,double dy){
             if(action>=9){dragLive(x);return;}
@@ -607,7 +618,7 @@ final class AlbumScreen extends Screen {
             if(custom){box(g,a+33,b+2,12,12,0xe84d231e);center(g,"×",a+39,b+4,PALE);}
             if(hover==i||selected==i)box(g,a,b+45,47,2,hover==i?0xffffd467:ACCENT);
         }
-        text(g,shelf(mx,my)>=0&&!draft.dirty()?"클릭으로 선택 · 우클릭으로 공유함에서 빼기":savedFor>0&&!draft.dirty()?"엔딩에 적용 완료":draft.saving||draft.stale||!draft.ready||draft.dirty()||draft.conflict()?draft.status:
+        text(g,shelf(mx,my)>=0&&!draft.dirty()?"클릭으로 선택 · 우클릭으로 공유함에서 빼기":savedFor>0&&!draft.dirty()?draft.status:draft.saving||draft.stale||!draft.ready||draft.dirty()||draft.conflict()?draft.status:
             picked!=null?"원하는 컷을 클릭하거나 사진을 끌어 놓으세요":
             "드래그로 순서 변경 · 우클릭으로 빼기",X,299,INK);
         button(g,X,315,54,"되돌리기",draft.canEdit(),false);
