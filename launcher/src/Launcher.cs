@@ -51,7 +51,7 @@ class Launcher : Form
     }
 
     // ---- 런처 자동 업데이트: 공개 저장소 latest 릴리스의 version.txt 가 더 크면 exe 를 바꿔치고 재실행 ----
-    const int VERSION = 8; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
+    const int VERSION = 9; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
     const string REL = "https://github.com/Jinn0527/mc-juru-pack/releases/download/latest/";
 
     static byte[] Get(string url, int timeoutMs)
@@ -254,7 +254,9 @@ class Launcher : Form
 
     static List<string> ParseNews(string txt)
     {
-        return txt.TrimStart('\uFEFF').Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').ToList();
+        // Mono의 단일 char 오버로드는 Windows .NET Framework 4.8에 없다.
+        return txt.TrimStart(new[] { '\uFEFF' }).Split(new[] { '\n' })
+            .Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').ToList();
     }
 
     void RebuildNews()
@@ -330,11 +332,18 @@ class Launcher : Form
                 if (latestPack == null || (pv != null && pv != have)) FetchLatestPack();   // 바뀌었을 때만 모드팩을 통째로 받음
                 int lv;
                 bool lu = int.TryParse(GetText("version.txt") ?? "", out lv) && lv > VERSION;
-                var nt = GetText("news.txt");
+                // 공지 처리는 UI 스레드 밖에서 끝낸다. 실패해도 기존 공지와 업데이트 버튼을 유지한다.
+                List<string> news = null;
+                try
+                {
+                    var nt = GetText("news.txt");
+                    if (nt != null) news = ParseNews(nt);
+                }
+                catch (Exception ex) { Trace.TraceWarning("공지 읽기 실패: {0}", ex.Message); }
                 BeginInvoke((Action)(() =>
                 {
                     if (lu) launcherUpdate = true;
-                    if (nt != null) { fileNews = ParseNews(nt); RebuildNews(); }
+                    if (news != null) { fileNews = news; RebuildNews(); }
                     if (!busy) RefreshState();
                 }));
             }
