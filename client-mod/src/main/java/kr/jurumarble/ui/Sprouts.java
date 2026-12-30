@@ -46,7 +46,12 @@ final class Sprouts {
             rotation=new org.joml.Quaternionf().rotationY((float)a);
         }
     }
+    static boolean editing(){return plants.containsKey(0);}
+    static void preview(double x,double y,double z,float yaw){
+        if(editing())plants.put(0,new Plant(new Update(0,x,y,z,yaw)));
+    }
     static void init(){
+        SeedAxes.initChannel();
         SeedCard.init();
         PayloadTypeRegistry.clientboundPlay().register(Update.ID,CustomPacketPayload.codec(Update::write,Update::read));
         ClientPlayNetworking.registerGlobalReceiver(Update.ID,(p,c)->{

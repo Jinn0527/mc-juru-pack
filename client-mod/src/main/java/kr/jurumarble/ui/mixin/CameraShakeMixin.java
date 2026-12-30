@@ -25,7 +25,14 @@ abstract class CameraShakeMixin {
 
 	@Inject(method = "alignWithEntity", at = @At("TAIL"))
 	private void jurumarble$shake(float partial, CallbackInfo ci) {
-		var garden=SanctuarySky.gardenView();
+		var editor=kr.jurumarble.ui.SeedAxes.view();
+        if(editor!=null){
+            detached=true;
+            setRotation(editor.yaw(),editor.pitch());
+            setPosition(editor.eye().x,editor.eye().y,editor.eye().z);
+            return;
+        }
+        var garden=SanctuarySky.gardenView();
         if(garden!=null){
             detached=!kr.jurumarble.ui.Whorl.descending();
             setRotation(garden.yaw(),garden.pitch());
