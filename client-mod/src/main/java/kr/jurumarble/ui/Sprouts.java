@@ -50,7 +50,26 @@ final class Sprouts {
     static void preview(double x,double y,double z,float yaw){
         if(editing())plants.put(0,new Plant(new Update(0,x,y,z,yaw)));
     }
+    // Spectators do not send normal right-click interactions. The server
+    // still selects the nearest visible seed and checks editor permissions.
+    private record Use(boolean shift) implements CustomPacketPayload {
+        static final Type<Use> ID=new Type<>(Identifier.parse("juru:seed_use"));
+        public Type<Use> type(){return ID;}
+        static Use read(FriendlyByteBuf b){return new Use(b.readBoolean());}
+        void write(FriendlyByteBuf b){b.writeBoolean(shift);}
+    }
+    private static boolean held;
+    private static void spectatorUse(Minecraft mc){
+        boolean down=mc.options.keyUse.isDown();
+        boolean pressed=down&&!held;
+        held=down;
+        if(!pressed||plants.isEmpty()||editing()||mc.player==null||!mc.player.isSpectator()
+                ||mc.gui.screen()!=null||!ClientPlayNetworking.canSend(Use.ID))return;
+        ClientPlayNetworking.send(new Use(mc.options.keyShift.isDown()));
+    }
     static void init(){
+        PayloadTypeRegistry.serverboundPlay().register(Use.ID,CustomPacketPayload.codec(Use::write,Use::read));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Sprouts::spectatorUse);
         SeedAxes.initChannel();
         SeedCard.init();
         PayloadTypeRegistry.clientboundPlay().register(Update.ID,CustomPacketPayload.codec(Update::write,Update::read));
