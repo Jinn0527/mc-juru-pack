@@ -86,7 +86,7 @@ public final class Tweak {
 		var cmd = head.get(DataComponents.CUSTOM_MODEL_DATA);
 		if (cmd == null) return false;
 		List<String> keys = cmd.strings();
-		boolean any = false;
+		boolean any = keys.contains("cos_bud");
 		for (String k : keys) if (!k.isEmpty() && of(st, k) != null) any = true;
 		if (!any) return false;
 		Minecraft mc = Minecraft.getInstance();
@@ -108,7 +108,37 @@ public final class Tweak {
 				pose.scale(v[3], v[3], v[3]);
 				pose.translate((float) -c.x, (float) -c.y, (float) -c.z);
 			}
-			item.submit(pose, out, light, overlay, outline);
+			if ("cos_bud".equals(k)) {
+				// Keep the seed rooted and bend the two leaves independently at their stems.
+				float walk = Math.min(1, st.walkAnimationSpeed);
+				float sway = (float)Math.sin(st.ageInTicks * .105f) * .041f
+						+ walk * .18f * (float)Math.sin(st.walkAnimationPos * .72f);
+				float jump = p != null && !p.onGround() && !p.getAbilities().flying ?
+						(float)Math.clamp(p.getDeltaMovement().y, -.4, .4) : 0;
+				pose.translate(0, .4f, 0);
+				pose.rotate(new org.joml.Quaternionf().rotationZ(sway));
+				pose.scale(1, 1 + jump * .37f, 1);
+				pose.translate(0, -.4f, 0);
+				for (int side = -1; side <= 1; side++) {
+					String part = side == 0 ? "cos_bud_base" : side < 0 ? "cos_bud_left" : "cos_bud_right";
+					var partStack = ITEMS.computeIfAbsent(part, x -> {
+						var stack = new ItemStack(Items.PAPER);
+						stack.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("jurumarble", x));
+						return stack;
+					});
+					var state = new ItemStackRenderState();
+					mc.getItemModelResolver().updateForTopItem(state, partStack, ItemDisplayContext.HEAD, mc.level, null, 0);
+					pose.pushPose();
+					if (side != 0) {
+						pose.translate(0, .73f, 0);
+						pose.rotate(new org.joml.Quaternionf().rotationZ(side * ((st.isDiscrete ? -.67f : 0) - jump * .54f
+								+ .055f * (float)Math.sin(st.ageInTicks * .16f + side))));
+						pose.translate(0, -.73f, 0);
+					}
+					state.submit(pose, out, light, overlay, outline);
+					pose.popPose();
+				}
+			} else item.submit(pose, out, light, overlay, outline);
 			pose.popPose();
 		}
 		return true;

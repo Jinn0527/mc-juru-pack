@@ -1,0 +1,13 @@
+{
+ "providers": [
+  {
+   "type": "bitmap",
+   "file": "jurumarble:font/bud.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    ""
+   ]
+  }
+ ]
+}

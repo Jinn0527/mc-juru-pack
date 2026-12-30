@@ -139,6 +139,26 @@
        "type": "minecraft:model",
        "model": "jurumarble:item/cos_chick"
       }
+     },
+     {
+      "when": "cos_bud",
+      "model": {
+       "type": "minecraft:composite",
+       "models": [
+        {
+         "type": "minecraft:model",
+         "model": "jurumarble:item/cos_bud_base"
+        },
+        {
+         "type": "minecraft:model",
+         "model": "jurumarble:item/cos_bud_left"
+        },
+        {
+         "type": "minecraft:model",
+         "model": "jurumarble:item/cos_bud_right"
+        }
+       ]
+      }
      }
     ],
     "fallback": {
