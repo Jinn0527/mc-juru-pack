@@ -19,7 +19,7 @@ import net.minecraft.world.phys.*;
 import static java.lang.Math.*;
 
 /** Shared mesh for the hunt. The server owns discovery and the private editor preview. */
-final class Sprouts {
+public final class Sprouts {
     private static final Identifier SKIN=Identifier.parse("jurumarble_ui:textures/seed.png");
     private record Update(int id,double x,double y,double z,float yaw) implements CustomPacketPayload {
         static final Type<Update> ID=new Type<>(Identifier.parse("juru:seeds"));
@@ -33,6 +33,13 @@ final class Sprouts {
             if(id>=0)b.writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yaw);
         }
     }
+    private static boolean boxes;
+    private record Boxes(boolean enabled) implements CustomPacketPayload {
+        static final Type<Boxes> ID=new Type<>(Identifier.parse("juru:seed_boxes"));
+        public Type<Boxes> type(){return ID;}
+        static Boxes read(FriendlyByteBuf b){return new Boxes(b.readBoolean());}
+        void write(FriendlyByteBuf b){b.writeBoolean(enabled);}
+    }
     private static final Map<Integer,Plant> plants=new HashMap<>();
     private static final class Plant {
         final Vec3 foot;
@@ -41,7 +48,7 @@ final class Sprouts {
         boolean low;
         Plant(Update p){
             foot=new Vec3(p.x,p.y,p.z);
-            bounds=new AABB(p.x-.37,p.y,p.z-.37,p.x+.37,p.y+.53,p.z+.37);
+            bounds=new AABB(p.x-.37,p.y,p.z-.37,p.x+.37,p.y+.56,p.z+.37);
             double a=toRadians(-p.yaw);
             rotation=new org.joml.Quaternionf().rotationY((float)a);
         }
@@ -58,27 +65,72 @@ final class Sprouts {
         static Use read(FriendlyByteBuf b){return new Use(b.readBoolean());}
         void write(FriendlyByteBuf b){b.writeBoolean(shift);}
     }
+    private record Pick(int id,boolean shift,Vec3 point) implements CustomPacketPayload {
+        static final Type<Pick> ID=new Type<>(Identifier.parse("juru:seed_pick"));
+        public Type<Pick> type(){return ID;}
+        static Pick read(FriendlyByteBuf b){
+            return new Pick(b.readInt(),b.readBoolean(),new Vec3(b.readDouble(),b.readDouble(),b.readDouble()));
+        }
+        void write(FriendlyByteBuf b){
+            b.writeInt(id).writeBoolean(shift).writeDouble(point.x).writeDouble(point.y).writeDouble(point.z);
+        }
+    }
+    // Pick against the whole Interaction volume before vanilla chooses an NPC or decoration.
+    private static boolean consumed;
+    public static boolean use(){
+        var mc=Minecraft.getInstance();
+        var player=mc.player;
+        // Holding the button after a find must not trigger the object behind it.
+        if(consumed&&mc.options.keyUse.isDown())return true;
+        if(player==null||mc.level==null||plants.isEmpty()||editing()||mc.gui.screen()!=null
+                ||!ClientPlayNetworking.canSend(Pick.ID))return false;
+        Vec3 eye=player.getEyePosition(),end=eye.add(player.getLookAngle().scale(4.00001));
+        double nearest=Double.POSITIVE_INFINITY;
+        Pick choice=null;
+        for(var e:plants.entrySet()){
+            if(e.getKey()<=0||e.getValue().foot.distanceToSqr(eye)>25)continue;
+            AABB box=e.getValue().bounds;
+            Vec3 point=box.contains(eye)?eye:box.clip(eye,end).orElse(null);
+            if(point==null)continue;
+            double d=eye.distanceToSqr(point);
+            if(d<nearest){
+                nearest=d;
+                choice=new Pick(e.getKey(),mc.options.keyShift.isDown(),point);
+            }
+        }
+        if(choice==null)return false;
+        var block=mc.level.clip(new net.minecraft.world.level.ClipContext(eye,choice.point(),
+            net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+        if(block.getType()!=HitResult.Type.MISS&&eye.distanceToSqr(block.getLocation())+.00001<nearest)return false;
+        consumed=mc.options.keyUse.isDown();
+        ClientPlayNetworking.send(choice);
+        return true;
+    }
     private static boolean held;
     private static void spectatorUse(Minecraft mc){
         boolean down=mc.options.keyUse.isDown();
+        if(!down)consumed=false;
         boolean pressed=down&&!held;
         held=down;
-        if(!pressed||plants.isEmpty()||editing()||mc.player==null||!mc.player.isSpectator()
+        if(!pressed||plants.isEmpty()||ClientPlayNetworking.canSend(Pick.ID)||editing()||mc.player==null||!mc.player.isSpectator()
                 ||mc.gui.screen()!=null||!ClientPlayNetworking.canSend(Use.ID))return;
         ClientPlayNetworking.send(new Use(mc.options.keyShift.isDown()));
     }
     static void init(){
+        PayloadTypeRegistry.serverboundPlay().register(Pick.ID,CustomPacketPayload.codec(Pick::write,Pick::read));
         PayloadTypeRegistry.serverboundPlay().register(Use.ID,CustomPacketPayload.codec(Use::write,Use::read));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Sprouts::spectatorUse);
+        PayloadTypeRegistry.clientboundPlay().register(Boxes.ID,CustomPacketPayload.codec(Boxes::write,Boxes::read));
+        ClientPlayNetworking.registerGlobalReceiver(Boxes.ID,(p,c)->boxes=p.enabled());
         SeedAxes.initChannel();
         SeedCard.init();
         PayloadTypeRegistry.clientboundPlay().register(Update.ID,CustomPacketPayload.codec(Update::write,Update::read));
         ClientPlayNetworking.registerGlobalReceiver(Update.ID,(p,c)->{
-            if(p.id==Integer.MIN_VALUE)plants.clear();
+            if(p.id==Integer.MIN_VALUE){plants.clear();boxes=false;}
             else if(p.id<0)plants.remove(~p.id);
             else if(plants.size()<257||plants.containsKey(p.id))plants.put(p.id,new Plant(p));
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((h,c)->c.execute(plants::clear));
+        ClientPlayConnectionEvents.DISCONNECT.register((h,c)->c.execute(()->{plants.clear();boxes=consumed=held=false;}));
         LevelRenderEvents.COLLECT_SUBMITS.register(Sprouts::draw);
     }
 
@@ -158,6 +210,18 @@ final class Sprouts {
         }
         return false;
     }
+    private static void outline(PoseStack.Pose pose,VertexConsumer out){
+        for(int axis=1;axis<=4;axis<<=1){
+            for(int i=0;i<8;i++)if((i&axis)==0){
+                corner(pose,out,i,axis);
+                corner(pose,out,i|axis,axis);
+            }
+        }
+    }
+    private static void corner(PoseStack.Pose pose,VertexConsumer out,int bits,int axis){
+        out.addVertex(pose,(bits&1)==0?-.37f:.37f,(bits&2)==0?0f:.56f,(bits&4)==0?-.37f:.37f)
+            .setColor(0xffa4ff60).setNormal(pose,axis==1?1:0,axis==2?1:0,axis==4?1:0).setLineWidth(2f);
+    }
     private static void draw(LevelRenderContext ctx){
         if(plants.isEmpty())return;
         var level=Minecraft.getInstance().level;
@@ -176,6 +240,7 @@ final class Sprouts {
             int light=LightCoordsUtil.max(LightCoordsUtil.getLightCoords(level,BlockPos.containing(f.x,f.y+.515,f.z)),LightCoordsUtil.pack(11,0));
             stack.pushPose();
             stack.translate(f.x-cam.x,f.y-cam.y,f.z-cam.z);
+            if(boxes)ctx.submitNodeCollector().submitCustomGeometry(stack,RenderTypes.lines(),Sprouts::outline);
             stack.rotate(p.rotation);
             ctx.submitNodeCollector().submitCustomGeometry(stack,RenderTypes.entityCutout(SKIN),
                 (pose,out)->emit(pose,out,model,light));

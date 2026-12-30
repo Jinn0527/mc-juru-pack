@@ -15,5 +15,5 @@ abstract class MafiaClickMixin {
 	private void jurumarble$stab(CallbackInfoReturnable<Boolean> cir) { if (MafiaHud.attack()) cir.setReturnValue(false); }
 
 	@Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
-	private void jurumarble$use(CallbackInfo ci) { if (MafiaHud.use()) ci.cancel(); }
+	private void jurumarble$use(CallbackInfo ci) { if (kr.jurumarble.ui.Sprouts.use() || MafiaHud.use()) ci.cancel(); }
 }
