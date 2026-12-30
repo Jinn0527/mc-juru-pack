@@ -30,7 +30,7 @@ final class BoardScreen extends Screen {
 	private static final int WOOD = 0xff593322, INK = 0xff452617, SUB = 0xff795038;
 	private static final int CREAM = 0xfffff6df, PAPER = 0xfffffdf4, LINE = 0xffd8b98b;
 	private static final int GOLD = 0xffffcc69, ORANGE = 0xffef893b, MINT = 0xffd9efe2, TEAL = 0xff156252;
-	private static final int[] COLORS = {0xffe83a3a,0xff3a7af0,0xff3ac85a,0xfff5d03a,0xffa052e8,0xff30d0d8,0xfff5922a,0xffff7ac0};
+	private static final int[] COLORS = {0xffe83a3a,0xff3a7af0,0xff3ac85a,0xfff5d03a,0xffa052e8,0xff30d0d8,0xfff5922a,0xffff7ac0,0xffefefef};
 	private static final int ROWS = 8;
 	private static final Identifier DICE = Identifier.parse("jurumarble:dice");
 
@@ -273,6 +273,7 @@ final class BoardScreen extends Screen {
 		for (int n=0;n<data.players().size();n++) {
 			if (data.player(n).tile()!=i) continue;
 			if (count == 1) face(n,x+28,y+15,14);
+			else if (count == 9) face(n,x+3+k%3*9,y+2+k/3*9,9);
 			else if (k < 8) {
 				int cols = Math.min(count,4);
 				int size = count <= 4 ? 10 : 9;
@@ -280,7 +281,7 @@ final class BoardScreen extends Screen {
 			}
 			k++;
 		}
-		if (count>8) text("+"+(count-8),x+16,y+3,liquid?WHITE:WOOD,.85f);
+		if (count>9) text("+"+(count-8),x+16,y+3,liquid?WHITE:WOOD,.85f);
 	}
 
 	private void face(int n,int x,int y,int size) {

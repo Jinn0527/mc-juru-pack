@@ -64,12 +64,12 @@ public final class MemoryScene {
         static Boarding read(FriendlyByteBuf b){
             int token=b.readInt();
             var people=new java.util.ArrayList<java.util.UUID>();
-            while(b.readableBytes()>=16&&people.size()<8)people.add(b.readUUID());
+            while(b.readableBytes()>=16&&people.size()<9)people.add(b.readUUID());
             return new Boarding(token,people);
         }
     }
     private static int ticket,view;
-    private static final int[] trainIds=new int[12];
+    private static final int[] trainIds=new int[14];
     private static int ownCar=-1;
 
     // As with vanilla minecart passenger offsets, keep server positions untouched.
@@ -82,12 +82,14 @@ public final class MemoryScene {
         if(player==null||!player.isPassenger())return;
         for(int i=0;i<trainIds.length;i++){
             if(trainIds[i]!=entity.getId())continue;
-            boolean body=i>=8;
-            int car=body?i-8:i/2;
+            boolean body=i>=8 && i<=12;
+            int car=body?i-8:passengerCar(i);
             state.z=player.getPosition(partial).z+2.25*(ownCar-car)+(body?.27:0);
             return;
         }
     }
+    // Slots 8..12 are reserved for coach bodies. The ninth passenger uses 13.
+    static int passengerCar(int slot){return slot==13?4:slot/2;}
     private static int perspective(Minecraft mc){
         var type=mc.options.getCameraType();
         return type.isFirstPerson()?1:type==net.minecraft.client.CameraType.THIRD_PERSON_BACK?2:3;
@@ -126,7 +128,7 @@ public final class MemoryScene {
                 if(mode!=20||slot>=trainIds.length)return;
                 trainIds[slot]=id;
                 var player=ctx.client().player;
-                if(slot<8&&player!=null&&player.getId()==id)ownCar=slot/2;
+                if((slot<8||slot==13)&&player!=null&&player.getId()==id)ownCar=passengerCar(slot);
                 return;
             }
             if((msg.value&0x40000000)!=0){
