@@ -2,7 +2,7 @@
 판 윗면 = tools/miniboard/board_top_src.png (보드판을 위에서 찍은 스크린샷, 위 = 북쪽). 판이 바뀌면 이 그림만 바꿔서 다시 돌리면 됨.
 custom_model_data strings: [0~7] = k번째 말(턴 순서) 이 서 있는 칸 "t<번호>" (없으면 ""), [8] = 현재 턴인 사람의 칸 (그 사람 칸 문자열과 같음),
 칸 문자열: 혼자면 "t<번호>", 여럿이면 "t<번호>_<자리>",
-[9~16] = k번째 사람 UUID (머리 판용).
+[18] = 아홉 번째 말의 칸. [9~17] = k번째 사람 UUID (머리 판용).
 - mini_board       : 색깔 말 (모드 없거나 옛 모드)
 - mini_board_heads : 말 대신 플레이어 머리 (UI 모드 1.0.9 의 jurumarble:board_head 특수 모델) → 옛 모드는 이 정의를 못 읽으니 서버가 1.0.9 이상에게만 줌
 칸 위치는 플러그인 BoardData 와 같은 계산 (START 2056,-393 / 간격 9 / 한 변 8칸 / 서→북→동→남)."""
@@ -18,7 +18,7 @@ MB = os.path.join(MOD, "mini_board"); os.makedirs(MB, exist_ok=True)
 
 tex("mwood", "7A4A22", ["8C5A2C", "6A3E1A"], p=0.3, seed=101, grad=0.3)
 tex("mwood2", "52301A", ["603A20"], p=0.2, seed=102)
-COLORS = ["E83A3A", "3A7AF0", "3AC85A", "F5D03A", "A052E8", "30D0D8", "F5922A", "FF7AC0"]   # 빨 파 초 노 보 하늘 주황 분홍
+COLORS = ["E83A3A", "3A7AF0", "3AC85A", "F5D03A", "A052E8", "30D0D8", "F5922A", "FF7AC0", "EFEFEF"]   # 빨 파 초 노 보 하늘 주황 분홍
 for k, c in enumerate(COLORS): tex("pawn%d" % k, c, [], seed=110 + k, grad=0.5)
 
 # 판 윗면 그림 (가장자리 조금 잘라 256x256)
@@ -37,7 +37,7 @@ for dx, dz in ((-1, 0), (0, -1), (1, 0), (0, 1)):
         tiles.append(((x - MINX) / SIZE * 16, (z - MINZ) / SIZE * 16))
         x += dx * STEP; z += dz * STEP
 TOP = 1.2
-SLOT = [(-.6, -.6), (0, -.6), (.6, -.6), (-.6, 0), (.6, 0), (-.6, .6), (0, .6), (.6, .6)]
+SLOT = [(-.6, -.6), (0, -.6), (.6, -.6), (-.6, 0), (.6, 0), (-.6, .6), (0, .6), (.6, .6), (0, 0)]
 
 
 def moved(els, dx, dy, dz, tex_key=None):
@@ -147,7 +147,7 @@ def zoomable(m):
 
 
 parts = [{"type": "minecraft:model", "model": "jurumarble:item/mini_board/base"}]
-parts += [sel(k, "p%d" % k) for k in range(8)] + [sel(8, "turn")]
+parts += [sel(18 if k==8 else k, "p%d" % k) for k in range(9)] + [sel(8, "turn")]
 json.dump(zoomable({"type": "minecraft:composite", "models": parts}), open(os.path.join(ITM, "mini_board.json"), "w"), separators=(",", ":"))
 print("mini_board", len(tiles), "tiles,", len(os.listdir(MB)), "models")
 
@@ -171,7 +171,7 @@ def head_sel(k):
             # 높이: 머리 아래 절반은 판 속에 묻고 위 절반만 솟게 (RISE)
             "transformation": {"translation": [round(x, 4), round(TOP / 16 + RISE - 0.25 * HS, 4), round(z + 0.25 * HS, 4)],
                                "left_rotation": [0.70711, 0, 0, 0.70711], "scale": [HS, HS, HS], "right_rotation": [0, 0, 0, 1]}}})
-    return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": k, "cases": cases,
+    return {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 18 if k==8 else k, "cases": cases,
             "fallback": {"type": "minecraft:empty"}}
 
 
@@ -200,7 +200,7 @@ for t, (cx, cz) in enumerate(tiles):
         name = "mini_board/ring_t%d" % t + ("" if j is None else "_%d" % j)
         model(name, ring(cx + ox, cz + oz), {"display": DISPLAY})
         rcases.append({"when": "t%d" % t if j is None else "t%d_%d" % (t, j), "model": {"type": "minecraft:model", "model": "jurumarble:item/" + name}})
-hparts += [head_sel(k) for k in range(8)] + [{"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 8,
+hparts += [head_sel(k) for k in range(9)] + [{"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 8,
                                              "cases": rcases, "fallback": {"type": "minecraft:empty"}}]
 json.dump(zoomable({"type": "minecraft:composite", "models": hparts}), open(os.path.join(ITM, "mini_board_heads.json"), "w"), separators=(",", ":"))
 print("mini_board_heads ok")
