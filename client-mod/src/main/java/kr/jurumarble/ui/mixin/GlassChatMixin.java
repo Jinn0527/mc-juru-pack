@@ -25,6 +25,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class GlassChatMixin {
     @Shadow @Final private List<GuiMessage.Line> trimmedMessages;
     @Shadow private int chatScrollbarPos;
+    @Shadow @Final private List<GuiMessage> allMessages;
+    @Shadow public abstract void rescaleChat();
+    @Shadow public abstract void resetChatScroll();
+
+    @Inject(method="addServerSystemMessage",at=@At("HEAD"))
+    private void juru$replaceSeedList(net.minecraft.network.chat.Component message,CallbackInfo ci) {
+        if (!"juru:seed_list".equals(message.getStyle().getInsertion())) return;
+        if (allMessages.removeIf(m -> m.signature()==null &&
+                "juru:seed_list".equals(m.content().getStyle().getInsertion()))) {
+            ChatRows.clear();
+            rescaleChat();
+        }
+        resetChatScroll();
+    }
+
     @Shadow private double getScale() { throw new AssertionError(); }
     @Shadow private int getLineHeight() { throw new AssertionError(); }
 
