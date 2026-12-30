@@ -18,7 +18,6 @@ import org.joml.Vector4f;
 import static java.lang.Math.*;
 
 import static com.mojang.blaze3d.platform.InputConstants.*;
-import net.minecraft.world.level.ClipContext;
 
 public final class SeedAxes extends Screen {
     private record Pose(long session,int action,double x,double y,double z,float yaw) implements CustomPacketPayload {
@@ -43,7 +42,7 @@ public final class SeedAxes extends Screen {
         });
     }
     private static final int[] COLOR={0xffff5264,0xff78e473,0xff549cff};
-    private static final String[] BUTTONS={"다시 조준","초기화","↶ 15°","15° ↷","취소","저장"};
+    private static final String[] BUTTONS={"중심 맞춤","초기화","↶ 15°","15° ↷","취소","저장"};
     private static final int[] WIDTH={57,43,40,40,40,49};
     private static final int BAR=284;
     private final Pose initial;
@@ -53,7 +52,20 @@ public final class SeedAxes extends Screen {
     private int axis=-1;
     private double cx,cy,startX,startY,base;
     private Arm held;
-    private boolean ended,rotating;
+    private boolean ended,rotating,panning,moving;
+    private Vec3 origin,right,up;
+    private void beginPlane(MouseButtonEvent e,boolean camera){
+        startX=e.x();startY=e.y();
+        panning=camera;moving=!camera;
+        var cam=minecraft.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        origin=camera?pivot:new Vec3(xyz[0],xyz[1],xyz[2]);
+        var forward=Vec3.directionFromRotation(elevation,azimuth);
+        double depth=camera?radius:origin.add(0,.26,0).subtract(cam.pos).dot(forward);
+        double scale=2*depth/(height*abs(cam.projectionMatrix.m11()));
+        var horizontal=forward.cross(new Vec3(0,1,0)).normalize();
+        right=horizontal.scale(scale);
+        up=horizontal.cross(forward).scale(scale);
+    }
     private Vec3 pivot;
     private float azimuth,elevation;
     private double radius;
@@ -64,22 +76,8 @@ public final class SeedAxes extends Screen {
         var back=Vec3.directionFromRotation(editor.elevation,editor.azimuth).scale(-1);
         var center=editor.pivot;
         var eye=center.add(back.scale(editor.radius));
-        // Start outside the anchor block if the seed is partially buried.
-        var start=center;
-        for(int i=0;i<16&&mc.level.getBlockState(BlockPos.containing(start)).isSolidRender();i++)
-            start=start.add(back.scale(.05));
-        if(start.distanceTo(center)<editor.radius){
-            var hit=mc.level.clip(new ClipContext(start,eye,ClipContext.Block.VISUAL,ClipContext.Fluid.NONE,mc.player));
-            if(hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK)
-                eye=center.add(back.scale(max(.08,center.distanceTo(hit.getLocation())-.12)));
-        }
-        if(mc.level.getBlockState(BlockPos.containing(eye)).isSolidRender()){
-            if(editor.last!=null)return editor.last;
-            return null;
-        }
-        return editor.last=new View(eye,editor.azimuth,editor.elevation);
+        return new View(eye,editor.azimuth,editor.elevation);
     }
-    private View last;
     private void center(){pivot=new Vec3(xyz[0],xyz[1]+.26,xyz[2]);}
     private record Arm(double x,double y,double scale,double slope){
         double distance(double dx,double dy){
@@ -89,10 +87,7 @@ public final class SeedAxes extends Screen {
     }
     private SeedAxes(Pose p){
         super(Component.literal("모코코 위치 편집"));initial=p;reset();
-        Vec3 direction=pivot.subtract(Minecraft.getInstance().player.getEyePosition());
-        azimuth=(float)toDegrees(atan2(-direction.x,direction.z));
-        elevation=(float)clamp(toDegrees(atan2(-direction.y,direction.horizontalDistance())),-85.,85.);
-        radius=clamp(direction.length(),.85,1.75);
+        azimuth=35;elevation=28;radius=1.75;
     }
     private void reset(){
         xyz[0]=initial.x;xyz[1]=initial.y;xyz[2]=initial.z;yaw=initial.yaw;
@@ -189,15 +184,15 @@ public final class SeedAxes extends Screen {
             for(int i=0;i<3;i++)if(i!=hot)arrow(g,i,false);
             if(hot>=0)arrow(g,hot,true);
             int x=(int)cx,y=(int)cy;
-            g.fill(x-4,y-4,x+4,y+4,0xff1c212b);g.fill(x-2,y-2,x+2,y+2,0xfffafafa);
+            g.fill(x-5,y-5,x+5,y+5,0xff1c212b);g.fill(x-3,y-3,x+3,y+3,moving?0xffffd361:0xfffafafa);
         }
         String pos=String.format(Locale.ROOT,"X  %.2f     Y  %.2f     Z  %.2f     |    %.0f°",xyz[0],xyz[1],xyz[2],yaw);
         caption(g,pos,12,0xffffffff);
-        caption(g,"우클릭 드래그 회전   ·   휠 확대/축소   ·   휠 클릭 중심 맞춤",31,0xffe4ecf8);
+        caption(g,"휠 드래그 이동   ·   우클릭 회전   ·   휠 확대/축소",31,0xffe4ecf8);
         boolean buried=minecraft.level.getBlockState(BlockPos.containing(xyz[0],xyz[1]+.51,xyz[2])).isSolidRender();
-        String tip=!visible?"화면 밖으로 이동했어요 · 휠 클릭으로 중심 맞춤":buried?"잎 끝이 블록 안에 있어요 · 조금 꺼내 주세요":
+        String tip=!visible?"화면 밖으로 이동했어요 · 중심 맞춤을 눌러 주세요":buried?"잎 끝이 블록 안에 있어요 · 조금 꺼내 주세요":
             axis>=0?String.format(Locale.ROOT,"%c축  %+.2f 블록","XYZ".charAt(axis),xyz[axis]-base):
-            "화살표를 끌어 이동   ·   Esc 위치 유지";
+            "흰 점 자유 이동   ·   화살표 축 이동   ·   Esc 유지";
         caption(g,tip,height-45,buried||!visible?0xffffc069:0xffe4ecf8);
         int left=(width-BAR)/2,hot=button(mx,my);
         for(int i=0;i<WIDTH.length;i++){
@@ -207,17 +202,20 @@ public final class SeedAxes extends Screen {
         }
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice){
-        if(e.button()==MOUSE_BUTTON_RIGHT&&axis<0){rotating=true;return true;}
-        if(e.button()==MOUSE_BUTTON_MIDDLE&&axis<0){center();return true;}
+        if(axis>=0||moving||panning||rotating)return false;
+        if(e.button()==MOUSE_BUTTON_RIGHT){rotating=true;return true;}
+        if(e.button()==MOUSE_BUTTON_MIDDLE){beginPlane(e,true);return true;}
         if(e.button()!=MOUSE_BUTTON_LEFT||rotating)return false;
         switch(button((int)e.x(),(int)e.y())){
-            case 0 -> finish(3);
+            case 0 -> center();
             case 1 -> reset();
             case 2,3 -> {yaw=(yaw+(button((int)e.x(),(int)e.y())==2?-15:15))%360;preview();}
             case 4 -> finish(2);
             case 5 -> finish(1);
             default -> {
-                if(project()&&(axis=hit(e.x(),e.y()))>=0){
+                if(!project())return true;
+                if(hypot(e.x()-cx,e.y()-cy)<=8){beginPlane(e,false);return true;}
+                if((axis=hit(e.x(),e.y()))>=0){
                     startX=e.x();startY=e.y();held=arms[axis];base=xyz[axis];
                 }
             }
@@ -225,6 +223,19 @@ public final class SeedAxes extends Screen {
         return true;
     }
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+        if(panning||moving){
+            var offset=right.scale(e.x()-startX).add(up.scale(startY-e.y()));
+            if(panning){
+                var next=origin.subtract(offset);
+                var anchor=new Vec3(xyz[0],xyz[1]+.26,xyz[2]);
+                var delta=next.subtract(anchor);
+                pivot=delta.length()>8?anchor.add(delta.normalize().scale(8)):next;
+            }else{
+                xyz[0]=origin.x+offset.x;xyz[1]=origin.y+offset.y;xyz[2]=origin.z+offset.z;
+                preview();
+            }
+            return true;
+        }
         if(rotating&&e.button()==MOUSE_BUTTON_RIGHT){
             azimuth+=dx*.55;
             elevation=(float)clamp(elevation+dy*.55,-88.,88.);
@@ -236,12 +247,13 @@ public final class SeedAxes extends Screen {
         preview();return true;
     }
     @Override public boolean mouseReleased(MouseButtonEvent e){
-        if(e.button()==MOUSE_BUTTON_LEFT)axis=-1;
+        if(e.button()==MOUSE_BUTTON_LEFT){axis=-1;moving=false;}
+        if(e.button()==MOUSE_BUTTON_MIDDLE)panning=false;
         if(e.button()==MOUSE_BUTTON_RIGHT)rotating=false;
         return true;
     }
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){
-        if(axis<0)radius=clamp(radius*pow(.84,dy),.62,6.);
+        if(axis<0&&!moving&&!panning)radius=clamp(radius*pow(.84,dy),.62,6.);
         return true;
     }
 }

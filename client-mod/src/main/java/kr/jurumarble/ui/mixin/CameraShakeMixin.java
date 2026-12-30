@@ -27,7 +27,7 @@ abstract class CameraShakeMixin {
 	private void jurumarble$shake(float partial, CallbackInfo ci) {
 		var editor=kr.jurumarble.ui.SeedAxes.view();
         if(editor!=null){
-            detached=true;
+            detached=false;
             setRotation(editor.yaw(),editor.pitch());
             setPosition(editor.eye().x,editor.eye().y,editor.eye().z);
             return;
