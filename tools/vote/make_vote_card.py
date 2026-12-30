@@ -13,7 +13,7 @@ os.makedirs(TEX, exist_ok=True); os.makedirs(MOD, exist_ok=True)
 FONT = "/usr/share/fonts/truetype/nanum/NanumSquareRoundB.ttf"
 
 GAMES = {   # 서버 MiniGameVote.INFO 와 같은 ID
-    "ANVIL_RAIN": "모루 비 피하기", "ARCHERY": "올림픽 양궁", "BOMB": "폭탄 돌리기", "CHICKENGAME": "치킨게임",
+    "ANVIL_RAIN": "모루 비 피하기", "ARCHERY": "올림픽 양궁", "BOMB": "폭탄 돌리기",
     "CHOSUNG": "초성 퀴즈", "COLOR_RUN": "컬러런", "HIDE_SEEK": "숨바꼭질", "HOLE_WALL": "벽 통과",
     "LIAR": "AI 라이어 게임", "MAFIA": "마피아 게임", "MICRO": "산타가 말하길", "MUGUNGHWA": "무궁화 꽃이 피었습니다",
     "SPLEEF": "스플리프", "TNT_RUN": "TNT 런", "TWENTY_Q": "AI 스무고개",

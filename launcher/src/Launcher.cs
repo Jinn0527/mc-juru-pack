@@ -51,7 +51,7 @@ class Launcher : Form
     }
 
     // ---- 런처 자동 업데이트: 공개 저장소 latest 릴리스의 version.txt 가 더 크면 exe 를 바꿔치고 재실행 ----
-    const int VERSION = 7; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
+    const int VERSION = 8; // 런처 코드 고칠 때마다 +1 (mc-juru-pack/launcher/version.txt 도 같이)
     const string REL = "https://github.com/Jinn0527/mc-juru-pack/releases/download/latest/";
 
     static byte[] Get(string url, int timeoutMs)
@@ -263,7 +263,7 @@ class Launcher : Form
         if (checkedOnce && !online) l.Add("서버가 꺼져 있어요. 잠시 후 다시 확인해요.");
         if (online && motdNews.Length > 0) l.Add(motdNews);
         l.AddRange(fileNews);
-        if (l.Count == 0) l.Add(checkedOnce ? "주루마블 시즌2에 어서 오세요! 보이스챗(V)을 켜고 들어오세요." : "서버 상태 확인 중...");
+        if (l.Count == 0) l.Add(checkedOnce ? "주루마블 시즌2에 어서 오세요! 초성퀴즈는 채팅으로 참여해 주세요." : "서버 상태 확인 중...");
         var key = string.Join("\n", l.ToArray());
         if (key == newsKey) return;              // 그대로면 올라가던 것 계속
         newsKey = key; newsShown = l;
@@ -537,9 +537,10 @@ class Launcher : Form
         {
             var mods = Path.Combine(d, "minecraft", "mods");
             if (!Directory.Exists(mods)) mods = Path.Combine(d, ".minecraft", "mods");
-            if (!Directory.Exists(mods) || Directory.GetFiles(mods, "voicechat-fabric-*+26.3.jar").Length == 0) continue;
-            // A separate test instance can also have voice chat installed.
-            if (Path.GetFileName(d) != "주루마블" && Directory.GetFiles(mods, "jurumarble-ui-*.jar").Length == 0) continue;
+            if (!Directory.Exists(mods)) continue;
+            bool branded = Directory.GetFiles(mods, "jurumarble-ui-*.jar").Length > 0;
+            if (!branded && (Path.GetFileName(d) != "주루마블" ||
+                Directory.GetFiles(mods, "autoconnect-fabric-*.jar").Length == 0)) continue;
             if (needAutoconnect && Directory.GetFiles(mods, "autoconnect-fabric-*.jar").Length == 0) continue;
             var t = Directory.GetCreationTime(d);
             if (t > bt) { bt = t; best = Path.GetFileName(d); }
@@ -780,6 +781,9 @@ class Launcher : Form
         var inst = FindInstance(false);
         try
         {
+            // Older Prism instances may keep the previous pack's managed jar.
+            var oldVoice = Path.Combine(McDir(inst), "mods", "voicechat-fabric-2.6.27+26.3.jar");
+            if (File.Exists(oldVoice)) File.Delete(oldVoice);
             RestoreOptions(inst);
             EnsurePacks(inst, true);
             if (File.Exists(PendingOptions)) File.Delete(PendingOptions);

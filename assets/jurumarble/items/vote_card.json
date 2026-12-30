@@ -47,20 +47,6 @@
     }
    },
    {
-    "when": "CHICKENGAME",
-    "model": {
-     "type": "minecraft:model",
-     "model": "jurumarble:item/vote/card_chickengame",
-     "tints": [
-      {
-       "type": "minecraft:custom_model_data",
-       "index": 0,
-       "default": 7349440
-      }
-     ]
-    }
-   },
-   {
     "when": "CHOSUNG",
     "model": {
      "type": "minecraft:model",
