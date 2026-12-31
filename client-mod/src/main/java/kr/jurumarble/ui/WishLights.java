@@ -22,7 +22,7 @@ import static java.lang.Math.*;
 /** The points above the lake, now in the world. Keep a short history in world
  * coordinates so turning the camera cannot drag a streak across the screen. */
 final class WishLights {
-    private static final int SEATS=8, SAMPLES=11;
+    private static final int SEATS=9, SAMPLES=11;
     // star.fsh tint() warmed with the gold of lake_wishes.glsl, in display space.
     private static final int[] TINT={0x9bd7ff,0xffb268,0xa4ffcb,0xff98bf,0xd4aaff,0xffdf80};
     private record Point(Vec3 pos,float size) {}
@@ -30,7 +30,10 @@ final class WishLights {
         static final Type<Frame> ID=new Type<>(Identifier.parse("juru:wish_lights"));
         public Type<Frame> type(){return ID;}
         static Frame read(FriendlyByteBuf b){
-            int id=b.readInt(),mask=b.readUnsignedByte();
+            int id=b.readInt();
+            // Each point occupies 16 bytes. Old servers use a one-byte seat mask.
+            int mask=b.readableBytes()%16==2?b.readUnsignedShort():b.readUnsignedByte();
+            if(mask>=(1<<SEATS))throw new IllegalArgumentException("Invalid wish seat");
             if(b.readableBytes()!=16*Integer.bitCount(mask))throw new IllegalArgumentException("Invalid wish frame");
             Point[] points=new Point[SEATS];
             for(int i=0;i<SEATS;i++)if((mask&(1<<i))!=0){
@@ -41,7 +44,8 @@ final class WishLights {
             return new Frame(id,mask,points);
         }
         void write(FriendlyByteBuf b){
-            b.writeInt(id).writeByte(mask);
+            b.writeInt(id);
+            if(mask>255)b.writeShort(mask);else b.writeByte(mask);
             for(Point s:points)if(s!=null)
                 b.writeFloat((float)s.pos.x).writeFloat((float)s.pos.y).writeFloat((float)s.pos.z).writeFloat(s.size);
         }

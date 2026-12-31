@@ -31,27 +31,35 @@ final class SanctuaryGiver {
         void write(FriendlyByteBuf o){o.writeUUID(a);o.writeUUID(b);o.writeByte(tick);o.writeByte(index);o.writeByte(count);}
         static Pair read(FriendlyByteBuf o){return new Pair(o.readUUID(),o.readUUID(),o.readUnsignedByte(),o.readUnsignedByte(),o.readUnsignedByte());}
     }
+    private record Trio(UUID a, UUID b, UUID c, int tick, int index, int count) implements CustomPacketPayload {
+        static final Type<Trio> ID = new Type<>(Identifier.fromNamespaceAndPath("juru","sanctuary_pour_v4"));
+        public Type<Trio> type(){return ID;}
+        void write(FriendlyByteBuf o){o.writeUUID(a);o.writeUUID(b);o.writeUUID(c);o.writeByte(tick);o.writeByte(index);o.writeByte(count);}
+        static Trio read(FriendlyByteBuf o){return new Trio(o.readUUID(),o.readUUID(),o.readUUID(),o.readUnsignedByte(),o.readUnsignedByte(),o.readUnsignedByte());}
+    }
     private static final int DURATION=148;
     /** 둘이 같이 부을 때 모래시계 둘레로 벌어지는 각도 (서버 SceneDebug.PAIR 와 같게) */
-    private static final double PAIR=.34;
+    private static final double PAIR=.34, TRIO=.68;
     private static int index,count;
-    private static UUID giver, second;
+    private static UUID giver, second, third;
     private static long start;
     private static PlayerModel normal, slim;
     static void init(){
         PayloadTypeRegistry.clientboundPlay().register(Cue.ID,CustomPacketPayload.codec(Cue::write,Cue::read));
-        ClientPlayNetworking.registerGlobalReceiver(Cue.ID,(cue,ctx)->cue(cue.id,null,cue.tick,cue.index,cue.count));
+        ClientPlayNetworking.registerGlobalReceiver(Cue.ID,(cue,ctx)->cue(cue.id,null,null,cue.tick,cue.index,cue.count));
         PayloadTypeRegistry.clientboundPlay().register(Pair.ID,CustomPacketPayload.codec(Pair::write,Pair::read));
         ClientPlayNetworking.registerGlobalReceiver(Pair.ID,(c,ctx)->
-            cue(c.a,c.b.getMostSignificantBits()==0 && c.b.getLeastSignificantBits()==0?null:c.b,c.tick,c.index,c.count));
+            cue(c.a,c.b.getMostSignificantBits()==0 && c.b.getLeastSignificantBits()==0?null:c.b,null,c.tick,c.index,c.count));
+        PayloadTypeRegistry.clientboundPlay().register(Trio.ID,CustomPacketPayload.codec(Trio::write,Trio::read));
+        ClientPlayNetworking.registerGlobalReceiver(Trio.ID,(c,ctx)->cue(c.a,c.b,c.c,c.tick,c.index,c.count));
     }
-    private static void cue(UUID a,UUID b,int tick,int i,int n){
+    private static void cue(UUID a,UUID b,UUID c,int tick,int i,int n){
         if(tick>=DURATION || n>8 || i>=n)return;
         index=i; count=n;
         long target=System.nanoTime()-tick*50000000L;
         if(tick==0 || !a.equals(giver))start=target;
         else start+=(target-start)/4;
-        giver=a; second=b;
+        giver=a; second=b; third=c;
     }
     static SanctuarySky.Pose shot(){
         if(giver==null || count!=4)return null;
@@ -70,13 +78,14 @@ final class SanctuaryGiver {
                 -.43,203.31,20.18);
             default -> {
                 double retreat=ease((tick-73)/75);
-                double a=Math.toRadians(22-46*k),r=9.5+1.0*retreat;
+                double a=Math.toRadians(third==null?22-46*k:10-20*k);
+                double r=(third==null?9.5:11.5)+retreat;
                 yield GroveShot.aim(r*Math.sin(a),204.58+2.42*retreat,18-r*Math.cos(a),
                     0,201.68-2.68*retreat,18+2.03*(1-retreat));
             }
         };
     }
-    static void clear(){giver=second=null;normal=slim=null;}
+    static void clear(){giver=second=third=null;normal=slim=null;}
     private static float ease(double v){
         float f=(float)Math.clamp(v,0.,1.);
         return f*f*(3-2*f);
@@ -84,10 +93,14 @@ final class SanctuaryGiver {
     static void draw(LevelRenderContext ctx){
         if(giver==null)return;
         double t=(System.nanoTime()-start)/50000000.;
-        if(t>=DURATION){giver=second=null;return;}
+        if(t>=DURATION){giver=second=third=null;return;}
         float opacity=ease(t/16)*ease((146-t)/18);
         if(opacity<.01)return;
-        if(second==null) draw(ctx,giver,0,t,opacity);
+        if(third!=null){
+            draw(ctx,giver,TRIO,t,opacity);
+            draw(ctx,second,-TRIO,t,opacity);
+            draw(ctx,third,0,t,opacity);
+        } else if(second==null) draw(ctx,giver,0,t,opacity);
         else { draw(ctx,giver,PAIR,t,opacity); draw(ctx,second,-PAIR,t,opacity); }
     }
     /** da: 모래시계 둘레로 돌려 세운 각도 */

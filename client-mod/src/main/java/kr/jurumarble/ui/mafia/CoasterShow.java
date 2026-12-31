@@ -57,16 +57,20 @@ public final class CoasterShow {
 
     private static List<UUID> pending;
     private static float[] staged;
-    private static final String[] GUESTS={"alex","steve","kai","sunny","zuri","efe","noor"};
+    private static final String[] GUESTS={"alex","steve","kai","sunny","zuri","efe","noor","ari"};
     static String guest(UUID id){
         int n=(int)(id.getLeastSignificantBits()-0x535400L);
         return id.getMostSignificantBits()==0&&n>=0&&n<GUESTS.length?GUESTS[n]:null;
     }
+    static List<UUID> fullRide(List<UUID> people){
+        var all=new ArrayList<>(people);
+        for(int k=0;all.size()<9;k++)all.add(new UUID(0,0x535400L+k));
+        return all;
+    }
     public static void prepare(List<UUID> people,int view){
         cancelPreparation();
         pending=List.copyOf(people);
-        var all=new ArrayList<>(people);
-        for(int k=0;all.size()<8;k++)all.add(new UUID(0,0x535400L+k));
+        var all=fullRide(people);
         staged=new float[]{2.1f,1.18f,17.05f,all.size(),people.indexOf(Minecraft.getInstance().player.getUUID()),view};
         Cine.coaster(20.85f,all,staged);
         Cine.warming=true;
@@ -99,8 +103,9 @@ public final class CoasterShow {
             riders.add(0,player.getUUID());
         }
         riders=riders.subList(0,Math.min(9,riders.size()));
-        float[] plan={2.1f,1.18f,17.05f,riders.size(),riders.indexOf(player.getUUID())};
         boolean resume=prepared()&&pending.equals(riders);
+        if(!resume)riders=fullRide(riders);
+        float[] plan={2.1f,1.18f,17.05f,riders.size(),riders.indexOf(player.getUUID())};
         if(resume)plan=staged;
         lines.clear();
         // 열두 달은 천문 시계의 별로 센다. 별도 전송된 자막은 set()에서만 처리한다.
