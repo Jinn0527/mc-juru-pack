@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.144",
+    "versionId": "1.8.145",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (Fresh Animations + 셰이더)",
     "files": [
@@ -304,6 +304,21 @@
                 "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/music-461722f8628a.wav"
             ],
             "fileSize": 6526878
+        },
+        {
+            "path": "juru-media/newyear.jf",
+            "hashes": {
+                "sha1": "8eabce76efc98de2da077e9a39d1901f780d8802",
+                "sha512": "0c090df83b80133204749959de422266b7c05948a6b29cba512f5cb4c6c73807b7c19ee73e7fed08cb44f38a8ab738360ced89b253a507659b800e22b5039942"
+            },
+            "env": {
+                "client": "required",
+                "server": "unsupported"
+            },
+            "downloads": [
+                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/newyear-0c090df83b80.jf"
+            ],
+            "fileSize": 41953876
         }
     ],
     "dependencies": {

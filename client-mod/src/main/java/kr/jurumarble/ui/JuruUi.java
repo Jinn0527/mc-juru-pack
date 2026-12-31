@@ -60,6 +60,7 @@ public class JuruUi implements ClientModInitializer {
 		MafiaHud.init();
 		CamScreen.register();
 		PostWarm.init();
+		MidnightShow.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.TYPE, Msg.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Msg.TYPE, Msg.CODEC);
 		ClientPlayNetworking.registerGlobalReceiver(Msg.TYPE, (msg, ctx) -> ctx.client().execute(() -> handle(msg.json())));

@@ -1,4 +1,5 @@
 {
+  "newyear_2027": { "sounds": [{ "name": "jurumarble_ui:newyear_2027", "preload": true }] },
   "ship.hum": { "sounds": ["minecraft:block/beacon/ambient"] },
   "ship.rumble": { "sounds": ["minecraft:minecart/inside"] },
   "ship.live": { "sounds": [{ "name": "minecraft:block/beacon/ambient", "stream": true }] },

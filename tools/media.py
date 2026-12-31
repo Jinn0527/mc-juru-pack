@@ -30,6 +30,7 @@ def build(out):
         (out / "memory.zip", "memory.zip"),
         (ROOT / "media/finale/film.jf", "film.jf"),
         (ROOT / "media/finale/music.wav", "music.wav"),
+        (ROOT / "media/midnight/newyear.jf", "newyear.jf"),
     ]
     entries = []
     for src, name in sources:
