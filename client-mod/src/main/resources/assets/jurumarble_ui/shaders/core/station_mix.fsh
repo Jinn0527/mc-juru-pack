@@ -17,7 +17,8 @@ void main(){
     float z=surfaceDistance(texCoord);
     // Preserve the full resolution silhouettes of the station, rails and passengers.
     vec3 ray=normalize(placeAt(texCoord,.01));
-    if(max(Cam.z,Cam.z+ray.z*z)<18.)cloud=vec4(0.);
+    float edge=ray.y>0.?mix(18.,-100.,Boom.w):18.;
+    if(max(Cam.z,Cam.z+ray.z*z)<edge)cloud=vec4(0.);
     else if(z<5.)cloud*=smoothstep(.0,5.,z);
     fragColor=vec4(world*(1.-cloud.a)+cloud.rgb,1.);
 }

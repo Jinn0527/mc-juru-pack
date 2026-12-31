@@ -532,7 +532,7 @@ public final class Cine {
 					.putVec4(preview || (p == STAR || p == PRINT) && kind.isEmpty() ? 0f : now(), preview ? 20.85f : len, (float) to.width / to.height, at % 1000 / 10f)
 					.putVec4(sx, sy, p == STAR ? wishCount : p == COASTER ? (cues.length > 5 ? cues[5] : 0) : crop, mc.options.screenEffectScale().get().floatValue())
 					.putVec4((float) origin.x, (float) origin.y, (float) origin.z, wide)
-					.putVec4(p == STAR || p == COASTER ? cues[0] : (float) CORE.x, p == STAR || p == COASTER ? cues[1] : (float) CORE.y, p == STAR || p == COASTER ? cues[2] : (float) CORE.z, p == STAR || p == COASTER ? cues[3] : 0);
+					.putVec4(p == STAR || p == COASTER ? cues[0] : (float) CORE.x, p == STAR || p == COASTER ? cues[1] : (float) CORE.y, p == STAR || p == COASTER ? cues[2] : (float) CORE.z, p == STAR || p == COASTER ? cues[3] : fog ? kr.jurumarble.ui.MemoryScene.cloudCover() : 0);
 		}
 		GpuTextureView none = mc.getTextureManager().getTexture(Identifier.withDefaultNamespace("textures/block/black_concrete.png")).getTextureView();
 		try (var r = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "jurumarble cine", to.getColorTextureView(), Optional.empty())) {

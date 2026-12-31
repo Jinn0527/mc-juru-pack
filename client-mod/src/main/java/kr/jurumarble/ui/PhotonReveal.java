@@ -5,12 +5,20 @@ package kr.jurumarble.ui;
 public final class PhotonReveal {
     private PhotonReveal() {}
 
+    // Cover whole block faces of the prebuilt pedestal, stair arms and landing lip.
+    public static final String SUPPORT = """
+            vec2 juruFoot = max(abs(p.xz) - vec2(.501), vec2(0.));
+            bool juruBase = (p.y <= 8.001 && (dot(juruFoot,juruFoot) <= 64.01 ||
+                (min(juruFoot.x,juruFoot.y) <= 2.0 && max(juruFoot.x,juruFoot.y) <= 10.0)))
+                || (p.y <= 11.001 && max(juruFoot.x,juruFoot.y) <= 6.501);
+        """;
     private static final String DISTANCE = """
         uniform float juruRevealTime;
         float juruVeilDistance(vec3 world) {
             if (juruRevealTime <= 0.0) return 1000.0;
             vec3 p = world - vec3(0.0, 168.0, 18.0);
-            if (p.y <= 2.001 || max(abs(p.x),abs(p.z)) > 45.01) return 1000.0;
+            """ + SUPPORT + """
+            if (juruBase || p.y <= 2.001 || max(abs(p.x),abs(p.z)) > 45.01) return 1000.0;
             float t = juruRevealTime - 1.0;
             float wave = .47*sin(.31*p.x+.16*p.z+.09*t) + .29*sin(.44*p.z-.14*p.x-.065*t);
             return 1.0 + 38.5*clamp((t-68.0)/92.0,0.0,1.0) + wave - p.y;

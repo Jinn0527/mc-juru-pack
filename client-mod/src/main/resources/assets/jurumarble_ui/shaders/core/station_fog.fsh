@@ -30,6 +30,8 @@ float mass(vec3 p){
     vec3 a=p+vec3(1.7*fine,2.5*coarse,1.9*coarse);
     float deck=min(-3.9+.21*(a.z-24.)-a.y,a.z-19.);
     float core=min(a.z-46.,18.+.86*(a.z-46.)-a.y);
+    // Continuous ceiling above the cars, with a scalloped lower surface.
+    float roof=10.8+1.15*sin(.31*a.x+.12*a.z)+.9*cos(.42*a.z-.16*a.x);
     float d=merge(deck,core);
     d=merge(d,12.-length(a-vec3(-5.,7.,52.)));
     d=merge(d,8.-length(a-vec3(4.,12.,51.)));
@@ -43,16 +45,20 @@ float mass(vec3 p){
     d=merge(d,5.2-length(a-vec3(8.,4.,35.)));
     d=merge(d,5.-length(a-vec3(-8.,0.,29.)));
     d=merge(d,min(abs(a.x)-17.,12.-a.y));
-    return min(p.z-18.,d+coarse*3.8+fine*2.2);
+    float track=min(p.z-18.,d+coarse*3.8+fine*2.2);
+    // The roof reaches back over the last car as the ride starts.
+    float ceiling=a.y-roof+coarse*2.4+fine*1.5;
+    return max(track,min(ceiling,p.z-mix(18.,-100.,Boom.w)));
 }
 void main(){
     vec3 eye=Cam.xyz,ray=normalize(placeAt(texCoord,.01));
     float endD=min(82.,surfaceDistance(texCoord));
     float beginD=0.;
-    if(eye.z<18.){
+    float edge=ray.y>0.?mix(18.,-100.,Boom.w):18.;
+    if(eye.z<edge){
         if(ray.z<=0.){fragColor=vec4(0);return;}
-        beginD=(18.-eye.z)/ray.z;
-    }else if(ray.z<0.)endD=min(endD,(18.-eye.z)/ray.z);
+        beginD=(edge-eye.z)/ray.z;
+    }else if(ray.z<0.)endD=min(endD,(edge-eye.z)/ray.z);
     if(endD<=beginD){fragColor=vec4(0);return;}
     float stepD=clamp((endD-beginD)/66.,.1,1.05);
     float offset=.37+.26*hash21(gl_FragCoord.xy);
@@ -69,10 +75,12 @@ void main(){
         float detail=(field(p*.49)-.5)*2.8+(field(p*1.19)-.5)*1.35+(field(p*2.8)-.5)*.55;
         float density=smoothstep(-1.7,3.2,m+detail);
         float light=clamp(.49+.115*(m-mass(p+sun*3.))-.016*max(m,0.)+.11*detail,.0,1.);
-        vec3 shade=mix(vec3(.56,.48,.68),vec3(1.,.80,.76),light);
+        vec3 shade=mix(vec3(.66,.73,.80),vec3(1.,.91,.82),light);
         shade=mix(shade,vec3(1.,.94,.90),smoothstep(.55,1.,light));
         shade+=.075*(1.-density)*vec3(1.,.8,.67);
-        shade=mix(shade,vec3(.82,.79,.88),.68*smoothstep(39.,48.,p.z));
+        shade=mix(shade,vec3(.88,.91,.94)+.045*detail,.65*smoothstep(39.,48.,p.z));
+        vec3 pearl=mix(vec3(.68,.75,.82),vec3(1.,.95,.87),light);
+        shade=mix(shade,pearl,smoothstep(5.,10.,p.y));
         float opacity=1.-exp(-.42*density*ds);
         sum+=through*opacity*shade;
         through*=1.-opacity;

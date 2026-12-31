@@ -25,7 +25,8 @@ public final class Whorl {
     static final Map<Integer,Long> falling=new HashMap<>();
     static Vec3 station=Vec3.ZERO;
     static Vec3 center=Vec3.ZERO, eyes=Vec3.ZERO;
-    static long opening,fall,arrival;
+    static long opening,fall,arrival,beacon;
+    static Vec3 signal=Vec3.ZERO;
     static boolean unfolding;
     static long stationStart;
     static boolean atStation(Vec3 pos){
@@ -40,7 +41,7 @@ public final class Whorl {
     static void clear(){
         StationShaders.cancel();
         kr.jurumarble.ui.mafia.Cine.requestCoasterWarmup(false);
-        stationStart=opening=fall=arrival=0;unfolding=false;room=null;falling.clear();
+        beacon=stationStart=opening=fall=arrival=0;unfolding=false;room=null;falling.clear();
     }
     static void init(){
         StationPreview.init();
@@ -70,6 +71,11 @@ public final class Whorl {
                     arrival=0;StationPreview.clear();
                 }
                 case 5 -> unfolding=true;
+                case 7 -> {
+                    room=mc.level;
+                    signal=new Vec3(g.x,g.y,g.z);
+                    beacon=now-50_000_000L*g.tick;
+                }
                 case 6 -> {
                     StarPlatform.warm(mc);
                     if(opening==0 && stationStart==0 && !descending())
@@ -325,7 +331,29 @@ public final class Whorl {
     .setColor(color).setUv(i,j).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xf000f0).setNormal(pose,0,1,0);
   }
  }
+ private static void drawSignal(LevelRenderContext ctx){
+  if(beacon==0)return;
+  double t=elapsed(beacon);
+  if(t>=5 || Minecraft.getInstance().level!=room){beacon=0;return;}
+  var cam=ctx.levelState().cameraRenderState.pos.subtract(signal);
+  double reach=ease(t/.48),fade=ease((5-t)/.55);
+  double width=fade*ease(t/.16)*(.97+.03*sin(6*t));
+  if(width<.002)return;
+  ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),RenderTypes.entityTranslucentEmissive(GLOW),(pose,out)->{
+   Vec3 bottom=new Vec3(0,.035,0),top=new Vec3(0,.04+260*reach,0);
+   strand(pose,out,cam,bottom,top,.64*width,0x22ffbc56);
+   strand(pose,out,cam,bottom,top,.33*width,0x68ffd677);
+   strand(pose,out,cam,bottom,top,.16*width,0xfffff9dc);
+   for(int i=0;i<48;i++){
+    double progress=(i*.61803399+t*.26)%1,a=i*2.4+t*2.1,r=(.45+.25*sin(9*progress))*width;
+    Vec3 point=new Vec3(cos(a)*r,.08+progress*18*reach,sin(a)*r);
+    flare(pose,out,cam,point,width*.14*sin(PI*progress),0xffffdf8e);
+   }
+   flare(pose,out,cam,bottom.add(0,.2,0),width*1.4,0xb0fff2bc);
+  });
+ }
  static void draw(LevelRenderContext ctx){
+  drawSignal(ctx);
   if(atStation(ctx.levelState().cameraRenderState.pos)){StarPlatform.draw(ctx,elapsed(stationStart));return;}
   if(opening==0||Minecraft.getInstance().level!=room)return;
   var cam=ctx.levelState().cameraRenderState.pos.subtract(center);

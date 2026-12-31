@@ -37,7 +37,7 @@ public final class CloudPass {
             double edge=hypot((x-192)*.83,y-160)+50*(n-.5);
             int a=(int)(255*Whorl.ease((144-edge)/66)*Whorl.ease((159-abs(y-160))/18.)*Whorl.ease((191-abs(x-192))/22.));
             double light=Whorl.ease((n-.19)*1.72);
-            int rgb=Whorl.col(161+94*light,158+84*light,195+43*light);
+            int rgb=Whorl.col(166+89*light,184+63*light,204+36*light);
             image.getPixels().setPixel(x,y,a<<24|rgb&0xffffff);
         }
         Minecraft.getInstance().getTextureManager().register(ID,image); image.upload();

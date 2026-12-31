@@ -18,38 +18,36 @@ import net.minecraft.resources.Identifier;
 public final class MemoryScene {
     private static final java.util.Map<Integer,Integer> poses=new java.util.HashMap<>();
     public static int pose(int id){return (mode==9||photo())?poses.getOrDefault(id,-1):-1;}
-    public static float wave(){return (float)Math.sin(seconds()*8)*.21f;}
     private static final java.util.IdentityHashMap<net.minecraft.client.model.geom.ModelPart,Integer> parts=new java.util.IdentityHashMap<>();
+    // Fixed Euler angles in radians. Each row is right arm, left arm, head,
+    // right leg, left leg. Keep the face clear in the front-facing group shot.
+    private static final float[][] PORTRAITS={
+        {-.18f,0,.13f, .12f,0,-.16f, -.04f,.12f,.07f, -.23f,0,.08f, 0,0,-.04f},
+        {-2.54f,0,-.64f, .15f,0,-.21f, .07f,0,-.19f, 0,0,.04f, .73f,0,-.24f},
+        {-2.93f,0,-.66f, -2.93f,0,.66f, -.13f,0,0, 0,0,.26f, 0,0,-.26f},
+        {-2.33f,-.14f,0, -.24f,0,-.12f, .06f,-.18f,.1f, 0,0,0, -.31f,0,-.12f},
+        {-2.06f,.15f,-.08f, -2.06f,-.15f,.08f, .04f,0,-.12f, .55f,0,.16f, 0,0,0},
+        {-.72f,-.59f,0, -.72f,.59f,0, .17f,0,.17f, -.16f,0,-.1f, .08f,0,.1f},
+        {.24f,0,.26f, -2.90f,0,.39f, -.15f,.2f,.11f, -.46f,0,.2f, .09f,0,-.1f},
+        {-.36f,0,1.12f, -.36f,0,-1.12f, 0,0,.22f, .68f,0,.38f, 0,0,-.05f},
+        {-1.31f,0,.34f, .82f,0,-.23f, -.06f,-.17f,-.12f, .98f,0,.08f, -.68f,0,-.1f}
+    };
     public static void preparePose(net.minecraft.client.model.player.PlayerModel model,int id){
         if(mode!=3&&mode!=9)return;
-        int pose=pose(id);
-        parts.put(model.rightArm,pose*3);
-        parts.put(model.leftArm,pose*3+1);
-        parts.put(model.head,pose*3+2);
+        int base=pose(id)*5;
+        parts.put(model.rightArm,base);
+        parts.put(model.leftArm,base+1);
+        parts.put(model.head,base+2);
+        parts.put(model.rightLeg,base+3);
+        parts.put(model.leftLeg,base+4);
     }
-    // Resolve after player animation mods have applied the normal idle animation.
     public static void applyPose(net.minecraft.client.model.geom.ModelPart part){
         if(mode!=3&&mode!=9)return;
         int code=parts.getOrDefault(part,-1);
         if(code<0)return;
-        int choice=code/3;
-        boolean right=code%3==0;
-        part.xRot=part.yRot=part.zRot=0;
-        if(code%3==2){
-            part.zRot=choice==1?.1f:choice==3?-.08f:0;
-            return;
-        }
-        switch(choice){
-            case 1 -> {if(right){part.xRot=-2.75f;part.zRot=-.59f+wave();}}
-            case 2 -> {part.xRot=-2.95f;part.zRot=right?-.58f:.58f;}
-            case 3 -> {if(right){part.xRot=-2.18f;part.yRot=.34f;}}
-            case 4 -> {part.xRot=-2.65f;part.zRot=right?.39f:-.39f;}
-            case 5 -> part.zRot=right?1.57f:-1.57f;
-            case 6 -> {if(right){part.xRot=-2.96f;part.zRot=-.35f;}else part.zRot=-.29f;}
-            case 7 -> part.xRot=-1.57f;
-            case 8 -> {part.xRot=right?-1.94f:-2.92f;part.zRot=right?1.05f:1.13f;}
-            default -> {}
-        }
+        float[] angles=PORTRAITS[code/5];
+        int k=(code%5)*3;
+        part.xRot=angles[k];part.yRot=angles[k+1];part.zRot=angles[k+2];
     }
     private record Cue(int value) implements CustomPacketPayload {
         static final Type<Cue> ID=new Type<>(Identifier.parse("juru:memory"));
@@ -93,6 +91,9 @@ public final class MemoryScene {
     private static int perspective(Minecraft mc){
         var type=mc.options.getCameraType();
         return type.isFirstPerson()?1:type==net.minecraft.client.CameraType.THIRD_PERSON_BACK?2:3;
+    }
+    public static float cloudCover(){
+        return mode==20?(float)Math.clamp(seconds()/1.4,0.,1.):mode==5?1f:0f;
     }
     static boolean releaseTrain(){if(mode!=5&&mode!=20)return false;mode=0;ticket=0;return true;}
     static void init(){
@@ -264,7 +265,7 @@ public final class MemoryScene {
         var source=movie;
         CompletableFuture.runAsync(()->{
             try(var wav=source.sound();var in=AudioSystem.getAudioInputStream(wav)){
-                var clip=MovieSound.read(in,60);
+                var clip=MovieSound.readMemory(in,60);
                 Minecraft.getInstance().execute(()->{
                     if(token!=serial)return;
                     audio=clip;
@@ -273,7 +274,7 @@ public final class MemoryScene {
         });
     }
     private static double seconds(){return (System.nanoTime()-since)*1e-9;}
-    private static final String[] NAMES={"차렷","손 흔들기","만세","경례","머리 위 하트","양팔 벌리기","한 팔 번쩍","앞으로 나란히","댑"};
+    private static final String[] NAMES={"한 발 앞으로","깜찍 인사","승리의 V","경례","양볼 콕","두 손 모아","히어로","비행기","달리는 순간"};
     public static boolean choose(int key,int action){
         if(mode!=9||key<InputConstants.KEY_1||key>InputConstants.KEY_9||Minecraft.getInstance().gui.screen()!=null)return false;
         if(action==InputConstants.PRESS&&ClientPlayNetworking.canSend(Cue.ID))

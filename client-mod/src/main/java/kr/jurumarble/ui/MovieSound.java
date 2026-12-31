@@ -32,6 +32,11 @@ final class MovieSound {
         if(pcm.length!=size)throw new IOException("Truncated film PCM");
         return new MovieSound(fmt,pcm);
     }
+    static MovieSound readMemory(AudioInputStream in,int seconds) throws IOException {
+        MovieSound sound=read(in,seconds);
+        MemoryGain.apply(sound.data);
+        return sound;
+    }
     void sync(double seconds){
         if(seconds<0)return;
         var manager=Minecraft.getInstance().getSoundManager();

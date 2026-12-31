@@ -169,7 +169,9 @@ vec3 cloudBank(vec3 ro, vec3 rd, float hit, vec3 col) {
         density+=a;
         light+=a*clamp(.42+.34*local.y+.95*(billow-.68)+.14*cos(i),0.,1.);
     }
-    vec3 mist=mix(vec3(.43,.4,.65),vec3(1.,.91,.81),light/max(.001,density));
+    vec3 mist=mix(vec3(.63,.71,.80),vec3(1.,.93,.84),light/max(.001,density));
+    // Match the warm overhead bank on the first frames out of the station.
+    mist=mix(mist,mix(vec3(.65,.70,.77),vec3(1.,.95,.87),light/max(.001,density)),smoothstep(.04,.32,rd.y));
     float weight=(1.-exp(-density*mix(2.8,.34,smoothstep(0.,1.25,t))))*(1.-smoothstep(5.,6.8,t));
     return mix(col,mist,weight);
 }

@@ -34,7 +34,8 @@ abstract class ShaderReloadMixin {
                 """).replace("#ifdef ALPHA_CUTOUT", """
                 if (MenuBlurRadius <= -10000) {
                     vec3 p = juruWorld - vec3(0.,168.,18.);
-                    if (p.y > 2.001 && max(abs(p.x),abs(p.z)) < 45.01) {
+                    """ + kr.jurumarble.ui.PhotonReveal.SUPPORT + """
+                    if (!juruBase && p.y > 2.001 && max(abs(p.x),abs(p.z)) < 45.01) {
                         float t = float(-MenuBlurRadius-10000) * .001;
                         float h = clamp((t-68.)/92.,0.,1.);
                         float wave = .47*sin(.31*p.x+.16*p.z+.09*t)

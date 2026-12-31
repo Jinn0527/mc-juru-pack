@@ -24,7 +24,13 @@ public final class StarShow {
 	private record Line(float t, float d, String s, int c, boolean name) {}
 	private record Cue(float t, String id, float vol, float pitch) {}
 
-	private static boolean on;
+	private static boolean on, reveal;
+	private static long cutAt;
+	public static void intro(int ticks) {
+		if (on) return;
+		Cine.prepareStars();
+		cutAt = System.nanoTime() + Math.clamp(ticks, 20, 100) * 50_000_000L;
+	}
 	private static long at;
 	private static float len;
 	private static int cue;
@@ -33,11 +39,15 @@ public final class StarShow {
 	private static final List<SceneSound> playing = new ArrayList<>();
 
 	static void init() {
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h, mc) ->
+			mc.execute(() -> { cutAt = 0; reveal = false; }));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "star_show"), (g, dt) -> draw(g));
 	}
 
 	public static void set(JsonObject o) {
 		stopEffects();
+		reveal = cutAt != 0 && !o.has("stop");
+		cutAt = 0;
 		if (o.has("stop")) {
 			if (on) Cine.stop();
 			on = false;
@@ -127,7 +137,14 @@ public final class StarShow {
 	private static int fade(int c, float a) { return (int) (255 * Math.max(0, Math.min(1, a))) << 24 | c & 0xFFFFFF; }
 
 	private static void draw(GuiGraphicsExtractor g) {
-		if (!on) return;
+		if (!on) {
+			if (cutAt != 0) {
+				float left = (cutAt - System.nanoTime()) / 1_000_000_000f;
+				if (left < -5) cutAt = 0;
+				else if (left < 1.15f) g.fill(0, 0, g.guiWidth(), g.guiHeight(), fade(0, WishFade.out(left)));
+			}
+			return;
+		}
 		float t = (System.currentTimeMillis() - at) / 1000f;
 		int w = g.guiWidth(), h = g.guiHeight();
 		if (t > len) {      // 어두운 데서 게임 화면으로
@@ -141,6 +158,7 @@ public final class StarShow {
 			if (t - c.t < 0.5f) play(c);
 		}
 		if (!Cine.draw(g) && (len >= 83.5f || t > 0.3f)) g.fill(0, 0, w, h, 0xFF060A1C);     // 그래픽카드가 못 그리면 밤하늘색에 글만
+		if (reveal && t < 1.1f) g.fill(0, 0, w, h, fade(0, WishFade.in(t)));
 		g.fill(0, 0, w, h, fade(0, (t - len + 1.3f) / 1.2f));
 		Minecraft mc = Minecraft.getInstance();
 		for (Line l : lines) {
