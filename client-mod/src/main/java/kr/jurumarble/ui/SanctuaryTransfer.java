@@ -8,13 +8,45 @@ import net.minecraft.resources.Identifier;
 /** One loading screen per theater transfer. Never interfere with loading or its tick. */
 public final class SanctuaryTransfer {
     private static long deadline, reveal;
-    private static boolean returning;
+    private static boolean returning,carpet;
     private static LevelLoadingScreen covered;
 
     static void begin(boolean exit) {
         reset();
         returning=exit;
         deadline=System.nanoTime()+(exit?3_000_000_000L:25_000_000_000L);
+    }
+
+    static void enterCarpet(){
+        begin(false);
+        carpet=true;
+        deadline=System.nanoTime()+8_000_000_000L;
+    }
+
+    static void closeCarpet(boolean arrived){
+        if(!carpet)return;
+        if(!arrived){reset();return;}
+        // The arrival packet can precede the first extraction of the loading screen.
+        if(net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof LevelLoadingScreen loading)
+            cover(loading);
+        else if(covered==null)reset();
+    }
+
+    public static void backdrop(net.minecraft.client.gui.GuiGraphicsExtractor g){
+        int w=g.guiWidth(),h=g.guiHeight();
+        g.fill(0,0,w,h,carpet?0xff070819:0xff000000);
+        if(!carpet)return;
+        double t=System.nanoTime()*1e-9;
+        for(int i=0;i<144;i++){
+            double a=i*2.39996323;
+            double phase=t*(.42+.04*(i%7))+i*.618034;
+            double u=phase-Math.floor(phase);
+            double r=u*u*Math.hypot(w,h)*.53;
+            int x=(int)(w*.5+Math.cos(a)*r),y=(int)(h*.5+Math.sin(a)*r);
+            int size=1+(int)(u*h/280);
+            int alpha=(int)(220*Math.sin(Math.PI*u));
+            g.fill(x,y,x+size,y+size,(alpha<<24)|(i%5==0?0xffdc97:0xc6d9ff));
+        }
     }
 
     // A fast client may finish the transfer without rendering a single loading frame.
@@ -24,7 +56,7 @@ public final class SanctuaryTransfer {
 
     static void reset() {
         deadline=reveal=0;
-        returning=false;
+        returning=carpet=false;
         covered=null;
     }
 

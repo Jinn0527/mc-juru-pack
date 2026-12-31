@@ -53,7 +53,7 @@ public final class Whorl {
         ClientPlayNetworking.registerGlobalReceiver(Gate.ID,(g,c)->{
             var mc=c.client();long now=System.nanoTime();
             switch(g.kind){
-                case 0 -> {clear();StationPreview.clear();}
+                case 0 -> {SanctuaryTransfer.closeCarpet(false);clear();StationPreview.clear();}
                 case 1 -> {
                     clear();StationPreview.clear();room=mc.level;center=new Vec3(g.x,g.y,g.z);
                     opening=now-50000000L*g.tick;unfolding=g.tick>=27;
@@ -61,10 +61,11 @@ public final class Whorl {
                 case 2 -> {
                     if(mc.player!=null&&mc.player.getId()==g.actor){
                         eyes=mc.player.getEyePosition();fall=now;
+                        SanctuaryTransfer.enterCarpet();
                     }
                     falling.put(g.actor,now);
                 }
-                case 3 -> {clear();station=new Vec3(g.x,g.y,g.z);arrival=stationStart=now;room=mc.level;}
+                case 3 -> {SanctuaryTransfer.closeCarpet(true);clear();station=new Vec3(g.x,g.y,g.z);arrival=stationStart=now;room=mc.level;}
                 case 4 -> {
                     if(arrival!=0 && room==mc.level && mc.player!=null && atStation(mc.player.position()))
                         StationShaders.landed(now);
