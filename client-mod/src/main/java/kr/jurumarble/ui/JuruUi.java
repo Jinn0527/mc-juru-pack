@@ -51,6 +51,7 @@ public class JuruUi implements ClientModInitializer {
 		Music.init();
 		BoardHud.init();
 		CurlingHud.init();
+		ArcheryHud.init();
 		AdminKey.init();
 		Album.init();
 		GlassHud.init();
@@ -118,6 +119,7 @@ public class JuruUi implements ClientModInitializer {
 			case "board" -> BoardHud.set(o.get("text").getAsString());
 			case "board_detail" -> BoardScreen.receive(o);
 			case "curling" -> CurlingHud.set(o);
+			case "archery" -> ArcheryHud.set(o);
 			case "sul" -> SulHud.set(o);
 			case "afterimage" -> Afterimage.set(o.getAsJsonArray("players"));
 			case "title" -> TitleFx.set(o.getAsJsonObject("players"));
