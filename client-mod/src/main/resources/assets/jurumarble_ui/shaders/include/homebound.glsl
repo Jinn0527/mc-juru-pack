@@ -161,7 +161,7 @@ vec3 railLight(vec3 ro,vec3 rd,float px,float depth){
 // The points reflected on the lake travel up beside the train. At the last bend
 // they settle on the face of the clock. The same path is used by the mirrored ray.
 vec3 lightPath(float i,float time){
-    float s=i/7.;
+    float s=i/8.;
     float q=time-.18*i;
     float rising=ease(6.21,10.23,q);
     float lift=ease(10.18,12.64,q);
@@ -171,13 +171,13 @@ vec3 lightPath(float i,float time){
     p.x+=mix(2.53+1.22*sin(i*1.51+time*.8),sin(i*4.8+time*1.29)*3.63,rising);
     p.y=mix(.178+.105*sin(i*3.76+time*2.14),p.y+3.35+1.3*sin(i+time*1.2),rising);
     p.y+=lift*(3.9+2.*sin(i*4.6));
-    vec3 meeting=clockCentre()+vec3(polar(.5+TAU*(i/8.+(1.-join)*.17))*(18.7-4.9*join),0.);
+    vec3 meeting=clockCentre()+vec3(polar(.5+TAU*(i/9.+(1.-join)*.17))*(18.7-4.9*join),0.);
     return mix(p,meeting,join);
 }
 vec3 runners(vec3 ro,vec3 rd,vec3 right,vec3 up,float depth,float px){
     if(t<4.46 || t>17.22)return vec3(0);
     vec3 result=vec3(0);
-    for(int j=0;j<8;j++){
+    for(int j=0;j<9;j++){
         float i=float(j);
         vec3 a=lightPath(i,t)-ro;
         float dist=dot(a,rd);

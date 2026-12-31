@@ -174,7 +174,7 @@ vec3 printLight(vec2 c,int id,float phase){
 vec3 villageFilm(vec2 c,float sec){
     if(sec<24.)return printLight(c,0,(sec-21.43)/2.57);
     if(sec>50.){
-        // 별똥별에서 친구들이 올려다보는 시선으로, 다시 여덟 명이 다 보이는 사진으로.
+        // 별똥별에서 친구들이 올려다보는 시선으로, 다시 아홉 명이 다 보이는 사진으로.
         if(sec<54.375)return printLight(c,2,(sec-53.04)/1.335);
         if(sec<55.29)return printLight(c,3,(sec-54.375)/1.125);
         vec3 group=printLight(c,4,(sec-55.29)/2.68);

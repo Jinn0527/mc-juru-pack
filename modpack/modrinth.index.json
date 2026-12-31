@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.8.137",
+    "versionId": "1.8.138",
     "name": "주루마블",
     "summary": "주루마블 서버 접속용 (Fresh Animations + 셰이더)",
     "files": [
@@ -278,17 +278,17 @@
         {
             "path": "juru-media/film.jf",
             "hashes": {
-                "sha1": "e525b11655c42270c70c9124f4d7aee387aa6d12",
-                "sha512": "0bae2d758f9ddb655ad3f620492f3a7f3602b1c836489e6f85cb0125d094e06c5822a8816f40c5f8b1c0dec1c56cb88fca6242ef749b785ef7d62b24da73f79a"
+                "sha1": "05705bb7847a8b35ee59416083eb675fb8c1c286",
+                "sha512": "74b01f6b78d9db3964230b3d039d73f67a4a1713ec0202638617dbcdd8d1dd034e950ab6a75f01d6b8a14eeea9d9d88ba682515162d8d3c2f9a0184552363934"
             },
             "env": {
                 "client": "required",
                 "server": "unsupported"
             },
             "downloads": [
-                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/film-0bae2d758f9d.jf"
+                "https://github.com/Jinn0527/mc-juru-pack/releases/download/media/film-74b01f6b78d9.jf"
             ],
-            "fileSize": 67590345
+            "fileSize": 57762025
         },
         {
             "path": "juru-media/music.wav",

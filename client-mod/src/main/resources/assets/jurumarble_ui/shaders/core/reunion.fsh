@@ -89,7 +89,7 @@ vec3 lake(vec2 p,float t,float warmth,float fall,float horizon){
     return sky;
 }
 
-// The eight outer wishes echo wishPlace(…, 8) in the opening ceremony.
+// The nine wishes echo wishPlace(…, 9) in the opening ceremony.
 // Each takes a different-length trip back down to the same horizon.
 vec3 wishes(vec2 p,float t){
     const vec3 colors[6]=vec3[6](vec3(.45,.75,1.),vec3(1.,.60,.30),vec3(.55,1.,.70),
@@ -107,11 +107,11 @@ vec3 wishes(vec2 p,float t){
     }
     vec3 scene=lake(p,t,.19+.76*depart,-1.,horizon);
     vec3 light=vec3(0.);
-    for(int i=0;i<8;i++){
-        float n=float(i)-3.5,k=n/3.5;
+    for(int i=0;i<9;i++){
+        float n=float(i)-4.,k=n/4.;
         float show=smoothstep(28.88,29.68+.07*abs(n),t);
         vec2 star=vec2(.52*k,-.232+.09*k*k-.041*sin(4.2*n));
-        float begin=30.02+.127*float(i);
+        float begin=30.02+.889*(float(i)/8.);
         float u=clamp((t-begin)/1.37,0.,1.);
         float pass=u*(.34+.66*u);
         float age=t-begin-1.37;
