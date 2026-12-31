@@ -170,7 +170,6 @@ final class StarPlatform {
             arc(c,up,r*1.18,r*.085,a-.064,a+.064,0xffce883f);
         }
     }
-    static double height(double z){return .0105*pow(max(0,z-18),2);}
     // The wall, hoops and ceiling all use the landing dial as their axis.
     // No independent scroll clock: the camera traverses fixed courses in world units.
     private static final double LIP=10.5;
@@ -246,13 +245,12 @@ final class StarPlatform {
         box(0,-2,-1,20,1,39,0xff241516);
         for(int z=0;z<=15;z+=5)box(0,10.24,z,19,.5,.62,0xff89512a);
         for(int z=18;z<62;z++){
-            double y=height(z);
             for(int s:new int[]{-1,1}){
-                var a=new Vec3(s*1.11,y+.07,z);var b=new Vec3(a.x,height(z+1)+.07,z+1);
+                var a=new Vec3(s*1.11,.07,z);var b=a.add(0,0,1);
                 line(a.add(0,-.046,0),b.add(0,-.046,0),Y,.33,INDIGO);
                 line(a,b,Y,.15,GOLD);line(a,b,X,.12,LIGHT);
             }
-            box(0,y,z,2.48,.075,.105,0xffc48036);
+            box(0,0,z,2.48,.075,.105,0xffc48036);
         }
         interior=mesh.size();
         // Sunset horizon.

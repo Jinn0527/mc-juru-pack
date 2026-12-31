@@ -38,11 +38,15 @@ public final class Whorl {
         double u=max(0,min(1,value));return u*u*(3-2*u);
     }
     static void clear(){
+        StationShaders.cancel();
         kr.jurumarble.ui.mafia.Cine.requestCoasterWarmup(false);
         stationStart=opening=fall=arrival=0;unfolding=false;room=null;falling.clear();
     }
     static void init(){
         StationPreview.init();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            if(StationShaders.pending())StationShaders.tick(mc.player!=null && atStation(mc.player.position()),System.nanoTime());
+        });
         net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.clientboundPlay().register(Gate.ID,
             net.minecraft.network.protocol.common.custom.CustomPacketPayload.codec(Gate::write,Gate::read));
         ClientPlayNetworking.registerGlobalReceiver(Gate.ID,(g,c)->{
@@ -60,7 +64,11 @@ public final class Whorl {
                     falling.put(g.actor,now);
                 }
                 case 3 -> {clear();station=new Vec3(g.x,g.y,g.z);arrival=stationStart=now;room=mc.level;}
-                case 4 -> {arrival=0;StationPreview.clear();}
+                case 4 -> {
+                    if(arrival!=0 && room==mc.level && mc.player!=null && atStation(mc.player.position()))
+                        StationShaders.landed(now);
+                    arrival=0;StationPreview.clear();
+                }
                 case 5 -> unfolding=true;
                 case 6 -> {
                     StarPlatform.warm(mc);

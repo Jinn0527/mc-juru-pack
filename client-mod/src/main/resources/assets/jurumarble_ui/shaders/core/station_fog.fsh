@@ -23,7 +23,7 @@ float merge(float a,float b){
     return max(a,b)+k*k*.13158;
 }
 float mass(vec3 p){
-    // Overlapping thermal towers merge into a common layer across the climb.
+    // Overlapping thermal towers merge into a common layer across the level track.
     vec3 q=p*.15;
     float coarse=field(q+12.34)-.5;
     float fine=field(q*2.19+31.1)-.5;

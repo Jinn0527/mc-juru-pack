@@ -46,8 +46,6 @@ abstract class CameraShakeMixin {
 			setPosition(pose.x(),pose.y(),pose.z());
 			return;
 		}
-		float climb=kr.jurumarble.ui.MemoryScene.tilt();
-        if(climb>0)setRotation(yRot,Math.clamp(xRot-climb*(float)Math.cos(Math.toRadians(yRot)),-89f,89f));
         float a = ShipSound.shake(0), b = ShipSound.shake(1);
 		if (a != 0 || b != 0) setRotation(yRot + a, xRot + b);
 	}

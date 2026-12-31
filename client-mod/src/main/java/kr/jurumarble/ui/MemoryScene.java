@@ -280,12 +280,6 @@ public final class MemoryScene {
             ClientPlayNetworking.send(new Cue(11+(key-InputConstants.KEY_1)));
         return true;
     }
-    public static float tilt(){
-        var mc=Minecraft.getInstance();
-        if((mode!=20&&mode!=5)||mc.player==null||mc.level!=Whorl.room||!mc.player.isPassenger())return 0;
-        double z=mc.player.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)).z-Whorl.station.z;
-        return (float)Math.toDegrees(Math.atan(.021*Math.max(0,z-18)));
-    }
     static SanctuarySky.Pose camera(){
         var gate=Whorl.camera();if(gate!=null)return gate;
         var mc=Minecraft.getInstance();
@@ -294,7 +288,7 @@ public final class MemoryScene {
             if(type==1)return null;
             double z=mc.player.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)).z;
             boolean front=type==3;
-            return new SanctuarySky.Pose(Whorl.station.x,Whorl.station.y+3.45+StarPlatform.height(z-Whorl.station.z),z+(front?3.15:-3.15),front?180:0,29+(front?1:-1)*tilt());
+            return new SanctuarySky.Pose(Whorl.station.x,Whorl.station.y+3.45,z+(front?3.15:-3.15),front?180:0,29);
         }
         if((mode!=9&&!photo())||mc.player==null)return null;
         double a=mc.player.getX(),b=a,y=mc.player.getY(),z=mc.player.getZ();
