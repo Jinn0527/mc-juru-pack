@@ -8,8 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.resources.Identifier;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.sounds.SoundEvent;
+import kr.jurumarble.ui.SceneSound;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +30,7 @@ public final class StarShow {
 	private static int cue;
 	private static final List<Line> lines = new ArrayList<>();
 	private static final List<Cue> cues = new ArrayList<>();
-	private static final List<SimpleSoundInstance> playing = new ArrayList<>();
+	private static final List<SceneSound> playing = new ArrayList<>();
 
 	static void init() {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "star_show"), (g, dt) -> draw(g));
@@ -120,7 +119,7 @@ public final class StarShow {
 
 	private static void play(Cue c) {
 		var id = Identifier.fromNamespaceAndPath("jurumarble_ui", c.id.equals("wish") ? "shore.wish" : "star." + c.id);
-		var sound = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(id), c.pitch, c.vol);
+		var sound = new SceneSound(id,c.vol,c.pitch);
 		Minecraft.getInstance().getSoundManager().play(sound);
 		playing.add(sound);
 	}

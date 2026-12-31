@@ -6,10 +6,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import static java.lang.Math.*;
@@ -189,9 +186,7 @@ public final class SanctuarySky {
             }
             if(!(volume>0 && volume<=1 && pitch>=.5f && pitch<=2))return;
             // Relative playback follows the listener through camera cuts, without world falloff.
-            net.minecraft.client.Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
-                sound,SoundSource.MASTER,volume,pitch,SoundInstance.createUnseededRandom(),
-                false,0,SoundInstance.Attenuation.NONE,0,0,0,true));
+            SceneSound.play(sound,volume,pitch);
         }
     }
     private record Back(int tick,int x,int y,int z) implements CustomPacketPayload {

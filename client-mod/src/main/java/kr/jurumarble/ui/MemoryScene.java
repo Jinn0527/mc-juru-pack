@@ -106,6 +106,7 @@ public final class MemoryScene {
             kr.jurumarble.ui.mafia.CoasterShow.prepare(msg.riders,view);
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            if(audio!=null)syncAudio(); // Keep playback independent of HUD visibility.
             if(mode==9 && group.active() && group.exposed() && finaleReady && !group.acknowledged
                 && ClientPlayNetworking.canSend(Cue.ID)){
                 group.acknowledged=true;
@@ -161,7 +162,7 @@ public final class MemoryScene {
     private static int mode,serial,requested;
     private static long since;
     private static boolean snapped,missing;
-    private static Clip audio;
+    private static MovieSound audio;
     private static CompletableFuture<int[]> pending;
     private static MemoryFile movie;
     static double returnTime(){return seconds()*20;}
@@ -204,11 +205,10 @@ public final class MemoryScene {
             try(var wav=AudioSystem.getAudioInputStream(dir.resolve("music.wav").toFile())){
                 if(wav.getFrameLength()!=44100L*FinaleStream.SECONDS || wav.getFormat().getSampleRate()!=44100
                     || wav.getFormat().getChannels()!=2)throw new java.io.IOException("Invalid finale score");
-                Clip clip=AudioSystem.getClip();
-                try{clip.open(wav);}catch(Exception error){clip.close();throw error;}
+                var clip=MovieSound.read(wav,FinaleStream.SECONDS);
                 mc.execute(()->{
-                    if(token!=serial || mode!=9){clip.close();return;}
-                    audio=clip;applied=-1;
+                    if(token!=serial || mode!=9)return;
+                    audio=clip;
                     texture=new DynamicTexture("photo finale",FinaleStream.SIDE,FinaleStream.SIDE,false);
                     mc.getTextureManager().register(ID,texture);
                     finale.read(0,texture.getPixels().getPixelBytes());
@@ -223,7 +223,7 @@ public final class MemoryScene {
         int frame=(int)(t*FinaleStream.FPS);
         int decoded=finale.read(frame,texture.getPixels().getPixelBytes());
         if(decoded>=0)decodedFrame=decoded;
-        adjustVolume();
+        syncAudio();
         var alternate=shots.frame(frame);
         if(decoded>=0&&!shots.blending(frame))texture.upload();
         var portrait=group.frame(frame,decodedFrame);
@@ -236,7 +236,7 @@ public final class MemoryScene {
             if(mode==9 && finaleReady && group.exposed() && group.acknowledged){
                 if(Minecraft.getInstance().gui.screen() instanceof AlbumScreen)Minecraft.getInstance().gui.setScreen(null);
                 mode=FINALE;since=System.nanoTime();
-                adjustVolume();
+                syncAudio();
             }
             return;
         }
@@ -254,7 +254,7 @@ public final class MemoryScene {
         }
         parts.clear();if(next!=3)poses.clear();
         mode=next;serial++;since=System.nanoTime();snapped=false;requested=-1;missing=false;
-        if(audio!=null){audio.stop();audio.close();audio=null;}
+        if(audio!=null){audio.close();audio=null;}
         if(pending!=null){pending.cancel(false);pending=null;}
         if(texture!=null){Minecraft.getInstance().getTextureManager().release(ID);texture=null;}
         movie=next==1?MemoryFile.source():null;
@@ -264,12 +264,12 @@ public final class MemoryScene {
         var source=movie;
         CompletableFuture.runAsync(()->{
             try(var wav=source.sound();var in=AudioSystem.getAudioInputStream(wav)){
-                Clip clip=AudioSystem.getClip();clip.open(in);
+                var clip=MovieSound.read(in,60);
                 Minecraft.getInstance().execute(()->{
-                    if(token!=serial){clip.close();return;}
-                    audio=clip;applied=-1;
+                    if(token!=serial)return;
+                    audio=clip;
                 });
-            }catch(Exception ignored){ /* No audio device: keep the visual track playing. */ }
+            }catch(Exception error){org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("회상 음원 준비 실패",error);}
         });
     }
     private static double seconds(){return (System.nanoTime()-since)*1e-9;}
@@ -317,22 +317,9 @@ public final class MemoryScene {
     }
     static boolean photo(){return mode==3&&seconds()<8;}
     static boolean returning(){return mode==2&&seconds()<23.5;}
-    private static float applied=-1;
-    static void adjustVolume(){
+    private static void syncAudio(){
         if((mode!=1 && mode!=FINALE) || audio==null)return;
-        double t=seconds()-(mode==FINALE?0:.5);
-        if(t<0 || t>=(mode==FINALE?FinaleStream.SECONDS:60))return;
-        float volume=CutsceneVolume.effective();
-        if(volume==applied)return;
-        applied=volume;
-        if(volume<=0){audio.stop();return;}
-        if(audio.isControlSupported(FloatControl.Type.MASTER_GAIN)){
-            var gain=(FloatControl)audio.getControl(FloatControl.Type.MASTER_GAIN);
-            gain.setValue(Math.clamp((float)(20*Math.log10(volume)),gain.getMinimum(),gain.getMaximum()));
-        }else if(mode!=FINALE)return;
-        if(!audio.isRunning()){
-            audio.setMicrosecondPosition((long)(t*1e6));audio.start();
-        }
+        audio.sync(seconds()-(mode==FINALE?0:.5));
     }
     private static void film(GuiGraphicsExtractor g,double t){
         int w=g.guiWidth(),h=g.guiHeight(),n=Math.clamp((int)(t*20),0,1199);
@@ -355,7 +342,7 @@ public final class MemoryScene {
                 try{return source.decode(n);}catch(Exception e){return null;}
             });
         }
-        if(t>=0 && audio!=null && t<60)adjustVolume();
+        if(t>=0 && audio!=null && t<60)syncAudio();
         g.fill(0,0,w,h,(int)(255*Math.clamp(1+t*2,0,1))<<24);
         if(t<0)return;
         if(texture!=null)ReunionFilm.memory(g,texture.getTextureView(),t);

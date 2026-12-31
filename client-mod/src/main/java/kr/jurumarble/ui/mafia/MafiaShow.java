@@ -29,6 +29,10 @@ public final class MafiaShow {
 	private static int said;
 	private static final List<UUID> who = new ArrayList<>();
 
+	private static void sound(String key,float gain,float pitch) {
+		kr.jurumarble.ui.SceneSound.play(net.minecraft.resources.Identifier.withDefaultNamespace(key),gain,pitch);
+	}
+
 	static void init() {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("jurumarble", "mafia_show"), (g, dt) -> draw(g));
 	}
@@ -47,12 +51,12 @@ public final class MafiaShow {
 		if (o.has("lost")) for (JsonElement e : o.getAsJsonArray("lost")) lost.add(UUID.fromString(e.getAsString()));
 		if (k.equals("warp") || k.equals("boom") || k.equals("air") || k.equals("eject")) Cine.start(k, len, id("u"), lost); else Cine.stop();
 		switch (k) {
-			case "report" -> { MafiaHud.sound("entity.elder_guardian.curse", 0.5f, 1.3f); MafiaHud.sound("block.bell.use", 1, 0.6f); }
-			case "button" -> { MafiaHud.sound("block.bell.use", 1, 1.1f); MafiaHud.sound("block.note_block.bit", 0.8f, 1.4f); }
-			case "killed" -> MafiaHud.sound("item.trident.hit", 1, 0.8f);
+			case "report" -> { sound("entity.elder_guardian.curse", 0.5f, 1.3f); sound("block.bell.use", 1, 0.6f); }
+			case "button" -> { sound("block.bell.use", 1, 1.1f); sound("block.note_block.bit", 0.8f, 1.4f); }
+			case "killed" -> sound("item.trident.hit", 1, 0.8f);
 			case "win" -> {
 				boolean ok = o.get("ok").getAsBoolean();
-				MafiaHud.sound(ok ? "ui.toast.challenge_complete" : "entity.wither.spawn", 0.6f, ok ? 1 : 0.7f);
+				sound(ok ? "ui.toast.challenge_complete" : "entity.wither.spawn", 0.6f, ok ? 1 : 0.7f);
 			}
 			default -> { }
 		}
@@ -138,7 +142,7 @@ public final class MafiaShow {
 			big(g, "쉿...", w / 2f, h / 2f - 12, 3, alpha(0xFFFFFFFF, Math.min(ease(t / 0.5f), (1.7f - t) / 0.3f)));
 			return;
 		}
-		if (said++ == 0) MafiaHud.sound(str("role").equals("MAFIA") ? "entity.wither.spawn" : "block.beacon.activate", 0.5f, str("role").equals("MAFIA") ? 1.5f : 1.2f);
+		if (said++ == 0) sound(str("role").equals("MAFIA") ? "entity.wither.spawn" : "block.beacon.activate", 0.5f, str("role").equals("MAFIA") ? 1.5f : 1.2f);
 		int c = switch (str("role")) { case "MAFIA" -> 0xFFE5242C; case "POLICE" -> 0xFF49A6FF; case "DOCTOR" -> 0xFF46C36F; default -> 0xFF8CFFFB; };
 		team(g, t - 1.7f, w, h, c, str("title"), str("desc"), len - 1.7f);
 	}
@@ -252,7 +256,7 @@ public final class MafiaShow {
 
 	private static void cues(Object[][] l, float t) {
 		while (cue < l.length && t >= (float) l[cue][0]) {
-			MafiaHud.sound((String) l[cue][1], (float) l[cue][2], (float) l[cue][3]);
+			sound((String) l[cue][1], (float) l[cue][2], (float) l[cue][3]);
 			cue++;
 		}
 	}
@@ -290,7 +294,7 @@ public final class MafiaShow {
 		int n = Math.max(0, Math.min(s.length(), (int) ((t - from) * 9)));
 		if (n > said) {
 			said = n;
-			MafiaHud.sound("block.note_block.hat", 0.5f, 1.3f);
+			sound("block.note_block.hat", 0.5f, 1.3f);
 		}
 		big(g, s.substring(0, n), w / 2f, y, 2, alpha(0xFFFFFFFF, a));
 		if (n == s.length()) big(g, str("sub"), w / 2f, y + 24, 1.2f, alpha(0xFFFF9A7A, Math.min(a, (t - from - n / 9f) / 0.5f)));

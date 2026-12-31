@@ -65,6 +65,7 @@ public final class Music {
 	private static int resumes;   // 소리 장치가 없을 때 계속 다시 틀지 않게
 
 	static void init() {
+		SceneSound.init();
 		PayloadTypeRegistry.clientboundPlay().register(Msg.ID, CustomPacketPayload.codec(Msg::write, Msg::read));
 		PayloadTypeRegistry.serverboundPlay().register(Need.ID, CustomPacketPayload.codec(Need::write, Need::read));
 		ClientPlayNetworking.registerGlobalReceiver(Msg.ID, (m, c) -> {
@@ -229,6 +230,9 @@ public final class Music {
 			if (leaving) return;
 			leaving = true; leaveFrom = volume; leaveLen = Math.max(0.05f, sec); leaveAt = System.currentTimeMillis();
 		}
+
+		// Keep the envelope independent of the slider, even while fading out or resuming.
+		@Override public float getVolume() { return CutsceneVolume.scale(super.getVolume()); }
 
 		@Override public boolean canStartSilent() { return true; }
 

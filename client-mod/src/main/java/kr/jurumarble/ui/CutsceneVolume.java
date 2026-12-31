@@ -12,7 +12,7 @@ import net.minecraft.sounds.SoundSource;
 /** Keep the previous music preference until the user chooses a separate level. */
 public final class CutsceneVolume {
     private static final Path FILE=FabricLoader.getInstance().getConfigDir().resolve("juru-cutscene-volume.txt");
-    private static int selected=read();
+    private static volatile int selected=read();
     private static int read(){
         try{
             int n=Integer.parseInt(Files.readString(FILE).trim());
@@ -20,11 +20,12 @@ public final class CutsceneVolume {
         }catch(IOException | NumberFormatException ignored){}
         return -1;
     }
-    private static double level(){
+    static double level(){
         return selected<0?Minecraft.getInstance().options.getSoundSourceVolume(SoundSource.MUSIC):selected/100.;
     }
-    static float effective(){
-        return (float)(Minecraft.getInstance().options.getSoundSourceVolume(SoundSource.MASTER)*level());
+    // All tracks use Minecraft audio. MASTER is already applied by its listener.
+    static float scale(float gain){
+        return (float)(Math.min(1f,Math.max(0f,gain))*level());
     }
     public static AbstractSliderButton slider(){
         return new AbstractSliderButton(0,0,310,20,Component.empty(),level()){
@@ -36,7 +37,6 @@ public final class CutsceneVolume {
                 int next=(int)Math.round(value*100);
                 if(next==selected)return;
                 selected=next;
-                MemoryScene.adjustVolume();
                 try{Files.writeString(FILE,Integer.toString(next));}
                 catch(IOException ex){org.slf4j.LoggerFactory.getLogger("jurumarble_ui").warn("컷씬 음량 저장 실패",ex);}
             }
